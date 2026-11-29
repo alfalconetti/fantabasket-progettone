@@ -251,6 +251,8 @@ async def job_bref(context: ContextTypes.DEFAULT_TYPE) -> None:
             await context.bot.send_message(chat_id=log_ch, parse_mode="HTML",
                                            text=f"❌ Bref scraper fallito: <code>{html.escape(str(e))[:300]}</code>")
         return
+    from handlers.salute import segna_job                  # v7.43.0: per il controllo di salute
+    segna_job("main:bref")
 
     # Foglio BrefRaw
     foglio = "✅"

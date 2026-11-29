@@ -174,6 +174,7 @@ def liste_comandi(fase: str) -> dict:
         BotCommand("dev_roster",   "Dump roster raw [team_id]"),
         BotCommand("dev_player",   "Anagrafica giocatore [nome]"),
         BotCommand("dev_coerenza", "Controllo contratti/registro"),
+        BotCommand("dev_salute", "Salute del database: tutti i controlli [ripristino]"),
         BotCommand("dev_stagione", "Anteprima cambio di stagione [rifai]"),
         BotCommand("nuovo_giocatore", "Crea giocatore [nome] | [nome_bref] [data]"),
         BotCommand("job_status",   "Job attivi nella JobQueue"),

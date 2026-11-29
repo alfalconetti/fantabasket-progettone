@@ -5,6 +5,8 @@ import ast, os, re
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ok = lambda c, m: print(("✅" if c else "❌ FAIL"), m)
 AMMESSE = {
+    # v7.43.0: il controllo di salute confronta i movimenti col registro delle azioni, le aste e i tagli
+    "fantabasket-main/handlers/salute.py": {"_c_movimenti_senza_registro", "_c_firme_aste", "_c_contratti"},
     "fantabasket-main/database.py": {
         "_migra_registro_unico", "storico_pick_diritti_presente", "_eventi_trade_asset",
         "crea_storico_pick_diritti", "_verifica_storico_asset", "controlli_coerenza",

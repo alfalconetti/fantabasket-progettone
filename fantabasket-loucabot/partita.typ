@@ -103,12 +103,16 @@
 #let cella(c) = {
   if c.k == "fp" {                   // v7.39.0 (Luca, 28/11): sotto, contro chi
     let vs = c.at("vs", default: "")
-    if vs != "" { [#text(weight: "bold")[#c.t] \ #text(fill: grigio, size: 6.5pt)[#vs.replace(" ", "\u{a0}")]] } else { text(weight: "bold")[#c.t] }
+    let sc = c.at("sc", default: "")  // v7.43.0 (Luca, 29/11): e sotto ancora W o L col punteggio, della sua squadra
+    let sotto = if sc != "" [#vs.replace(" ", "\u{a0}") \ #sc.replace(" ", "\u{a0}")] else [#vs.replace(" ", "\u{a0}")]
+    if vs != "" { [#text(weight: "bold")[#c.t] \ #text(fill: grigio, size: 6.5pt)[#sotto]] } else { text(weight: "bold")[#c.t] }
   }
   else if c.k == "live" {            // v7.16.0 (Luca, 16/11; mockup approvato): sotto, il quarto e il minuto della partita NBA
     let q = c.at("q", default: "")
     let vs = c.at("vs", default: "")  // v7.39.0: e sotto ancora contro chi
-    let sotto = if vs != "" and q != "" [#q \ #vs.replace(" ", "\u{a0}")] else if vs != "" [#vs.replace(" ", "\u{a0}")] else [#q]
+    let sc = c.at("sc", default: "")  // v7.43.0 (Luca, 29/11; mockup approvato): il punteggio vero, prima la sua squadra
+    let righe = (q, vs.replace(" ", "\u{a0}"), sc).filter(x => x != "")
+    let sotto = righe.join(linebreak())
     if q != "" or vs != "" { [#text(weight: "bold", fill: rosso)[#c.t] \ #text(fill: rosso.lighten(25%), size: 6.5pt)[#sotto]] } else { text(weight: "bold", fill: rosso)[#c.t] }
   }
   else if c.k == "dnp" { text(fill: grigio)[DNP] }
@@ -226,7 +230,7 @@
   #text(7.5pt, fill: grigio)[
     #text(fill: verde, weight: "bold")[↑] entra per la FADD · #text(fill: grigio)[↓ FADD] esce ·
     #text(fill: viola, weight: "bold")[S1…] supplementari · #text(fill: arancio, weight: "bold")[MEDIA] prende la media ·
-    #text(fill: viola_medio)[vs / \@] deve giocare · DNP non è entrato ·
+    #text(fill: viola_medio)[vs / \@] deve giocare · W / L e punteggio: la partita vera, prima la sua squadra · DNP non è entrato ·
     Media = fantamedia della stagione all'inizio della giornata (Basketball-Reference, se no tabellini ESPN; la prende se la sua squadra NBA non gioca) ·
     Punti effettivi = quelli che contano: la media delle sue partite nella giornata · bonus casa +#dati.bonus #h(1fr) immagine del #dati.aggiornato]
 ]

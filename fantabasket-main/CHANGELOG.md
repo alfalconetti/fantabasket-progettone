@@ -2394,3 +2394,10 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v7.42.2a (2026-11-28)
 
 - `/giocatori_build`: tornano le soglie già pronte e **accanto** c'è «🎚 Altro valore» con le frecce (Luca, 28/11: il valore a frecce era da aggiungere, non da sostituire)
+
+## v7.43.0 (2026-11-29)
+
+- **Controllo di salute del database** (Luca, 29/11): `job_salute` all'01:00 sostituisce il solo controllo di coerenza e lo comprende. Sezioni Registro (movimenti senza la riga del registro delle azioni, firme del bot aste senza movimento), Ruoli, Roster e contratti, Pick, Partite, Aste, Richieste ferme (dopo 5 giorni), Tecnico (coda del foglio, job fermi, giocatori doppi, righe orfane). Ogni notte al dev i 🔴, il lunedì il riepilogo con i 🟡 e la **prova di ripristino del backup** in un database a parte. `/dev_salute [ripristino]`
+- **Scadenze a una settimana**: una proposta di trade che i GM non votano in 7 giorni scade (nuovo stato «scaduta», si riprende come bozza); una trade ferma dagli admin da 7 giorni dà un promemoria coi bottoni nel gruppo admin, una volta; le richieste agli admin (Saedro, DPE, 10-day, decadimento) scadono dopo 7 giorni, il GM lo sa e i bottoni vecchi non fanno più niente
+- loucabot v164: prima della convalida i **quintetti controllati** da un admin; se ne mancano, l'elenco nel gruppo admin e «⚠️ Convalida lo stesso (sconsigliato)». In `/partita` il **punteggio della partita vera** sotto l'avversario (prima la squadra del giocatore), con W o L a partita finita (mockup approvato)
+- IPanchinari v47: **`/controllo_quintetto`**, il controllo delle formazioni a carosello (Confermo, Modifico, Salta), escluse le «solo bot»

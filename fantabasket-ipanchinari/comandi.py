@@ -26,6 +26,7 @@ def liste_comandi() -> dict:
     admin = gm + [
         BotCommand("stato",            "Conferme e panchine della giornata [N]"),
         BotCommand("quintetti",        "Tutti i quintetti, una riga per squadra [N: giornata]"),
+        BotCommand("controllo_quintetto", "Controllo delle formazioni a carosello, una squadra alla volta [N]"),
         BotCommand("controlli",        "Formazioni della giornata chiusa da controllare su Yahoo [N]"),
         BotCommand("solo_bot",         "Squadre che usano solo i bot: pulsantiera, o [SQUADRA] per cambiarla"),
         BotCommand("report_formazioni", "Quintetti e panchine di tutte le squadre, coi problemi (.md) [N]"),

@@ -51,6 +51,7 @@ def main():
     import handlers
     import panchine
     import quintetti
+    import controllo_quintetto                    # v7.43.0: /controllo_quintetto a carosello
     import soprannomi
     import cessioni
     import report
@@ -64,7 +65,7 @@ def main():
     from comandi import comandi_pubblici
     solo_gruppo_admin.installa(app, comandi_pubblici(), config.gruppo_admin)
     from shared import dev_comune
-    for h in (handlers.get_handlers() + quintetti.get_handlers() + panchine.get_handlers() + soprannomi.get_handlers() + report.get_handlers() + infortuni.get_handlers()
+    for h in (handlers.get_handlers() + quintetti.get_handlers() + controllo_quintetto.get_handlers() + panchine.get_handlers() + soprannomi.get_handlers() + report.get_handlers() + infortuni.get_handlers()
               + dev_comune.get_handlers(handlers._is_dev, lambda: db.q("SELECT version() AS v", one=True)["v"])):
         app.add_handler(h)
     app.add_error_handler(dev_comune.error_handler("IPanchinari", config.canale_log, config.dev_id))

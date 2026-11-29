@@ -138,6 +138,16 @@ def leggi_argomenti(args: list[str], squadre: list[dict]) -> tuple[list[dict], i
 # lo status dell'ultimo report infortuni accanto al nome (Luca, 11/11): rosso Out, arancio gli altri
 INF_BREVE = {"Out": "OUT", "Doubtful": "D", "Questionable": "Q", "Day-To-Day": "DTD", "Probable": "PROB", "Suspension": "SOSP"}
 
+def punteggio(p: dict, sq: str, finita: bool = False) -> str:
+    """v7.43.0 (Luca, 29/11): il punteggio della partita NBA vera, prima i punti della squadra del giocatore; a partita
+    finita con W o L davanti. "" senza punteggio (prima dell'inizio)."""
+    pc, pt = p.get("punti_casa"), p.get("punti_trasferta")
+    if pc is None or pt is None:
+        return ""
+    suoi, altri = (int(pc), int(pt)) if p["casa"] == sq else (int(pt), int(pc))
+    return (("W " if suoi > altri else "L " if suoi < altri else "") if finita else "") + f"{suoi}–{altri}"
+
+
 def _cella(x: dict | None, a: str | None, sq: str | None, d, partite_giorno: dict, tab: dict) -> dict:
     """La casella della notte d: {t: testo, k: tipo} (k: fp, live, dnp, prossima, rinviata, vuota)."""
     p = partite_giorno.get((sq, d)) if sq else None
@@ -149,16 +159,17 @@ def _cella(x: dict | None, a: str | None, sq: str | None, d, partite_giorno: dic
         return {"t": "rinv.", "k": "rinviata"}
     if p["stato"] == FINITA:
         if r and r.get("giocato") and not (float(r["fp"] or 0) == 0 and not r.get("minuti")):
-            return {"t": tp(r["fp"]), "k": "fp", "vs": vs}          # v7.39.0 (Luca, 28/11): contro chi, sotto
+            return {"t": tp(r["fp"]), "k": "fp", "vs": vs, "sc": punteggio(p, sq, True)}   # v7.39.0: contro chi; v7.43.0: W/L
         return {"t": "DNP", "k": "dnp"}
     if p["stato"] == "STATUS_SCHEDULED":                          # con l'orario di Roma (Luca, 11/11)
         ora = p["inizio"].astimezone(__import__("zoneinfo").ZoneInfo("Europe/Rome")).strftime("%H:%M") if p.get("inizio") else ""
         return {"t": vs, "k": "prossima", "o": ora}
     import live                                                   # v7.16.0 (Luca, 16/11): quarto e minuto sotto
     q = live.stato_nba(p)[1] if p.get("stato") else ""
+    sc = punteggio(p, sq)                                         # v7.43.0 (Luca, 29/11; mockup approvato)
     if r and r.get("giocato"):                                    # in corso, tabellino parziale
-        return {"t": tp(r["fp"]), "k": "live", "q": q, "vs": vs}  # v7.39.0: e contro chi, sotto il minuto
-    return {"t": vs, "k": "live", "q": q}
+        return {"t": tp(r["fp"]), "k": "live", "q": q, "vs": vs, "sc": sc}  # v7.39.0: e contro chi, sotto il minuto
+    return {"t": vs, "k": "live", "q": q, "sc": sc}
 
 
 def conferme(s: str, n: int, g: dict, ora: datetime) -> dict[str, dict] | None:

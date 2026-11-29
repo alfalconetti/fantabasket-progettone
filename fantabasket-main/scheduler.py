@@ -185,6 +185,8 @@ async def invia_backup(context, chat_id: int, label: str, includi_aste_db: bool 
             parse_mode="HTML",
         )
         logger.info("Backup inviato a chat_id=%d (%s)", chat_id, label)
+        from handlers.salute import segna_job               # v7.43.0: per il controllo di salute
+        segna_job("main:backup")
     except Exception as e:
         logger.warning("Invio backup fallito a %d: %s", chat_id, e)
 

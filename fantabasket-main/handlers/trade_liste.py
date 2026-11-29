@@ -160,8 +160,8 @@ async def cb_my_trades(update: Update, context: ContextTypes.DEFAULT_TYPE):
         trade = db.get_trade(trade_id)
 
     elif azione == "c":                       # riprendi come bozza
-        if trade["stato"] not in ("rifiutata_gm", "rifiutata_admin", "annullata"):
-            await query.answer("Si possono riprendere solo trade rifiutate o ritirate.", show_alert=True)
+        if trade["stato"] not in ("rifiutata_gm", "rifiutata_admin", "annullata", "scaduta"):
+            await query.answer("Si possono riprendere solo trade rifiutate, ritirate o scadute.", show_alert=True)
             return
         await query.answer()
         nuovo = db.clona_trade_in_bozza(trade_id, team["id"], settings.stagione_corrente())
@@ -185,7 +185,7 @@ async def cb_my_trades(update: Update, context: ContextTypes.DEFAULT_TYPE):
         voti = _riga_voti(trade_id)
         if voti:
             righe += ["", f"🗳 {voti}"]
-    if trade.get("note") and stato in ("rifiutata_gm", "rifiutata_admin", "annullata"):
+    if trade.get("note") and stato in ("rifiutata_gm", "rifiutata_admin", "annullata", "scaduta"):
         righe += ["", f"📝 {html.escape(trade['note'])}"]
     kb = []
     if stato == "bozza" and trade["proposta_da"] == team["id"]:
@@ -197,7 +197,7 @@ async def cb_my_trades(update: Update, context: ContextTypes.DEFAULT_TYPE):
                        InlineKeyboardButton("❌ Rifiuto", callback_data=f"trade_voto:no:{trade_id}:{team['id']}")])
         if trade["proposta_da"] == team["id"]:
             kb.append([InlineKeyboardButton("🗑 Ritira la proposta", callback_data=f"mt:r:{trade_id}")])
-    if stato in ("rifiutata_gm", "rifiutata_admin", "annullata"):
+    if stato in ("rifiutata_gm", "rifiutata_admin", "annullata", "scaduta"):
         kb.append([InlineKeyboardButton("♻️ Riprendi come bozza", callback_data=f"mt:c:{trade_id}")])
     kb.append(indietro)
     await query.edit_message_text("\n".join(righe), parse_mode="HTML", reply_markup=InlineKeyboardMarkup(kb))

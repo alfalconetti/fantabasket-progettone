@@ -244,6 +244,18 @@ Finché lo storico non esiste (`storico_pick_diritti_presente()`), trade e attiv
 
 Se trova qualcosa scrive al dev. Di solito è una modifica fatta a mano sul DB: si sistema **aggiungendo il movimento mancante**, non cancellando righe.
 
+**Controllo di salute** (v7.43.0, `handlers/salute.py`, Luca 29/11). Dalla v7.43.0 il job dell'01:00 è `job_salute`, che comprende la coerenza qui sopra. Ogni controllo è una funzione `_c_*` (in `CONTROLLI`) che restituisce voci 🔴 (da sistemare) o 🟡 (da guardare), per sezione; se una si rompe diventa una voce 🟡 «non riuscito» e le altre vanno avanti. Di notte al dev solo i 🔴, e niente se non ce ne sono; il **lunedì** il riepilogo della settimana con i 🟡 e la **prova di ripristino** (`prova_ripristino`: fa il backup vero, lo ripristina con `psql` in un database a parte, `fb_prova_ripristino`, confronta le righe di `TABELLE_PROVA` e lo cancella; dice anche quanto pesa lo zip). `/dev_salute` tutto su richiesta, `/dev_salute ripristino` con la prova. Le sezioni:
+- **Registro**: la coerenza; i movimenti degli ultimi 7 giorni senza la riga del registro delle azioni entro 30 minuti (stesso giocatore, stessa trade, o una riga di admin o sistema senza giocatore su quella squadra: le operazioni in blocco), esclusi i tipi automatici `TIPI_SENZA_REGISTRO`; le aste firmate negli ultimi 7 giorni (dal file del bot aste, in sola lettura) senza il movimento di firma.
+- **Ruoli** (solo regular season e playoff): a roster senza ruolo e non da dichiarare (🔴), ruolo non più tra le posizioni eleggibili tranne Saedro e forzati (🟡), Saedro finita e non tornata (🔴).
+- **Roster e contratti**: squadra inesistente, stagione di firma futura, 10-day scaduto e attivo (🔴); anni fuori da 1–3 (tranne rookie e 10-day), importo 0, roster oltre il massimo o sotto il minimo, minimi di ruolo, cap sopra il tetto, tagli dell'ultimo mese senza rate (🟡).
+- **Pick**: 24 per anno e giro, nessuna di una squadra inesistente.
+- **Partite** (tabelle di loucabot e IPanchinari): giornata convalidata con meno risultati delle partite (🔴); classifica salvata diversa dai risultati, in quintetto un giocatore che all'inizio della giornata era di un'altra squadra (ultime 3 settimane), tabellini oltre 65 minuti (🟡).
+- **Aste**: scaduta da 30 minuti e ancora aperta.
+- **Richieste ferme**: richieste agli admin e trade ferme da più di 5 giorni (a 7 scadono: `handlers/scadenze_settimana.py`).
+- **Tecnico**: coda del foglio Google ferma da un'ora, job che non girano (`job_eseguiti`: ora anche `main:backup`, segnato da `scheduler.invia_backup`, e `main:bref`, con `salute.segna_job`; più quelli di loucabot), giocatori doppi, righe di giocatori che non esistono.
+
+**Scadenze a una settimana** (v7.43.0, `handlers/scadenze_settimana.py`, ogni ora). Proposte di trade in voto da 7 giorni → stato `scaduta` (nuovo valore nel CHECK di `trade.stato`: `_allinea_check` ha il parametro `colonna`), avviso ai GM, riga del registro. Trade `in_approvazione` da 7 giorni → promemoria coi bottoni nel gruppo admin, una volta per «fermata» (`avvisi_inviati`, chiave con l'`aggiornato` della trade). `richieste_admin` aperte da 7 giorni → `scaduta`, avviso al GM, elenco al gruppo; `db.chiudi_richiesta` risponde «gestita» anche per l'ultima richiesta scaduta, così i bottoni vecchi non fanno niente.
+
 ### Il registro delle azioni (`registro_azioni`, v6.0.0, `shared/azioni.py`)
 
 `transazioni` dice **cosa** si è mosso; `registro_azioni` dice **chi** ha fatto **cosa**, in tutti e quattro i bot, anche le azioni che non muovono giocatori (impostazioni, fasi, penalità, ruoli, aste, panchine, convalide). Una riga: `quando`, `bot` (main/aste/louca/ipa), `chi_id` e `chi_nome`, `veste`, `azione`, `squadre` (array: una trade conta per tutte), `giocatore_id`, `oggetto`, `prima`, `dopo`, `nota`, `dettagli` (JSONB, es. `trade_id`, `asta_id`). La tabella si crea in `migrate_db` (e, se un altro bot parte prima, al primo uso).
@@ -370,6 +382,8 @@ ORDER BY t.timestamp, t.id;
 | `decadimento.py` | `/decadimento`, motivi, `/ritiro_fa` |
 | `spalmature.py` | report mensile e `/report_spalmature` |
 | `coerenza.py` | controllo notturno contratti/pick/diritti contro il registro, `/dev_coerenza` |
+| `salute.py` | controllo di salute del database (comprende la coerenza): `job_salute` all'01:00, `/dev_salute` (v7.43.0) |
+| `scadenze_settimana.py` | proposte di trade e richieste agli admin che scadono dopo 7 giorni, promemoria delle trade ferme dagli admin (v7.43.0) |
 | `registro.py` | registro delle azioni: `segna`, `segna_sync`, `solo_log`, `/registro` |
 | `ruoli.py` | dichiarazione di inizio stagione, `/deadline_ruoli` |
 | `ruoli_rs.py` | dichiarazioni post-trade/firma in RS; per le trade un messaggio unico sul canale (`testo_trade`, `aggiorna_messaggio_trade`) aggiornato a ogni dichiarazione, assegnazione ed estrazione |
@@ -573,6 +587,7 @@ Gli errori dei job vanno a `log_job_error`: canale log e privato del dev. `/job_
 | `/dev_player <nome>` | anagrafica e contratto con bottoni per modificare ogni campo (i campi contrattuali loggano un avviso); `/annulla_dev` per uscire |
 | `/nuovo_giocatore <nome> \| <nome_bref> [AAAA-MM-GG]` | crea un giocatore |
 | `/dev_coerenza` | controllo di coerenza contratti/pick/diritti contro il registro, subito |
+| `/dev_salute [ripristino]` | controllo di salute del database, tutto (🔴 e 🟡); con `ripristino` anche la prova di ripristino del backup (v7.43.0) |
 | `/dev_stagione` | anteprima del prossimo cambio di stagione (sola lettura); `/dev_stagione rifai` ripete i passaggi automatici della fase in corso |
 | `/job_status` | job e prossima esecuzione |
 | `/broadcast <testo>` | messaggio a tutti i GM |

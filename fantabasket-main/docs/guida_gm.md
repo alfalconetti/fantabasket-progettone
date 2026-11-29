@@ -210,8 +210,11 @@ Quando proponi una trade, tutte le squadre coinvolte la ricevono e votano ✅ o 
 - ✅ approvata
 - ❌ rifiutata da un GM (con la motivazione)
 - 🚫 rifiutata dagli admin
+- ⌛ scaduta: dalla v7.43.0 una proposta che non tutti hanno votato in **7 giorni** scade, e ti arriva un messaggio
 
-Dal dettaglio puoi votare, ritirare una tua proposta ancora in voto, oppure **riprendere come bozza** una trade rifiutata, sistemarla e rimandarla.
+Dal dettaglio puoi votare, ritirare una tua proposta ancora in voto, oppure **riprendere come bozza** una trade rifiutata o scaduta, sistemarla e rimandarla.
+
+Anche le richieste agli admin (Saedro, DPE, 10-day, decadimento) scadono se in 7 giorni nessuno le decide: ti arriva un messaggio e, se serve ancora, la rifai.
 
 **`/bozze_trade`** mostra solo le bozze. **`/edit_trade 3`** apre la bozza numero 3.
 

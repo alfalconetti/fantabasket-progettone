@@ -213,3 +213,7 @@ Primo rilascio: panchine e quintetti.
 ## v46 (2026-11-25, progettone v7.29.0)
 
 - Riepilogo prima della scadenza e chiusura della giornata nel gruppo di audit, se c'è
+
+## v47 (2026-11-29, progettone v7.43.0)
+
+- **`/controllo_quintetto [N]`** (Luca, 29/11; mockup approvato): il controllo delle formazioni una squadra alla volta, con ✅ Confermo (controllata e la prossima), ✏️ Modifico (la formazione di quella giornata, il GM lo sa; «Fatto» la segna), ⏭ Salta, ✖️ Chiudi. Escluse le «solo bot»; di default l'ultima giornata chiusa non convalidata. loucabot non convalida finché i quintetti non sono controllati

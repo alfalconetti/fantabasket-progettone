@@ -360,6 +360,23 @@ def premi(uid, data):
     asyncio.run(HR.cb_risultati(u, types.SimpleNamespace(bot=BOT, application=None))); return q
 ok(premi(101, f"rc:ok:{N}:2").risposte == ["Solo admin."], "convalida: solo admin")
 ok("non è più valida" in premi(900, f"rc:ok:{N}:1").risposte[-1], "il bottone di una proposta superata non convalida")
+# v7.43.0 (Luca, 29/11): prima della convalida i quintetti controllati da un admin; se no l'elenco e «Convalida lo stesso»
+if db.q("SELECT to_regclass('ipa_controlli') IS NOT NULL AND to_regclass('ipa_solo_bot') IS NOT NULL AS c", one=True)["c"]:
+    db.q("DELETE FROM ipa_controlli WHERE stagione = %s AND giornata = %s", (S, N))
+    _mc = HR.controlli_mancanti(S, N)
+    _q0 = premi(900, f"rc:ok:{N}:2")
+    _avv = [x for x in BOT.mandati if "non convalidata" in x.get("text", "")]
+    _kb = [b.callback_data for r in _avv[-1]["reply_markup"].inline_keyboard for b in r] if _avv and _avv[-1].get("reply_markup") else []
+    ok(_mc and _avv and _kb == [f"rc:ok:{N}:2:forza"] and "non è consigliato" in _avv[-1]["text"]
+       and not db.q("SELECT COUNT(*) AS n FROM lega_risultati WHERE stagione = %s AND giornata = %s AND convalidato IS NOT NULL", (S, N), one=True)["n"],
+       f"convalida con quintetti non controllati: ferma, l'elenco nel gruppo e «Convalida lo stesso» ({_mc}, {_kb})")
+    ok("Quintetti non ancora controllati" in HR.testo_mancanti(S, N), "la proposta dice quali quintetti mancano")
+    for _t in _mc[1:]:
+        db.q("INSERT INTO ipa_controlli (stagione, giornata, team_id, da, da_nome) VALUES (%s, %s, %s, 900, 'Adm')", (S, N, _t))
+    _sb = db.q("INSERT INTO ipa_solo_bot (team_id, dal) VALUES (%s, NOW() - INTERVAL '400 days') RETURNING id", (_mc[0],), one=True)["id"]
+    ok(HR.controlli_mancanti(S, N) == [] and HR.testo_mancanti(S, N) == "", "controllate tutte (le «solo bot» non servono): niente avviso")
+    db.q("DELETE FROM ipa_solo_bot WHERE id = %s", (_sb,))
+    db.q("INSERT INTO ipa_controlli (stagione, giornata, team_id, da, da_nome) VALUES (%s, %s, %s, 900, 'Adm')", (S, N, _mc[0]))
 premi(900, f"rc:ok:{N}:2")
 ok(db.q("SELECT COUNT(*) AS n FROM lega_risultati WHERE stagione = %s AND giornata = %s AND convalidato IS NOT NULL", (S, N), one=True)["n"] == 2
    and any("convalidata da Admin" in x.get("text", "") for x in BOT.mandati), "convalida: risultati salvati, conferma nel gruppo")
@@ -854,6 +871,17 @@ ok(_s == "dopo" and _t == f"{_p0['inizio'].astimezone(LV.ROMA):%H:%M}", f"banda:
 # v7.39.0 (Luca, 28/11): contro chi, sotto i punti (anche a partita finita); chi ha confermato il quintetto
 _vs = ("vs " + _p0["trasferta"])
 ok(_c1.get("vs") == _vs and _c3.get("vs") == _vs and _c3["k"] == "fp", f"/partita: l'avversario sotto i punti, in corso e finita ({_c1}, {_c3})")
+# v7.43.0 (Luca, 29/11; mockup approvato): il punteggio vero sotto, prima la sua squadra; a partita finita W o L
+_pl = {**_p0, "stato": "STATUS_IN_PROGRESS", "punti_casa": 78, "punti_trasferta": 71}
+_pf = {**_p0, "stato": "STATUS_FINAL", "punti_casa": 101, "punti_trasferta": 104}
+_tb = {("atl_live", _dp): {"giocato": True, "fp": 12.5, "minuti": 20}}
+_sqt = _p0["trasferta"]
+ok(PA._cella(None, "atl_live", _sqp, _dp, {(_sqp, _dp): _pl}, _tb)["sc"] == "78–71"
+   and PA._cella(None, "x", _sqt, _dp, {(_sqt, _dp): _pl}, {})["sc"] == "71–78"
+   and PA._cella(None, "atl_live", _sqp, _dp, {(_sqp, _dp): _pf}, _tb)["sc"] == "L 101–104"
+   and PA._cella(None, "atl_live", _sqt, _dp, {(_sqt, _dp): _pf}, _tb)["sc"] == "W 104–101"
+   and PA._cella(None, "atl_live", _sqp, _dp, {(_sqp, _dp): {**_pl, "punti_casa": None}}, _tb)["sc"] == "",
+   "/partita: il punteggio vero, prima la sua squadra (live), con W o L a partita finita; senza punti niente")
 _g = db.giornata(S, N)
 _ora = (_g.get("prima_partita") or datetime.now(timezone.utc)) + timedelta(hours=1)
 db.q("UPDATE lega_giornate SET prima_partita = %s WHERE stagione = %s AND numero = %s", (_ora - timedelta(hours=1), S, N))

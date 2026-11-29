@@ -45,7 +45,7 @@ def _scrivi_trade(trade_id: int, trade_ref: str, approvata_da: str | None, inver
                 raise TradeNonEseguibile(f"la trade è in stato '{stato}', non 'approvata'")
             if not inverti and stato == "approvata":
                 raise TradeNonEseguibile("la trade risulta già approvata ed eseguita")
-            if not inverti and stato in ("rifiutata_gm", "rifiutata_admin", "annullata"):
+            if not inverti and stato in ("rifiutata_gm", "rifiutata_admin", "annullata", "scaduta"):
                 raise TradeNonEseguibile(f"la trade è in stato '{stato}'")
             cur.execute("SELECT team_id FROM trade_squadre WHERE trade_id = %s", (trade_id,))
             squadre = {r[0] for r in cur.fetchall()}

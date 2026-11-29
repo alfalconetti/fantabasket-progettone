@@ -162,7 +162,8 @@ try:
     def convalida(n):
         asyncio.run(HR.esegui(bot, S, n, "prova"))
         v = db.q("SELECT versione FROM lega_calcoli WHERE stagione = %s AND giornata = %s", (S, n), one=True)["versione"]
-        q = types.SimpleNamespace(data=f"rc:ok:{n}:{v}", message=types.SimpleNamespace(chat_id=-2, message_id=1), risposte=[])
+        # v7.43.0: nessun quintetto controllato qui: «Convalida lo stesso» (sconsigliato) fa il suo lavoro
+        q = types.SimpleNamespace(data=f"rc:ok:{n}:{v}:forza", message=types.SimpleNamespace(chat_id=-2, message_id=1), risposte=[])
 
         async def _ans(t=None, show_alert=False):
             q.risposte.append(t)

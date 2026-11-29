@@ -47,21 +47,21 @@ def init_db():
     logger.info("Pool PostgreSQL inizializzato.")
 
 
-def _allinea_check(tabella: str, valori: tuple) -> None:
-    """Ricrea il CHECK sulla colonna `tipo` di `tabella` con l'unione di: valori del
+def _allinea_check(tabella: str, valori: tuple, colonna: str = "tipo") -> None:
+    """Ricrea il CHECK sulla colonna `colonna` (di solito `tipo`) di `tabella` con l'unione di: valori del
     codice, valori ammessi dal CHECK attuale, valori già presenti nei dati.
     Quindi non toglie mai niente: aggiunge solo quello che manca."""
     import re
     try:
         with get_conn() as conn:
             with conn.cursor() as cur:
-                cur.execute(f"SELECT DISTINCT tipo FROM {tabella}")
+                cur.execute(f"SELECT DISTINCT {colonna} FROM {tabella}")
                 tutti = set(valori) | {r[0] for r in cur.fetchall() if r[0]}
                 cur.execute("""
                     SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint
                     WHERE conrelid = %s::regclass AND contype = 'c'
                       AND pg_get_constraintdef(oid) LIKE %s
-                """, (tabella, "%tipo%"))
+                """, (tabella, f"%{colonna}%"))
                 vecchi = cur.fetchall()
                 for _, definizione in vecchi:
                     tutti |= set(re.findall(r"'([^']+)'", definizione))
@@ -69,8 +69,8 @@ def _allinea_check(tabella: str, valori: tuple) -> None:
                 for nome, _ in vecchi:
                     cur.execute(f'ALTER TABLE {tabella} DROP CONSTRAINT "{nome}"')
                 elenco = ", ".join("'" + v.replace("'", "''") + "'" for v in tutti)
-                cur.execute(f"ALTER TABLE {tabella} ADD CONSTRAINT {tabella}_tipo_check "
-                            f"CHECK (tipo IN ({elenco}))")
+                cur.execute(f"ALTER TABLE {tabella} ADD CONSTRAINT {tabella}_{colonna}_check "
+                            f"CHECK ({colonna} IN ({elenco}))")
     except Exception as e:
         logger.error("Allineamento CHECK %s.tipo fallito: %s", tabella, e)
 
@@ -89,6 +89,15 @@ def migrate_db():
     _allinea_check("cambi_ruolo", (
         "iniziale", "ordinario", "erminio", "saedro", "forzato_admin",
         "post_trade", "post_firma", "dpe_extra", "cup"))
+    # v7.43.0 (Luca, 29/11): la proposta di trade che i GM non votano in 7 giorni scade (handlers/scadenze_settimana.py)
+    _allinea_check("trade", ("bozza", "proposta", "in_approvazione", "approvata", "rifiutata_gm", "rifiutata_admin",
+                             "annullata", "scaduta"), colonna="stato")
+    _q("""CREATE TABLE IF NOT EXISTS job_eseguiti (
+            nome   TEXT PRIMARY KEY,
+            ultimo TIMESTAMPTZ NOT NULL)""")                   # v7.43.0: anche i job del bot principale (come loucabot)
+    _q("""CREATE TABLE IF NOT EXISTS avvisi_inviati (
+            chiave TEXT PRIMARY KEY,
+            quando TIMESTAMPTZ NOT NULL DEFAULT NOW())""")      # v7.43.0: i promemoria mandati una volta sola
     # v5.8.0 — fantamedia di bref_stats coi pesi dei fantapunti di settings.json (trigger)
     try:
         from shared import regole
@@ -1907,7 +1916,7 @@ def apri_richiesta(tipo: str, chiave: int, team_id: str) -> bool:
 def chiudi_richiesta(tipo: str, chiave: int, esito: str, da: str | None = None) -> str:
     """Chiude la richiesta aperta. Restituisce:
     'ok'       → chiusa adesso da questa chiamata (si procede);
-    'gestita'  → era già stata approvata/rifiutata (non fare niente);
+    'gestita'  → era già stata approvata/rifiutata, o è scaduta (v7.43.0) (non fare niente);
     'nessuna'  → nessuna richiesta registrata (messaggi di prima della v3.6.0: si procede)."""
     with get_conn() as conn:
         with conn.cursor() as cur:
@@ -1916,6 +1925,12 @@ def chiudi_richiesta(tipo: str, chiave: int, esito: str, da: str | None = None) 
                         (esito, da, tipo, chiave))
             if cur.fetchone():
                 return "ok"
+            # v7.43.0: anche 'scaduta' (7 giorni senza decisione): i bottoni vecchi non fanno più niente
+            cur.execute("SELECT stato FROM richieste_admin WHERE tipo = %s AND chiave = %s ORDER BY id DESC LIMIT 1",
+                        (tipo, chiave))
+            r = cur.fetchone()
+            if r and r[0] in ("approvata", "rifiutata", "scaduta"):
+                return "gestita"
             cur.execute("SELECT 1 FROM richieste_admin WHERE tipo = %s AND chiave = %s "
                         "AND stato IN ('approvata', 'rifiutata') LIMIT 1", (tipo, chiave))
             return "gestita" if cur.fetchone() else "nessuna"

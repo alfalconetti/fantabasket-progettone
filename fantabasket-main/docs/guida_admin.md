@@ -99,7 +99,9 @@ Trade, DPE, Saedro, 10-day e decadimenti chiesti dai GM arrivano nel gruppo admi
 
 - Li può premere solo un admin, e funzionano anche dopo un riavvio del bot.
 - **Vale la prima decisione.** Se un altro admin ha già risposto, il tuo bottone dice "già gestita" e non cambia niente: un Rifiuta arrivato dopo non annulla mai un'approvazione.
-- Un GM non può mandare due richieste per lo stesso giocatore finché la prima è aperta. Dopo 7 giorni senza risposta può rimandarla.
+- Un GM non può mandare due richieste per lo stesso giocatore finché la prima è aperta.
+- **Dopo 7 giorni senza decisione la richiesta scade** (v7.43.0): il GM lo sa e può rifarla, nel gruppo arriva l'elenco delle richieste scadute, e i bottoni del messaggio vecchio rispondono «già gestita».
+- **Trade:** una proposta che i GM non hanno finito di votare in 7 giorni scade (lo sanno i GM della trade). Una trade che aspetta voi da 7 giorni non scade: nel gruppo arriva **un promemoria**, una volta sola, di nuovo con ✅ Approva / ❌ Rifiuta.
 
 ---
 

@@ -9,7 +9,8 @@ cambiato qualcuno dei giocatori schierati, avvisa il gruppo admin col bottone �
 /ricalcola N (admin): riscarica i tabellini della giornata, ricalcola, riscrive il tab, nuova
 proposta (anche dopo la convalida: alla nuova convalida si riscrive il Calendario).
 
-Callback: rc:ok:<N>:<versione> convalida · rc:re:<N> ricalcola.
+Callback: rc:ok:<N>:<versione> convalida (v7.43.0: prima i quintetti controllati; rc:ok:<N>:<versione>:forza
+convalida lo stesso, sconsigliato) · rc:re:<N> ricalcola.
 """
 from numeri import testo as testo_punti
 import html
@@ -33,6 +34,32 @@ STATI_CHIUSI = ("STATUS_FINAL", "STATUS_POSTPONED", "STATUS_CANCELED")
 
 def _tasti(n: int, versione: int) -> K:
     return K([[B("✅ Convalida", callback_data=f"rc:ok:{n}:{versione}"), B("🔄 Ricalcola", callback_data=f"rc:re:{n}")]])
+
+
+def controlli_mancanti(stagione: str, n: int) -> list[str]:
+    """v7.43.0 (Luca, 29/11): le squadre della giornata n con la formazione non ancora controllata da un admin
+    (IPanchinari: /controlli e /controllo_quintetto, tabella ipa_controlli), escluse le «solo bot». Vuota se le tabelle
+    di IPanchinari non ci sono."""
+    try:
+        g = db.giornata(stagione, n)
+        squadre = {t for r in db.q("SELECT casa, trasferta FROM lega_partite WHERE stagione = %s AND giornata = %s",
+                                   (stagione, n), many=True) or [] for t in (r["casa"], r["trasferta"])}
+        fatte = {r["team_id"] for r in db.q("SELECT team_id FROM ipa_controlli WHERE stagione = %s AND giornata = %s",
+                                            (stagione, n), many=True) or []}
+        bot = {r["team_id"] for r in db.q("SELECT team_id FROM ipa_solo_bot WHERE dal::date <= %s AND (al IS NULL OR al::date >= %s)",
+                                          (g["al"], g["dal"]), many=True) or []} if g else set()
+    except Exception as err:
+        logger.warning("Controlli dei quintetti G%s: %s", n, err)
+        return []
+    return sorted(squadre - fatte - bot, key=lambda t: config.nome(t).lower())
+
+
+def testo_mancanti(stagione: str, n: int, manca: list[str] | None = None) -> str:
+    manca = controlli_mancanti(stagione, n) if manca is None else manca
+    if not manca:
+        return ""
+    return (f"\n\n⚠️ <b>Quintetti non ancora controllati</b> ({len(manca)}): " + ", ".join(e(config.nome(t)) for t in manca)
+            + "\n<i>Controllali su IPanchinari prima di convalidare.</i>")
 
 
 def _giorni(g) -> list:
@@ -106,6 +133,7 @@ async def esegui(bot, stagione: str, n: int, chi: str = "job delle 7:45", user=N
     # giornata già convalidata (ricalcolo): cosa cambia rispetto ai risultati convalidati (Luca, 26/10)
     testo = (R.testo(c, versione) + _cup.testo_admin(c["cup"]) + R.testo_differenze(R.differenze(stagione, n, c["risultati"]))
              + testo_correzioni(stagione, n) + f"\n\n<i>{e(foglio)}</i>")
+    mancanti = testo_mancanti(stagione, n)                  # v7.43.0: i quintetti ancora da controllare
     gruppo = config.gruppo_admin()
     audit = config.gruppo_audit()
     if gruppo and audit and audit != gruppo:
@@ -116,6 +144,7 @@ async def esegui(bot, stagione: str, n: int, chi: str = "job delle 7:45", user=N
         except Exception as err:
             logger.warning("Dettaglio del calcolo al gruppo di audit: %s", err)
         testo = R.testo_breve(c, versione, config.link_audit()) + R.testo_differenze(R.differenze(stagione, n, c["risultati"]))
+    testo += mancanti
     if gruppo:
         if vecchio and vecchio["messaggio"]:
             try:
@@ -577,6 +606,22 @@ async def cb_risultati(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not lc or lc["versione"] != int(parti[3]) or lc["stato"] != "da_convalidare":
             await q.answer("Questa proposta non è più valida (ricalcolata o già convalidata).", show_alert=True)
             return
+        # v7.43.0 (Luca, 29/11): prima i quintetti controllati da un admin; se no l'elenco qui nel gruppo e, per
+        # l'emergenza, «Convalida lo stesso» (sconsigliato)
+        forza = len(parti) > 4 and parti[4] == "forza"
+        manca = controlli_mancanti(s, n)
+        if manca and not forza:
+            await q.answer("Ci sono quintetti non controllati: vedi il messaggio qui sotto.")
+            await context.bot.send_message(
+                chat_id=q.message.chat_id, reply_to_message_id=q.message.message_id, allow_sending_without_reply=True,
+                parse_mode="HTML",
+                text=(f"⛔ <b>Giornata {n} non convalidata</b>: i quintetti di {len(manca)} squadre non sono ancora stati "
+                      f"controllati da un admin:\n" + "\n".join(f"• {e(config.nome(t))}" for t in manca)
+                      + "\n\nControllali su IPanchinari (/controllo_quintetto), poi premi di nuovo ✅ Convalida sulla proposta."
+                      "\n\n<i>Convalidare senza controlli <b>non è consigliato</b>: le formazioni sbagliate restano nei "
+                      "risultati ufficiali. Il bottone sotto è solo per l'emergenza.</i>"),
+                reply_markup=K([[B("⚠️ Convalida lo stesso (sconsigliato)", callback_data=f"rc:ok:{n}:{lc['versione']}:forza")]]))
+            return
         _rp = lc["risultati"] if isinstance(lc["risultati"], list) else __import__("json").loads(lc["risultati"])
         diff = R.differenze(s, n, _rp)                  # prima di sovrascrivere i risultati convalidati
         live_esiti_prima = None
@@ -598,8 +643,10 @@ async def cb_risultati(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     for r in _c)
         except Exception as err:
             logger.info("Nota della Quasi Cup nel registro G%s: %s", n, err)
+        _senza = (f"convalidata SENZA i controlli dei quintetti di: {', '.join(config.nome(t) for t in manca)}" if manca else None)
         segna_sync(update.effective_user, "admin", "giornata convalidata", oggetto=f"giornata {n}",
-                   prima=f"versione {lc['versione']} da convalidare", dopo="convalidata: risultati salvati", nota=_nota_cup)
+                   prima=f"versione {lc['versione']} da convalidare", dopo="convalidata: risultati salvati",
+                   nota="; ".join(x for x in (_senza, _nota_cup) if x) or None)
         await q.answer("Convalidata")
         import foglio
         esito = await foglio.aggiorna(s)
@@ -648,7 +695,8 @@ async def cb_risultati(update: Update, context: ContextTypes.DEFAULT_TYPE):
                                            parse_mode="HTML")
         except Exception as err:
             logger.info("Messaggio di convalida: %s", err)
-        await log(context.bot, f"✅ Giornata {n} convalidata da {_chi(update)} (versione {lc['versione']}); {e(esito)}")
+        await log(context.bot, f"✅ Giornata {n} convalidata da {_chi(update)} (versione {lc['versione']}); {e(esito)}"
+                               + (f" ⚠️ {e(_senza)}" if manca else ""))
         return
     if azione == "re":
         await q.answer("Ricalcolo in corso…")

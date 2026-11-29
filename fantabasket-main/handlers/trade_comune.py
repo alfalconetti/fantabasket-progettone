@@ -21,6 +21,7 @@ _STATI = {
     "rifiutata_gm":    "❌ rifiutata da un GM",
     "rifiutata_admin": "🚫 rifiutata dagli admin",
     "annullata":       "🗑 annullata",
+    "scaduta":         "⌛ scaduta (nessuna risposta in 7 giorni)",
 }
 
 # ── stati ConversationHandler ─────────────────────────────────────────────────

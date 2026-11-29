@@ -782,3 +782,8 @@ Il calcolo dei fantapunti.
 ## v163 (2026-11-28, progettone v7.42.2)
 
 - `/giocatori_build`: i numeri partono da 10 e si cambiano con le frecce; gli anni di contratto 1, 2, 3 (Luca, 28/11). Nell'intestazione di `/giocatori` costo e anni per esteso
+
+## v164 (2026-11-29, progettone v7.43.0)
+
+- Convalida: prima i quintetti controllati da un admin (IPanchinari). La proposta dice quali mancano; con ✅ Convalida e controlli mancanti la giornata non si convalida, nel gruppo arriva l'elenco e il bottone «⚠️ Convalida lo stesso (sconsigliato)» (Luca, 29/11)
+- `/partita`: sotto l'avversario il punteggio della partita NBA vera, prima i punti della squadra del giocatore, con W o L a partita finita (Luca, 29/11; mockup approvato)

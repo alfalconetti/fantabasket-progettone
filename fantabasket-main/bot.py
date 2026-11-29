@@ -427,6 +427,9 @@ def main():
         app.add_handler(h)
     for h in coerenza_handlers():
         app.add_handler(h)
+    from handlers.salute import get_handlers as salute_handlers          # v7.43.0
+    for h in salute_handlers():
+        app.add_handler(h)
     for h in stagione_handlers():
         app.add_handler(h)
     for h in rinnovi_handlers():
@@ -478,6 +481,9 @@ def main():
     app.job_queue.run_repeating(job_fine_saedro, interval=900, first=180)
     from handlers.dieci_giorni import job_scadenza as job_scadenza_10day
     app.job_queue.run_repeating(job_scadenza_10day, interval=900, first=240)
+    # v7.43.0 (Luca, 29/11): proposte di trade e richieste agli admin scadono dopo 7 giorni; trade ferme dagli admin: promemoria
+    from handlers.scadenze_settimana import job_scadenze_settimana
+    app.job_queue.run_repeating(job_scadenze_settimana, interval=3600, first=300)
     # Backup settimanale sabato alle 00:30 (PTB: days 0 = domenica … 6 = sabato)
     app.job_queue.run_daily(
         backup_settimanale,
@@ -509,8 +515,10 @@ def main():
     from handlers.spalmature import job_report_spalmature
     app.job_queue.run_monthly(job_report_spalmature, when=_ora("report_spalmature"), day=1)
     # Controllo di coerenza contratti/registro ogni notte all'01:00 (v3.10.0)
-    from handlers.coerenza import job_coerenza
-    app.job_queue.run_daily(job_coerenza, time=_ora("coerenza"))
+    # v7.43.0: il controllo di salute (handlers/salute.py) comprende la coerenza: i 🔴 ogni notte, il lunedì anche i 🟡
+    # e la prova di ripristino del backup
+    from handlers.salute import job_salute
+    app.job_queue.run_daily(job_salute, time=_ora("coerenza"))
     # Check scadenza diritti ogni mattina alle 9:00
     app.job_queue.run_daily(
         check_scadenza_diritti,
