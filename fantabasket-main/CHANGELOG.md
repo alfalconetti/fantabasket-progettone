@@ -2405,3 +2405,7 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v7.43.0a (2026-11-29)
 
 - Controllo di salute (Luca, 29/11): il roster conta gli slot come il resto del bot (il giocatore in DPE e i 10-day non occupano uno slot: niente più «16 giocatori»); i tagli 1x1 gratuiti senza rate non si segnalano; i controlli delle aste leggono una copia del file del bot aste (aprirlo in sola lettura non si poteva: «unable to open database file»)
+
+## v7.43.1 (2026-11-29)
+
+- Trade in voto: al **quinto giorno** un promemoria coi bottoni ✅ Accetto / ❌ Rifiuto ai GM che non hanno ancora votato, con la scadenza (Luca, 29/11); una volta sola per proposta

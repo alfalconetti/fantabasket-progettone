@@ -210,7 +210,7 @@ Quando proponi una trade, tutte le squadre coinvolte la ricevono e votano ✅ o 
 - ✅ approvata
 - ❌ rifiutata da un GM (con la motivazione)
 - 🚫 rifiutata dagli admin
-- ⌛ scaduta: dalla v7.43.0 una proposta che non tutti hanno votato in **7 giorni** scade, e ti arriva un messaggio
+- ⌛ scaduta: dalla v7.43.0 una proposta che non tutti hanno votato in **7 giorni** scade, e ti arriva un messaggio. Al **quinto giorno** chi non ha ancora votato riceve un promemoria coi bottoni ✅ Accetto / ❌ Rifiuto (v7.43.1)
 
 Dal dettaglio puoi votare, ritirare una tua proposta ancora in voto, oppure **riprendere come bozza** una trade rifiutata o scaduta, sistemarla e rimandarla.
 
