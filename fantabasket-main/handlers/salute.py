@@ -82,10 +82,16 @@ def _c_movimenti_senza_registro() -> list[dict]:
 
 
 def _aste_db():
+    """Una copia del file del bot aste (in WAL e montato in sola lettura qui: aprirlo direttamente non si può, serve
+    scrivere il file -shm). La copia è quella verificata del backup (scheduler._snapshot_aste), in memoria."""
     p = os.environ.get("ASTE_DB_PATH", "/data_aste/aste.db")
     if not os.path.isfile(p):
         return None
-    c = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+    import scheduler
+    dati = bytearray(scheduler._snapshot_aste(p))
+    dati[18:20] = b"\x01\x01"                       # da WAL a journal normale: in memoria il WAL non si apre
+    c = sqlite3.connect(":memory:")
+    c.deserialize(bytes(dati))
     c.row_factory = sqlite3.Row
     return c
 
@@ -174,6 +180,7 @@ def _c_contratti() -> list[dict]:
     for r in _q("""SELECT t.id, t.team_id_da, t.timestamp, g.nome_common, c.importo FROM transazioni t
                    JOIN giocatori g ON g.id = t.giocatore_id LEFT JOIN contratti c ON c.id = t.contratto_id
                    WHERE t.tipo = 'cut' AND t.timestamp > NOW() - INTERVAL '30 days' AND COALESCE(c.importo, 0) > 0
+                     AND NOT COALESCE(t.gratuito, FALSE)                  -- i tagli 1x1 gratuiti non hanno rate
                      AND NOT EXISTS (SELECT 1 FROM impatto_taglio i WHERE i.transazione_id = t.id)"""):
         out.append(v(GIALLO, "Roster e contratti", f"taglio di {r['nome_common']} ({_nome(r['team_id_da'])}, {r['timestamp']:%d/%m}): "
                                                    f"nessuna rata sul cap"))
@@ -185,10 +192,9 @@ def _c_roster() -> list[dict]:
     s = settings.stagione_corrente()
     rs = _in_rs()
     out = []
-    conti = {r["team_id"]: int(r["n"]) for r in _q("""SELECT team_id, count(*) AS n FROM roster_attuale
-                                                        WHERE tipo_contratto IS DISTINCT FROM '10day' GROUP BY team_id""")}
     for t in tm.get_all_teams():
-        n = conti.get(t["id"], 0)
+        # gli slot come il resto del bot: senza 10-day e senza il giocatore in DPE (che libera uno slot)
+        n = db.slot_occupati(db.get_roster_team(t["id"]) or [])
         if n > settings.max_roster():
             out.append(v(GIALLO, "Roster e contratti", f"{t['nome']}: {n} giocatori a roster (massimo {settings.max_roster()})"))
         if rs and n < settings.min_roster():

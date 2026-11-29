@@ -43,6 +43,16 @@ ok(c(SA._c_contratti, "«teamXX», che non è una squadra") and c(SA._c_contratt
    and c(SA._c_contratti, "10-day scaduto") and not c(SA._c_contratti, "Salute Diecigiorni (team02): contratto da"),
    f"contratti: squadra inesistente, anni, importo, stagione futura, 10-day scaduto ({r})")
 db._q("DELETE FROM contratti WHERE giocatore_id IN (%s, %s)", (cc, d10))
+# v7.43.0a: il taglio 1x1 gratuito non ha rate (normale); quello normale senza rate sì
+tg, tn = gioc("Salute Gratis"), gioc("Salute Normale")
+for x, grat in ((tg, True), (tn, False)):
+    cid = db._qval("INSERT INTO contratti (giocatore_id, team_id, importo, anni_originali, stagione_firma, tipo, attivo) "
+                   "VALUES (%s, 'team01', 1, 1, %s, 'normale', FALSE) RETURNING id", (x, S))
+    db._q("INSERT INTO transazioni (tipo, giocatore_id, team_id_da, stagione, contratto_id, gratuito) VALUES ('cut', %s, 'team01', %s, %s, %s)",
+          (x, S, cid, grat))
+ok(c(SA._c_contratti, "taglio di Salute Normale") and not c(SA._c_contratti, "taglio di Salute Gratis"), "tagli: il 1x1 gratuito senza rate va bene")
+db._q("DELETE FROM transazioni WHERE giocatore_id IN (%s, %s)", (tg, tn)); db._q("DELETE FROM contratti WHERE giocatore_id IN (%s, %s)", (tg, tn))
+ok(not c(SA._c_roster, "giocatori a roster (massimo"), "roster: gli slot come il resto del bot (db.slot_occupati: niente 10-day, niente DPE)")
 # Ruoli: Saedro finita e non ripristinata
 sr = gioc("Salute Saedro")
 db._q("""INSERT INTO cambi_ruolo (giocatore_id, team_id, ruolo_da, ruolo_a, stagione, tipo, scadenza, ruolo_ripristino)
@@ -71,8 +81,11 @@ con.execute("INSERT INTO aste (tipo, giocatore, giocatore_id, stato, offerente_t
             (a, datetime.now(timezone.utc).isoformat(), (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()))
 con.commit(); con.close()
 os.environ["ASTE_DB_PATH"] = p
+con = sqlite3.connect(p); con.execute("PRAGMA journal_mode=WAL"); con.close()
+os.chmod(d, 0o555)                                   # v7.43.0a: come nel container, cartella in sola lettura e file in WAL
 ok(c(SA._c_aste, "Asta Ferma") and not c(SA._c_aste, "Asta Viva"), "aste: la scaduta ancora aperta sì, quella in corso no")
 ok(c(SA._c_firme_aste, "di Salute Senza firmata") , f"aste: firma senza movimento di firma ({voci(SA._c_firme_aste)})")
+os.chmod(d, 0o755)
 # Tecnico: coda del foglio ferma, job vecchio, doppi, orfani
 db._q("INSERT INTO gas_sync_queue (motivo, created_at) VALUES ('prova', NOW() - INTERVAL '2 hours')")
 db._q("INSERT INTO job_eseguiti (nome, ultimo) VALUES ('main:backup', NOW() - INTERVAL '20 hours') ON CONFLICT (nome) DO UPDATE SET ultimo = EXCLUDED.ultimo")

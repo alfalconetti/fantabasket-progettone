@@ -2401,3 +2401,7 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 - **Scadenze a una settimana**: una proposta di trade che i GM non votano in 7 giorni scade (nuovo stato «scaduta», si riprende come bozza); una trade ferma dagli admin da 7 giorni dà un promemoria coi bottoni nel gruppo admin, una volta; le richieste agli admin (Saedro, DPE, 10-day, decadimento) scadono dopo 7 giorni, il GM lo sa e i bottoni vecchi non fanno più niente
 - loucabot v164: prima della convalida i **quintetti controllati** da un admin; se ne mancano, l'elenco nel gruppo admin e «⚠️ Convalida lo stesso (sconsigliato)». In `/partita` il **punteggio della partita vera** sotto l'avversario (prima la squadra del giocatore), con W o L a partita finita (mockup approvato)
 - IPanchinari v47: **`/controllo_quintetto`**, il controllo delle formazioni a carosello (Confermo, Modifico, Salta), escluse le «solo bot»
+
+## v7.43.0a (2026-11-29)
+
+- Controllo di salute (Luca, 29/11): il roster conta gli slot come il resto del bot (il giocatore in DPE e i 10-day non occupano uno slot: niente più «16 giocatori»); i tagli 1x1 gratuiti senza rate non si segnalano; i controlli delle aste leggono una copia del file del bot aste (aprirlo in sola lettura non si poteva: «unable to open database file»)
