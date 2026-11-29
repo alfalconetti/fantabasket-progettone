@@ -2409,3 +2409,7 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v7.43.1 (2026-11-29)
 
 - Trade in voto: al **quinto giorno** un promemoria coi bottoni ✅ Accetto / ❌ Rifiuto ai GM che non hanno ancora votato, con la scadenza (Luca, 29/11); una volta sola per proposta
+
+## v7.43.1a (2026-11-29)
+
+- Prova di ripristino: il backup si ripristina come in docs/RECOVERY.md, senza fermarsi all'errore innocuo `transaction_timeout` (il pg_dump del container è più nuovo del server PostgreSQL) né ai ruoli che non ci sono; ogni altro errore resta 🔴 (Luca, 29/11: la prima prova lo dava per rotto)

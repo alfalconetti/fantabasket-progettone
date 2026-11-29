@@ -136,6 +136,10 @@ okr, riga = SA.prova_ripristino()
 ok(okr and "riuscita" in riga and "contratti" in riga, f"prova di ripristino: backup fatto, ripristinato a parte, righe uguali ({riga[:200]})")
 ok(not db._qval("SELECT 1 FROM pg_database WHERE datname = %s", (SA.DB_PROVA,)), "il database di prova viene cancellato")
 _d = SCH._pg_dump
+# v7.43.1: un dump di pg_dump 17 su un server 16 (SET transaction_timeout) si ripristina lo stesso, come nel ripristino vero
+SCH._pg_dump = lambda database=None: b"SET transaction_timeout = 0;\nGRANT SELECT ON ALL TABLES IN SCHEMA public TO ruolo_che_non_esiste;\n" + _d(database)
+okr, riga = SA.prova_ripristino()
+ok(okr, f"gli errori innocui del ripristino vero (transaction_timeout, ruoli che non ci sono) non contano ({riga[:200]})")
 SCH._pg_dump = lambda database=None: b"SELECT * FROM tabella_che_non_esiste;"
 okr, riga = SA.prova_ripristino()
 ok(not okr and "NON si ripristina" in riga, f"un backup rotto: 🔴 ({riga[:150]})")

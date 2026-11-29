@@ -382,6 +382,9 @@ def testo(voci: list[dict], titolo: str, extra: list[str] = ()) -> str:
 # ── prova di ripristino del backup (il lunedì) ────────────────────────────────
 
 TABELLE_PROVA = ("giocatori", "contratti", "transazioni", "pick", "cambi_ruolo", "registro_azioni")
+# gli errori che anche il ripristino vero ignora (docs/RECOVERY.md): il client di pg_dump più nuovo del server
+# (transaction_timeout) e i ruoli che sul server di prova potrebbero non esserci (dashboard)
+ERRORI_INNOCUI = ('unrecognized configuration parameter "transaction_timeout"', 'ERROR:  role "')
 DB_PROVA = "fb_prova_ripristino"
 
 
@@ -404,8 +407,9 @@ def prova_ripristino() -> tuple[bool, str]:
     url_prova = urlunsplit((u.scheme, u.netloc, "/" + DB_PROVA, u.query, u.fragment))
     url_postgres = urlunsplit((u.scheme, u.netloc, "/postgres", u.query, u.fragment))
 
-    def psql(dove, *argomenti, **k):
-        return subprocess.run(["psql", dove, "-v", "ON_ERROR_STOP=1", "-q", *argomenti], capture_output=True, text=True, **k)
+    def psql(dove, *argomenti, ferma=True):
+        return subprocess.run(["psql", dove, *(["-v", "ON_ERROR_STOP=1"] if ferma else []), "-q", *argomenti],
+                              capture_output=True, text=True)
     try:
         r = psql(url_postgres, "-c", f"DROP DATABASE IF EXISTS {DB_PROVA}")
         r = r if r.returncode else psql(url_postgres, "-c", f"CREATE DATABASE {DB_PROVA}")
@@ -414,9 +418,12 @@ def prova_ripristino() -> tuple[bool, str]:
         with tempfile.NamedTemporaryFile(suffix=".sql") as f:
             f.write(sql)
             f.flush()
-            r = psql(url_prova, "-f", f.name)
-        if r.returncode:
-            return False, f"{ROSSO} prova di ripristino: il backup NON si ripristina ({r.stderr.strip()[:300]})"
+            # come il ripristino vero (docs/RECOVERY.md): senza fermarsi al primo errore, perché alcuni sono innocui
+            r = psql(url_prova, "-f", f.name, ferma=False)
+        errori = [x for x in r.stderr.splitlines() if "ERROR:" in x and not any(i in x for i in ERRORI_INNOCUI)]
+        if r.returncode or errori:
+            return False, (f"{ROSSO} prova di ripristino: il backup NON si ripristina bene "
+                           f"({'; '.join(errori[:3]) or r.stderr.strip()[:300]})")
         diversi = []
         for t, n in vivi.items():
             r = psql(url_prova, "-At", "-c", f"SELECT count(*) FROM {t}")
