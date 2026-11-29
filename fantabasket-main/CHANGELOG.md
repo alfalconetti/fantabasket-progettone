@@ -2413,3 +2413,8 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v7.43.1a (2026-11-29)
 
 - Prova di ripristino: il backup si ripristina come in docs/RECOVERY.md, senza fermarsi all'errore innocuo `transaction_timeout` (il pg_dump del container è più nuovo del server PostgreSQL) né ai ruoli che non ci sono; ogni altro errore resta 🔴 (Luca, 29/11: la prima prova lo dava per rotto)
+
+## v7.44.0 (2026-11-29)
+
+- loucabot v165: in `/set_valid_status` si può **imporre uno status che gli snapshot non hanno visto** (sano, Out, Doubtful, Questionable, Day-To-Day, Suspension), dopo un avviso; nel registro e nel canale log resta segnato «imposto» (Luca, 29/11)
+- MIGRATION: tra le cose a lungo termine, l'aggiornamento di PostgreSQL dalla 16

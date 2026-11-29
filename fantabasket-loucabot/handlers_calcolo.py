@@ -310,6 +310,26 @@ def _scelte(snap: list[dict]) -> list:
     return sorted({s["stato"] for s in snap}, key=lambda x: (x is None, x or ""))
 
 
+# v7.44.0 (Luca, 29/11): lo status si può imporre anche se nessuno snapshot l'ha visto (col warning). Per il calcolo
+# conta solo disponibile / indisponibile (calcolo.indisponibile): sano o Probable contro tutto il resto.
+FORZABILI = (None, "Out", "Doubtful", "Questionable", "Day-To-Day", "Suspension")
+
+
+def schermata_forza(gid: int, n: int) -> tuple[str, K | None]:
+    gi = db.q("SELECT nome_common FROM giocatori WHERE id = %s", (gid,), one=True)
+    if not gi:
+        return "Giocatore non trovato.", None
+    t = [f"⚠️ <b>{e(gi['nome_common'])}</b> · giornata {n}: <b>status imposto</b>", "",
+         "Stai scegliendo uno status anche se gli snapshot di questa giornata non lo dicono. Vale per tutta la giornata "
+         "come le altre scelte e resta nel registro e nel canale log come «imposto».",
+         "Per il calcolo conta solo se è <b>disponibile</b> (sano) o <b>indisponibile</b> (tutti gli altri: media a 0 se in "
+         "quintetto, FADD)."]
+    tasti = [[B(("🟢 " if st is None else "🔴 ") + (st or "sano (disponibile)"), callback_data=f"sv:x:{gid}:{n}:{i}")]
+             for i, st in enumerate(FORZABILI)]
+    tasti.append([B("⬅️ Indietro", callback_data=f"sv:g:{gid}:{n}")])
+    return "\n".join(t), K(tasti)
+
+
 def schermata_status(gid: int, n: int) -> tuple[str, K | None]:
     s = config.stagione()
     g = db.giornata(s, n)
@@ -323,8 +343,13 @@ def schermata_status(gid: int, n: int) -> tuple[str, K | None]:
     deciso = db.status_validi(s, n, [gi["espn_id"]])
     t = [f"🩺 <b>{e(gi['nome_common'])}</b> · giornata {n} ({g['dal']:%d/%m}–{g['al']:%d/%m})", ""]
     if not snap:
-        t.append("Nessuno snapshot degli infortunati in questa giornata: non c'è niente tra cui scegliere.")
-        return "\n".join(t), None
+        t.append("Nessuno snapshot degli infortunati in questa giornata: per lo status c'è solo «imponi» (v7.44.0).")
+        if gi["espn_id"] in deciso:
+            t.append(f"✅ <b>Deciso da un admin: {e(deciso[gi['espn_id']] or 'sano')}</b> (vale per tutta la giornata)")
+        tasti = [[B("⚠️ Imponi uno status", callback_data=f"sv:f:{gid}:{n}")]]
+        if gi["espn_id"] in deciso:
+            tasti.append([B("↩️ Torna agli snapshot", callback_data=f"sv:a:{gid}:{n}")])
+        return "\n".join(t), K(tasti)
     per_giorno: dict = {}
     for x in snap:
         segno = "★" if contano.get(x["giorno"]) == x["preso"] else ""
@@ -339,6 +364,7 @@ def schermata_status(gid: int, n: int) -> tuple[str, K | None]:
         t.append("Per ora vale quello degli snapshot. Scegli lo status che vale per tutta la giornata:")
     tasti = [[B(("✅ " if gi["espn_id"] in deciso and deciso[gi["espn_id"]] == st else "") + (st or "sano (disponibile)"),
                 callback_data=f"sv:s:{gid}:{n}:{i}")] for i, st in enumerate(_scelte(snap))]
+    tasti.append([B("⚠️ Un altro status (non negli snapshot)", callback_data=f"sv:f:{gid}:{n}")])     # v7.44.0
     if gi["espn_id"] in deciso:
         tasti.append([B("↩️ Torna agli snapshot", callback_data=f"sv:a:{gid}:{n}")])
     return "\n".join(t), K(tasti)
@@ -393,6 +419,24 @@ async def cb_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await q.answer("Salvato")
             await log(context.bot, f"🩺 Status valido G{n} di {e(gi['nome_common'])}: <b>{e(scelte[i] or 'sano')}</b> "
                                    f"(deciso da {_chi(update)})")
+    elif azione == "f":                                  # v7.44.0: la schermata per imporre uno status
+        await q.answer()
+        testo, tasti = schermata_forza(gid, n)
+        await q.edit_message_text(testo, parse_mode="HTML", reply_markup=tasti)
+        return
+    elif azione == "x" and gi and g:                     # v7.44.0: imposto, anche se nessuno snapshot l'ha visto
+        i = int(parti[4])
+        st = FORZABILI[i] if i < len(FORZABILI) else None
+        visti = set(_scelte(db.snapshot_giocatore(gi["espn_id"], g["dal"], g["al"])))
+        db.set_status_valido(s, n, gi["espn_id"], st, update.effective_user.id)
+        imposto = st not in visti
+        from registro import segna_sync
+        segna_sync(update.effective_user, "admin", "status valido", giocatore_id=gid, oggetto=gi["nome_common"],
+                   prima="dagli snapshot", dopo=st or "sano",
+                   nota=f"giornata {n}" + ("; imposto: non negli snapshot" if imposto else ""))
+        await q.answer("Salvato" + (" (imposto)" if imposto else ""))
+        await log(context.bot, f"🩺 Status valido G{n} di {e(gi['nome_common'])}: <b>{e(st or 'sano')}</b> "
+                               + ("⚠️ <b>imposto</b>, non negli snapshot " if imposto else "") + f"(deciso da {_chi(update)})")
     elif azione == "a" and gi:
         db.togli_status_valido(s, n, gi["espn_id"])
         from registro import segna_sync

@@ -228,6 +228,30 @@ q = _premi(900, f"sv:s:{gid}:5:{i_out}")
 ok(db.status_validi(_c2.stagione(), 5, ["3"]) == {"3": "Out"} and "Deciso da un admin: Out" in q.testi[-1], "scelto Out: salvato per la giornata")
 _premi(900, f"sv:a:{gid}:5")
 ok(db.status_validi(_c2.stagione(), 5, ["3"]) == {}, "↩️ torna agli snapshot")
+# v7.44.0 (Luca, 29/11): uno status che gli snapshot non hanno visto si può imporre, col warning
+_kb = [b.callback_data for r in HC.schermata_status(gid, 5)[1].inline_keyboard for b in r]
+ok(f"sv:f:{gid}:5" in _kb, "c'è «⚠️ Un altro status (non negli snapshot)»")
+q = _premi(900, f"sv:f:{gid}:5")
+ok("status imposto" in q.testi[-1] and "indisponibile" in q.testi[-1], "la schermata del warning")
+_t, _k = HC.schermata_forza(gid, 5)
+ok([b.callback_data for r in _k.inline_keyboard for b in r][:len(HC.FORZABILI)] == [f"sv:x:{gid}:5:{i}" for i in range(len(HC.FORZABILI))],
+   "tutti gli status, anche quelli mai visti")
+_i = HC.FORZABILI.index("Suspension")
+q = _premi(900, f"sv:x:{gid}:5:{_i}")
+_reg = db.q("SELECT nota FROM registro_azioni WHERE azione = 'status valido' AND giocatore_id = %s ORDER BY id DESC LIMIT 1", (gid,), one=True)
+ok(db.status_validi(_c2.stagione(), 5, ["3"]) == {"3": "Suspension"} and "(imposto)" in (q.risposte[-1] or "")
+   and "Deciso da un admin: Suspension" in q.testi[-1] and _reg and "imposto" in _reg["nota"], "imposto Suspension: salvato, nel registro come imposto")
+_premi(900, f"sv:x:{gid}:5:{HC.FORZABILI.index('Out')}")
+ok(db.status_validi(_c2.stagione(), 5, ["3"]) == {"3": "Out"} and "(imposto)" not in (_premi(900, f"sv:x:{gid}:5:{HC.FORZABILI.index('Out')}").risposte[-1] or ""),
+   "uno status che gli snapshot hanno visto non è «imposto»")
+_premi(900, f"sv:a:{gid}:5")
+_g2 = db.q("INSERT INTO giocatori (nome_bref, nome_common, nome_norm, espn_id) VALUES ('Gioc Senza','Gioc Senza','gioc senza','999777') RETURNING id", one=True)["id"]
+_t, _k = HC.schermata_status(_g2, 5)
+ok(_k and f"sv:f:{_g2}:5" in [b.callback_data for r in _k.inline_keyboard for b in r], "anche chi negli snapshot è sempre sano si può imporre")
+_premi(900, f"sv:x:{_g2}:5:{HC.FORZABILI.index('Out')}")
+ok(db.status_validi(_c2.stagione(), 5, ["999777"]) == {"999777": "Out"}, "imposto Out a chi gli snapshot danno sempre sano")
+db.q("DELETE FROM lega_status_validi WHERE atleta = '999777'")
+db.q("DELETE FROM registro_azioni WHERE giocatore_id = %s", (_g2,)); db.q("DELETE FROM giocatori WHERE id = %s", (_g2,))
 db.q("DELETE FROM giocatori WHERE id = %s", (gid,)); db.q("DELETE FROM lega_giornate WHERE numero = 5 AND stagione = %s", (_c2.stagione(),))
 
 # ── fase: snapshot solo dai ruoli dell'offseason ai playoff ──

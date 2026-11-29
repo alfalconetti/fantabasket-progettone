@@ -787,3 +787,7 @@ Il calcolo dei fantapunti.
 
 - Convalida: prima i quintetti controllati da un admin (IPanchinari). La proposta dice quali mancano; con ✅ Convalida e controlli mancanti la giornata non si convalida, nel gruppo arriva l'elenco e il bottone «⚠️ Convalida lo stesso (sconsigliato)» (Luca, 29/11)
 - `/partita`: sotto l'avversario il punteggio della partita NBA vera, prima i punti della squadra del giocatore, con W o L a partita finita (Luca, 29/11; mockup approvato)
+
+## v165 (2026-11-29, progettone v7.44.0)
+
+- `/set_valid_status`: «⚠️ Un altro status (non negli snapshot)» per imporre uno status anche se nessuno snapshot l'ha visto, con l'avviso che per il calcolo conta solo disponibile o no; «imposto» nel registro e nel canale log (Luca, 29/11)
