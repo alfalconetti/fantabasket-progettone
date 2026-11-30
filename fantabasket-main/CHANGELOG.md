@@ -2446,3 +2446,7 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v7.47.0 (2026-12-01)
 
 - loucabot v169: **`/xpartita`** (Luca, 01/12; mockup approvato): la proiezione della sfida della giornata in corso con gli xFP, il punteggio proiettato, la FADD prevista e la probabilità di vittoria (`xpartita.py`, `partita.dati(…, proiezione=True)`, `partita.typ` con la barra delle probabilità e la filigrana viola). `partita.dati` ora toglie i campi di lavoro delle righe prima del template; klra riavviato perché usa `partita.py`
+
+## v7.47.0a (2026-12-01)
+
+- loucabot v169a: `/xpartita` spiega gli xFP (note e didascalia); `partita.immagine` ridisegna con meno ppi oltre i 2560 px, il limite oltre cui Telegram ricomprime la foto (Luca, 01/12: «esce un po' sgranata»)

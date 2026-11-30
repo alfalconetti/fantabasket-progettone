@@ -237,9 +237,14 @@ def applica(d: dict, *, s, n, giorni, partite_giorno, tab, inf, c, r, bonus, ora
                                 f"entra {entra['riga']['nome']} dalla panchina, stesso ruolo")
     d["note"] = [nt for nt in d["note"] if not nt.startswith("Supplementari:")]
     quante = f"{SIMULAZIONI:,}".replace(",", ".")
-    d["note"].append(f"Proiezione: per chi deve ancora giocare gli xFP; i punti già fatti restano quelli veri. La vittoria è la "
-                     f"percentuale su {quante} simulazioni delle partite rimaste (bonus casa, scarto e supplementari "
-                     "compresi). Non è un risultato.")
+    d["note"].insert(0, "xFP = fantapunti attesi (in corsivo viola con la ~): per ogni partita che deve ancora giocare, la media "
+                        "della sua stagione con le ultime 10 partite che contano il doppio e le ultime 5 il triplo (a inizio "
+                        "stagione conta anche la media della stagione scorsa, sempre meno fino a 20 partite giocate), al quarto. "
+                        "Punti effettivi attesi = la media delle sue partite della giornata, quelle giocate coi punti veri e "
+                        "quelle da giocare con gli xFP; chi è Out adesso non gioca quelle che mancano.")
+    d["note"].append(f"Probabilità di vittoria: la percentuale su {quante} simulazioni delle partite rimaste, ognuna attorno "
+                     "agli xFP del giocatore con la sua variabilità (bonus casa, scarto e supplementari compresi). È una "
+                     "proiezione, non un risultato.")
     d["supplementari"] = 0
     d["proiezione"] = {"etichetta": "PROIEZIONE · xFP", "ora": adesso, "vittoria": [_pct(pc), _pct(pt)]}
     d["filigrana"], d["filigrana_colore"] = "PROIEZIONE", "#5F01D1"

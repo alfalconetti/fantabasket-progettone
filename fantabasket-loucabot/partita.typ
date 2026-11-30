@@ -257,7 +257,7 @@
     #text(fill: verde, weight: "bold")[↑] entra per la FADD · #text(fill: grigio)[↓ FADD] esce ·
     #text(fill: viola, weight: "bold")[S1…] supplementari · #text(fill: arancio, weight: "bold")[MEDIA] prende la media ·
     #text(fill: viola_medio)[vs / \@] deve giocare ·
-    #if _pr != none [#text(fill: viola_medio, weight: "bold", style: "italic")[\~] xFP: fantapunti attesi (media della stagione con le ultime 10 partite che contano il doppio e le ultime 5 il triplo; a inizio stagione anche la stagione scorsa) · ] W / L e punteggio: la partita vera, prima la sua squadra · DNP non è entrato ·
+    #if _pr != none [#text(fill: viola_medio, weight: "bold", style: "italic")[\~] xFP, fantapunti attesi (spiegati sopra) · ] W / L e punteggio: la partita vera, prima la sua squadra · DNP non è entrato ·
     Media = fantamedia della stagione all'inizio della giornata (Basketball-Reference, se no tabellini ESPN; la prende se la sua squadra NBA non gioca) ·
     Punti effettivi = quelli che contano: la media delle sue partite nella giornata · bonus casa +#dati.bonus #h(1fr) immagine del #dati.aggiornato]
 ]

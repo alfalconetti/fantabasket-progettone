@@ -1186,7 +1186,11 @@ ok(any(r["tag"] in ("x", "xentra") for sq in _dx["squadre"] for r in sq["righe"]
    "/xpartita: il «Conta» atteso in corsivo; /partita resta com'era, senza i campi di lavoro")
 _tot = [float(sq["totale"].replace(",", ".")) for sq in _dx["squadre"]]
 ok(all(abs(round(t * 8) / 8 - t) <= 0.005 for t in _tot), f"totali attesi all'ottavo {_tot}")
-ok(PA.immagine(_dx)[:4] == b"\x89PNG", "/xpartita: l'immagine (filigrana, barra delle probabilità)")
+_ix = PA.immagine(_dx)
+import struct as _stx
+ok(_ix[:4] == b"\x89PNG" and max(_stx.unpack(">II", _ix[16:24])) <= PA.LATO_TELEGRAM,
+   f"/xpartita: l'immagine (filigrana, barra delle probabilità), mai oltre {PA.LATO_TELEGRAM} px (Telegram la ricomprimerebbe) {_stx.unpack('>II', _ix[16:24])}")
+ok(_dx["note"][0].startswith("xFP = fantapunti attesi"), "/xpartita: cosa sono gli xFP, in cima alle note")
 if _os_xp := __import__("os").environ.get("XPARTITA_PNG"): open(_os_xp, "wb").write(PA.immagine(_dx))
 _ng = XP.giornata(S)
 ok(_ng is None or not PA._stato_calcolo(S, _ng["numero"]), f"/xpartita: la prima giornata non calcolata ({_ng and _ng['numero']})")

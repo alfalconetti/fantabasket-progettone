@@ -441,10 +441,21 @@ def dati_alle(s: str, n: int, g: dict, ora: datetime) -> str:
     return f"dati aggiornati alle {t:%H:%M}" if t.date() == oggi else f"dati aggiornati il {t:%d/%m} alle {t:%H:%M}"
 
 
-def immagine(d: dict) -> bytes:
+LATO_TELEGRAM = 2560                                   # oltre, Telegram rimpicciolisce e ricomprime la foto (sgranata)
+
+
+def immagine(d: dict, ppi: int = 170) -> bytes:
+    """v7.47.0a (Luca, 01/12: «esce un po' sgranata»): se il lato lungo supera LATO_TELEGRAM si ridisegna con meno ppi,
+    così la riduce Typst (nitida) e non Telegram."""
+    import struct
     import typst
-    return typst.compile(TEMPLATE, root="/", format="png", ppi=170,
-                         sys_inputs={"dati": json.dumps(d, ensure_ascii=False)})
+    dati_json = json.dumps(d, ensure_ascii=False)
+    png = typst.compile(TEMPLATE, root="/", format="png", ppi=ppi, sys_inputs={"dati": dati_json})
+    lato = max(struct.unpack(">II", png[16:24]))
+    if lato > LATO_TELEGRAM:
+        png = typst.compile(TEMPLATE, root="/", format="png", ppi=int(ppi * LATO_TELEGRAM / lato) - 1,
+                            sys_inputs={"dati": dati_json})
+    return png
 
 
 # ── comando ────────────────────────────────────────────────────────────────────
@@ -462,7 +473,9 @@ async def _manda(msg, s: str, n: int, casa: str, trasferta: str, turno: int | No
         pr = d["proiezione"]
         did = (f"{e(sq[0]['nome'])} ~{sq[0]['punti']} – ~{sq[1]['punti']} {e(sq[1]['nome'])} · vittoria "
                f"{pr['vittoria'][0]}% – {pr['vittoria'][1]}%")
-        await msg.reply_photo(png, caption=f"🔮 Proiezione · {testa} · {did}", parse_mode="HTML")
+        await msg.reply_photo(png, caption=f"🔮 Proiezione · {testa} · {did}\n<i>xFP = fantapunti attesi: la media della "
+                                           "stagione con le ultime 10 partite che contano il doppio e le ultime 5 il triplo</i>",
+                              parse_mode="HTML")
         return
     did = f"{e(sq[0]['nome'])} {sq[0]['punti']} – {sq[1]['punti']} {e(sq[1]['nome'])}"
     await msg.reply_photo(png, caption=f"{testa} · {did} · {d['stato']}", parse_mode="HTML")

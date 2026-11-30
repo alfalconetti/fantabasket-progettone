@@ -807,3 +807,7 @@ Il calcolo dei fantapunti.
 ## v169 (2026-12-01, progettone v7.47.0)
 
 - **`/xpartita [SQUADRA]`** (Luca, 01/12; mockup approvato): `/partita` della giornata in corso (o della prossima) con i fantapunti attesi (xFP: media pesata, ultime 10 ×2 e ultime 5 ×3, a inizio stagione anche la stagione scorsa; al quarto) per chi deve ancora giocare, i punti effettivi attesi e il punteggio proiettato (all'ottavo), la FADD prevista per chi è Out, la probabilità di vittoria da 10.000 simulazioni (bonus casa, scarto, supplementari) e la filigrana «PROIEZIONE»
+
+## v169a (2026-12-01, progettone v7.47.0a)
+
+- `/xpartita` (Luca, 01/12): cosa sono gli xFP in cima alle note e nella didascalia; l'immagine non supera più i 2560 px per lato (oltre, Telegram la ricomprimeva sgranata: vale anche per `/partita` lunghe)
