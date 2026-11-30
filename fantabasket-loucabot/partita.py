@@ -199,9 +199,11 @@ def conferme(s: str, n: int, g: dict, ora: datetime) -> dict[str, dict] | None:
     return out
 
 
-def dati(s: str, n: int, casa: str, trasferta: str, ora: datetime | None = None, turno: int | None = None) -> dict:
+def dati(s: str, n: int, casa: str, trasferta: str, ora: datetime | None = None, turno: int | None = None,
+         proiezione: bool = False) -> dict:
     """Con `turno` (1, 2: v7.9.1) la partita della Quasi NBA Cup giocata nella giornata n (cup.py): stesse formazioni
-    e stessi punti di squadra, avversario e bonus casa della Cup."""
+    e stessi punti di squadra, avversario e bonus casa della Cup. Con `proiezione` (v7.47.0) i dati di /xpartita:
+    xpartita.applica sui dati di adesso (gli xFP per chi deve ancora giocare, la probabilità di vittoria)."""
     import foto
     import live
     ora = ora or datetime.now(timezone.utc)
@@ -277,7 +279,8 @@ def dati(s: str, n: int, casa: str, trasferta: str, ora: datetime | None = None,
             if p.get("come") == "media" and (tit or tag in ("entra",) or tag.startswith("S")):
                 note.append(f"{x.get('nome')}: {p.get('nota') or 'prende la media'}")
             m = (c.get("dettaglio") or {}).get("medie", {}).get(a) if a else None
-            righe.append({"posto": (x.get("ruolo") or "") if tit else str(i - len(orig["quintetto"]) + 1),
+            righe.append({"_a": a, "_ruolo": x.get("ruolo") or "", "_ceduto": bool(x.get("ceduto")), "_gid": bool(x.get("gid")),
+                          "posto": (x.get("ruolo") or "") if tit else str(i - len(orig["quintetto"]) + 1),
                           # in panchina il ruolo (quello della giornata: congelato alla scadenza) tra parentesi
                           "ruolo": "" if tit else (x.get("ruolo") or ""),
                           "titolare": tit, "nome": x.get("nome") or "—", "nba": sq_nba or "", "celle": celle,
@@ -333,7 +336,7 @@ def dati(s: str, n: int, casa: str, trasferta: str, ora: datetime | None = None,
                     f"{supp} {'giro' if supp == 1 else 'giri'} di panchinari in ordine (S1, S2…)")
     nomi = {config.nome(casa), config.nome(trasferta)}
     note += [a for a in c["avvisi"] if a.split(": ")[0] in nomi and "FADD" not in a]
-    return {
+    out = {
         **extra,
         "titolo": f"Q{turno} · Giornata {n}" if turno else f"Giornata {n}", "date": f"{g['dal']:%d/%m} – {g['al']:%d/%m}",
         "stato": stato,
@@ -344,6 +347,15 @@ def dati(s: str, n: int, casa: str, trasferta: str, ora: datetime | None = None,
         "aggiornato": f"{ora.astimezone(__import__('zoneinfo').ZoneInfo('Europe/Rome')):%d/%m alle %H:%M}",
         "dati_alle": dati_alle(s, n, g, ora) if stato != "da giocare" else "",
     }
+    if proiezione:
+        import xpartita
+        xpartita.applica(out, s=s, n=n, giorni=giorni, partite_giorno=partite_giorno, tab=tab, inf=inf, c=c, r=r,
+                         bonus=c["bonus"], ora=ora)
+    for sq in out["squadre"]:                          # i campi di lavoro (atleta, ruolo…) non vanno al template
+        for riga in sq["righe"]:
+            for k in [k for k in riga if k.startswith("_")]:
+                del riga[k]
+    return out
 
 
 def rosa_al(team_id: str, quando) -> list[int]:
@@ -437,13 +449,22 @@ def immagine(d: dict) -> bytes:
 
 # ── comando ────────────────────────────────────────────────────────────────────
 
-async def _manda(msg, s: str, n: int, casa: str, trasferta: str, turno: int | None = None):
+async def _manda(msg, s: str, n: int, casa: str, trasferta: str, turno: int | None = None, x: bool = False):
     import asyncio
-    d = await asyncio.to_thread(dati, s, n, casa, trasferta, None, turno)
+    d = await asyncio.to_thread(dati, s, n, casa, trasferta, None, turno, x)
+    if x and d.get("proiezione") is None:              # /xpartita senza partite NBA da giocare: niente da proiettare
+        await msg.reply_text(f"Nella giornata {n} non c'è più niente da giocare: il risultato è su /partita.")
+        return
     png = await asyncio.to_thread(immagine, d)
     sq = d["squadre"]
-    did = f"{e(sq[0]['nome'])} {sq[0]['punti']} – {sq[1]['punti']} {e(sq[1]['nome'])}"
     testa = f"🏅 Quasi NBA Cup · {d['cup']['fase']} (Q{turno}, giornata {n})" if turno else f"🏀 Giornata {n}"
+    if x:
+        pr = d["proiezione"]
+        did = (f"{e(sq[0]['nome'])} ~{sq[0]['punti']} – ~{sq[1]['punti']} {e(sq[1]['nome'])} · vittoria "
+               f"{pr['vittoria'][0]}% – {pr['vittoria'][1]}%")
+        await msg.reply_photo(png, caption=f"🔮 Proiezione · {testa} · {did}", parse_mode="HTML")
+        return
+    did = f"{e(sq[0]['nome'])} {sq[0]['punti']} – {sq[1]['punti']} {e(sq[1]['nome'])}"
     await msg.reply_photo(png, caption=f"{testa} · {did} · {d['stato']}", parse_mode="HTML")
 
 
@@ -482,6 +503,7 @@ async def _partita_cup(update, s: str, t: int, args: list[str]):
 async def cmd_partita(update, context):
     from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as K
     msg = update.effective_message
+    cmd = "partita"
     s = config.stagione()
     import cup
     turno, args = cup.leggi_turno(context.args)
@@ -492,14 +514,14 @@ async def cmd_partita(update, context):
     if err:
         from shared import esempi as ES
         a, b = ES.due()
-        await msg.reply_text(f"❌ {err}\nUso: /partita [SQUADRA] [GN] oppure /partita SQUADRA SQUADRA "
-                             f"(es. /partita {a} G3, /partita {a} - {b}; Quasi NBA Cup: /partita Q1, /partita Q2)")
+        await msg.reply_text(f"❌ {err}\nUso: /{cmd} [SQUADRA] [GN] oppure /{cmd} SQUADRA SQUADRA "
+                             f"(es. /{cmd} {a} G3, /{cmd} {a} - {b}; Quasi NBA Cup: /{cmd} Q1, /{cmd} Q2)")
         return
     if not sq:
         mia = config.squadra_del_gm(update.effective_user.id)
         if not mia:
             from shared import esempi as ES
-            await msg.reply_text(f"Uso: /partita SQUADRA [GN] oppure /partita SQUADRA SQUADRA (es. /partita {ES.squadra()} G3).")
+            await msg.reply_text(f"Uso: /{cmd} SQUADRA [GN] oppure /{cmd} SQUADRA SQUADRA (es. /{cmd} {ES.squadra()} G3).")
             return
         sq = [mia]
     if len(sq) == 2:
@@ -512,10 +534,10 @@ async def cmd_partita(update, context):
             return
         if len(lista) > 1:
             kb = [[B(f"G{x['giornata']}: {config.nome(x['casa'])} – {config.nome(x['trasferta'])}",
-                     callback_data=f"pt:{x['giornata']}:{x['casa']}:{x['trasferta']}")] for x in lista]
+                     callback_data=f"pt:{y['giornata']}:{y['casa']}:{y['trasferta']}")] for y in lista]
             await msg.reply_text("Quale partita?", reply_markup=K(kb))
             return
-        x = lista[0]
+        sfida = lista[0]
     else:
         g = db.giornata(s, n) if n else giornata_di_default(s)
         if not g:
@@ -525,11 +547,11 @@ async def cmd_partita(update, context):
         if not p:
             await msg.reply_text(f"{e(sq[0]['nome'])} non gioca nella giornata {g['numero']}.", parse_mode="HTML")
             return
-        x = {"giornata": g["numero"], "casa": p["casa"], "trasferta": p["trasferta"]}
+        sfida = {"giornata": g["numero"], "casa": p["casa"], "trasferta": p["trasferta"]}
     try:
-        await _manda(msg, s, x["giornata"], x["casa"], x["trasferta"])
+        await _manda(msg, s, sfida["giornata"], sfida["casa"], sfida["trasferta"])
     except Exception as err:
-        logger.warning("/partita: %s", err)
+        logger.warning("/%s: %s", cmd, err)
         await msg.reply_text(f"❌ Non riesco a preparare la partita: {e(str(err))[:200]}", parse_mode="HTML")
 
 

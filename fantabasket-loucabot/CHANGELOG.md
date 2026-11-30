@@ -799,3 +799,11 @@ Il calcolo dei fantapunti.
 ## v167 (2026-11-30, progettone v7.45.0)
 
 - **`/fortuna_calendario`**: quanto il calendario vero ha aiutato o penalizzato ogni squadra, con 2000 calendari estratti con lo schema del sorteggio e i punteggi veri (fortuna, vinto meno / più, playoff, bye, posto) (Luca, 30/11)
+
+## v168 (2026-11-30, progettone v7.46.0)
+
+- **`/scenari`**: le certezze contano gli scontri diretti già decisi (quando l'avulsa mette una davanti all'altra qualunque squadra finisca a pari e comunque vadano le partite rimaste); quando basta vincere uno spareggio ancora aperto la frase dice quale: lo scontro diretto del G…, la media punti (Luca, 30/11)
+
+## v169 (2026-12-01, progettone v7.47.0)
+
+- **`/xpartita [SQUADRA]`** (Luca, 01/12; mockup approvato): `/partita` della giornata in corso (o della prossima) con i fantapunti attesi (xFP: media pesata, ultime 10 ×2 e ultime 5 ×3, a inizio stagione anche la stagione scorsa; al quarto) per chi deve ancora giocare, i punti effettivi attesi e il punteggio proiettato (all'ottavo), la FADD prevista per chi è Out, la probabilità di vittoria da 10.000 simulazioni (bonus casa, scarto, supplementari) e la filigrana «PROIEZIONE»

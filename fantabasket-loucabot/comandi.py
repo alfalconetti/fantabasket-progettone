@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 ORDINE_GM = [
     "guida",
-    "calendario", "giornata", "live", "risultati", "live_results", "partita", "notte",          # la giornata
+    "calendario", "giornata", "live", "risultati", "live_results", "partita", "xpartita", "notte",          # la giornata
     "classifica", "classifica_conference", "classifica_full", "classifica_home_away", "rendimento_team",
     "playoff", "scenari", "fortuna_calendario", "lottery", "quasi_cup", "calendario_full",                                                 # classifiche
     "player", "prestazione", "giocatori", "giocatori_build",
@@ -50,6 +50,7 @@ def liste_comandi() -> dict:
         BotCommand("confronto", "Due giocatori a confronto nella stagione: A vs B"),
         BotCommand("confronto_carriera", "Due carriere a confronto, anche storiche: A vs B"),
         BotCommand("partita", "Una sfida in dettaglio (immagine) [SQUADRA] [GN] o SQUADRA - SQUADRA; Q1, Q2 la Quasi Cup"),
+        BotCommand("xpartita", "La sfida di questa giornata con i fantapunti attesi e la probabilità di vittoria [SQUADRA]"),
         BotCommand("classifica", "La classifica (immagine)"),
         BotCommand("classifica_full", "La classifica con tutte le statistiche"),
         BotCommand("classifica_conference", "La classifica divisa per conference"),

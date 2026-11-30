@@ -2438,3 +2438,11 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v7.45.0 (2026-11-30)
 
 - loucabot v167: **`/fortuna_calendario`** (Luca, 30/11): le giornate convalidate rigiocate con 2000 calendari estratti con lo schema del sorteggio, con i punteggi e le panchine vere; un'immagine per conference con vittorie vere e medie (fascia 10–90%), fortuna, **in quanti calendari avrebbe vinto meno o di più**, % playoff e bye, posto medio. I conti in `fortuna.py`, gli stessi di `strumenti/fortuna_calendario.py`; resta in memoria finché non cambiano le giornate convalidate
+
+## v7.46.0 (2026-11-30)
+
+- loucabot v168: **`/scenari`** con gli scontri diretti (Luca, 30/11): a pari vittorie contano anche gli scontri diretti già decisi, non solo la Quasi Cup (`scenari._Spareggi`: avulsa provata su ogni gruppo di squadre che può finire a pari e ogni esito degli scontri diretti rimasti; se si arriva alla media resta incerto). Le frasi dicono quale spareggio aperto serve («con X lo scontro diretto del G31», «con Y la media punti»). Prova: 4 leghe a caso, tutti i 4096 finali dell'ultima giornata dentro le certezze
+
+## v7.47.0 (2026-12-01)
+
+- loucabot v169: **`/xpartita`** (Luca, 01/12; mockup approvato): la proiezione della sfida della giornata in corso con gli xFP, il punteggio proiettato, la FADD prevista e la probabilità di vittoria (`xpartita.py`, `partita.dati(…, proiezione=True)`, `partita.typ` con la barra delle probabilità e la filigrana viola). `partita.dati` ora toglie i campi di lavoro delle righe prima del template; klra riavviato perché usa `partita.py`

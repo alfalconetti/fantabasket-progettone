@@ -1143,6 +1143,60 @@ _ri = {r["nome"]: r for r in _d7g["squadre"][0]["righe"]}
 ok(_d7g["stato"] == "da giocare" and any(r["inf"] == "Q" and r["inf_k"] == "dubbio" for r in _ri.values())
    and all(r["inf"] == "" for r in _d7["squadre"][0]["righe"]), "/partita: lo status abbreviato finché si gioca, non a giornata calcolata")
 ok(PA.immagine(_d7g)[:4] == b"\x89PNG", "/partita: immagine con lo status")
+# ── /xpartita (v7.47.0, Luca 01/12; mockup approvato): xFP, «Conta» atteso, FADD prevista, probabilità di vittoria ──
+import xpartita as XP
+ok(XP.quarti(28.4) == 28.5 and XP.quarti(28.37) == 28.25 and XP.quarti(-1.1) == -1.0, "xFP della singola partita al quarto")
+_st = XP.stima([20.0] * 10, [40.0] * 30)
+ok(abs(_st["mu"] - (20 * 25 + 40 * 5) / 30) < 1e-9 and _st["n"] == 10,
+   f"10 partite: pesi 5×3 + 5×2 = 25, la stagione scorsa vale 10 × (1 − 10/20) = 5 partite ({_st['mu']:.2f})")
+ok(XP.stima([30.0] * 25, [10.0] * 30)["mu"] == 30 and XP.stima([], [12.0, 14.0])["mu"] == 13
+   and XP.stima([], [])["mu"] == 0 and XP.stima([25.0, 25.0], [])["sd"] == XP.DEV_MINIMA * 25,
+   "dopo 20 partite solo quest'anno; senza partite la stagione scorsa; senza niente 0; poche partite: deviazione dalla scorsa o il 35%")
+ok(XP.trascorso({"stato": "STATUS_HALFTIME"}) == 0.5 and XP.trascorso({"stato": "STATUS_IN_PROGRESS", "periodo": 3, "orologio": "6:00"}) == 0.625
+   and XP.trascorso({"stato": "STATUS_IN_PROGRESS", "periodo": 5, "orologio": "1:00"}) == 0.97, "partita in corso: quanta ne è passata")
+_g5 = lambda v, att=(): {"fisso": v, "vere": [v] if not att else [], "attese": list(att)}
+_sq = lambda tit, pan: {"tit": [_g5(v) for v in tit], "pan": [_g5(v) for v in pan]}
+ok(XP.probabilita(_sq([22] * 5, [10] * 4), _sq([20] * 5, [10] * 4), 3.0, 50) == (1.0, 0.0)
+   and XP.probabilita(_sq([20] * 5, [10] * 4), _sq([20] * 5, [10] * 4), 3.0, 50) == (0.0, 1.0),
+   "senza niente da giocare: 113 – 100 vince la casa; 103 – 100 con panchine uguali resta sotto lo scarto, vince la trasferta")
+_pc, _pt = XP.probabilita({"tit": [_g5(0, [(20, 8)])] * 5, "pan": [_g5(0, [(10, 5)])] * 4},
+                          {"tit": [_g5(0, [(20, 8)])] * 5, "pan": [_g5(0, [(10, 5)])] * 4}, 3.0, 4000, "x")
+ok(0.3 < _pc < 0.7 and abs(_pc + _pt - 1) < 1e-9, f"squadre uguali da giocare: vicino a metà ({_pc:.2f})")
+ok([XP._pct(x) for x in (0.0, 0.003, 0.5, 0.996, 1.0)] == [0, 1, 50, 99, 100], "percentuali: 0 e 100 solo se certe")
+_pid = [p["espn_id"] for p in db.partite_nba(_g["dal"], _g["al"])]
+_vecchi = db.q("SELECT espn_id, stato FROM nba_partite WHERE espn_id = ANY(%s)", (_pid,), many=True)
+_sq_tit = (_c7["punti"].get(_a7) or {}).get("squadra")
+_ultima = db.q("SELECT espn_id FROM nba_partite WHERE espn_id = ANY(%s) AND %s IN (casa, trasferta) ORDER BY inizio DESC LIMIT 1",
+              (_pid, _sq_tit), one=True)
+ok(_ultima is not None, f"/xpartita: una partita NBA della giornata per {_sq_tit} da rimettere «da giocare»")
+db.q("UPDATE nba_partite SET stato = 'STATUS_SCHEDULED' WHERE espn_id = %s", (_ultima["espn_id"],))
+PA._stato_calcolo = lambda s, n: None
+_dx = PA.dati(S, N, _r7["casa"], _r7["trasferta"], proiezione=True)
+_dn = PA.dati(S, N, _r7["casa"], _r7["trasferta"])
+PA._stato_calcolo = _sc_vero
+for _r0 in _vecchi:
+    db.q("UPDATE nba_partite SET stato = %s WHERE espn_id = %s", (_r0["stato"], _r0["espn_id"]))
+_pr7 = _dx.get("proiezione") or {}
+_xc = [c for sq in _dx["squadre"] for r in sq["righe"] for c in r["celle"] if c.get("x")]
+ok(_pr7 and sum(_pr7["vittoria"]) == 100 and _dx["filigrana"] == "PROIEZIONE" and _xc,
+   f"/xpartita: gli xFP nelle notti da giocare, la probabilità, la filigrana {_pr7}")
+ok(all(float(c["x"].replace(",", ".")) * 4 == int(float(c["x"].replace(",", ".")) * 4) for c in _xc), "gli xFP nelle celle sono al quarto")
+ok(any(r["tag"] in ("x", "xentra") for sq in _dx["squadre"] for r in sq["righe"]) and "proiezione" not in _dn
+   and not any(k.startswith("_") for sq in _dn["squadre"] for r in sq["righe"] for k in r),
+   "/xpartita: il «Conta» atteso in corsivo; /partita resta com'era, senza i campi di lavoro")
+_tot = [float(sq["totale"].replace(",", ".")) for sq in _dx["squadre"]]
+ok(all(abs(round(t * 8) / 8 - t) <= 0.005 for t in _tot), f"totali attesi all'ottavo {_tot}")
+ok(PA.immagine(_dx)[:4] == b"\x89PNG", "/xpartita: l'immagine (filigrana, barra delle probabilità)")
+if _os_xp := __import__("os").environ.get("XPARTITA_PNG"): open(_os_xp, "wb").write(PA.immagine(_dx))
+_ng = XP.giornata(S)
+ok(_ng is None or not PA._stato_calcolo(S, _ng["numero"]), f"/xpartita: la prima giornata non calcolata ({_ng and _ng['numero']})")
+_rx = []
+class _MsgX:
+    async def reply_text(self, t, **k): _rx.append(("t", t))
+    async def reply_photo(self, p, **k): _rx.append(("f", k))
+asyncio.run(XP.cmd_xpartita(types.SimpleNamespace(effective_message=_MsgX(), effective_user=types.SimpleNamespace(id=1)),
+                            types.SimpleNamespace(args=["G3"])))
+ok(_rx and _rx[-1][0] == "t" and "solo per la giornata in corso" in _rx[-1][1], "/xpartita G3: rifiutato, solo la giornata in corso")
 db.q("DELETE FROM nba_infortuni WHERE atleta = %s AND preso > NOW() + INTERVAL '3000 days'", (_a7,))
 ok(_png[:8] == b"\x89PNG\r\n\x1a\n" and len(_png) > 20000, "/partita: immagine Typst")
 # «dati aggiornati alle…» (Luca, 01/11): l'ultimo giro del live o l'ultimo tabellino definitivo della giornata

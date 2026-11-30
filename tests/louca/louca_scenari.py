@@ -35,6 +35,80 @@ sit2 = {**sit, "campione": "O3"}
 c2 = SC.certezze(sit2)
 ok(c2["O3"]["seed"][1] < c["O3"]["seed"][1], "la vincitrice della Quasi Cup vince i pari: seed peggiore possibile più alto")
 ok("fuori se le perde tutte" in c2["O8"]["serve"], f"senza la campione a 13: fuori solo se le perde tutte {c2['O8']['serve']}")
+# ── v7.46.0: scontri diretti nelle certezze, provati contro tutti i finali possibili ──
+import itertools, random as _r
+import classifica as C
+
+
+def _lega(seme):
+    rng = _r.Random(seme)
+    sq = [f"O{i}" for i in range(1, 13)] + [f"E{i}" for i in range(1, 13)]
+    conf = {t: ("Ovest" if t[0] == "O" else "Est") for t in sq}
+    partite = {t: [] for t in sq}
+    for g in range(1, 9):                                  # 8 giornate giocate, accoppiamenti a caso
+        giro = sq[:]; rng.shuffle(giro)
+        for i in range(0, 24, 2):
+            a, b = giro[i], giro[i + 1]
+            va = rng.random() < 0.5
+            partite[a].append({"giornata": g, "avv": b, "vinta": va})
+            partite[b].append({"giornata": g, "avv": a, "vinta": not va})
+    giro = sq[:]; rng.shuffle(giro)                        # l'ultima giornata: 12 partite, 4096 finali
+    rim = [(9, giro[i], giro[i + 1]) for i in range(0, 24, 2)]
+    st = {t: {"w": sum(x["vinta"] for x in partite[t]), "partite": partite[t]} for t in sq}
+    return {"squadre": sq, "st": st, "rimaste": rim, "campione": rng.choice(sq), "conf": conf, "nomi": {t: t for t in sq}}
+
+
+def _finali(sit, medie):
+    """Tutti i 4096 finali della giornata che manca: {team: (seed nella conference, posto in lottery o None)}."""
+    for esiti in itertools.product((0, 1), repeat=len(sit["rimaste"])):
+        st = {}
+        for t in sit["squadre"]:
+            st[t] = {"team": t, "partite": list(sit["st"][t]["partite"]), "media": medie[t], "diff": medie[t]}
+        for e, (g, a, b) in zip(esiti, sit["rimaste"]):
+            st[a]["partite"].append({"giornata": g, "avv": b, "vinta": e == 1})
+            st[b]["partite"].append({"giornata": g, "avv": a, "vinta": e == 0})
+        for t, v in st.items():
+            v["w"] = sum(x["vinta"] for x in v["partite"]); v["l"] = len(v["partite"]) - v["w"]
+        ordine = C.ordina(st, sit["campione"], sit["nomi"])
+        seed, dentro = {}, set()
+        for nc in ("Ovest", "Est"):
+            for i, t in enumerate([t for t in ordine if sit["conf"][t] == nc]):
+                seed[t] = i + 1
+                if i < SC.QUANTE:
+                    dentro.add(t)
+        fuori = [t for t in reversed(ordine) if t not in dentro]
+        yield {t: (seed[t], (fuori.index(t) + 1) if t in fuori else None) for t in sit["squadre"]}
+
+
+_vecchio = SC._Spareggi.davanti
+violazioni, piu_strette, frasi_sd = 0, 0, []
+for seme in range(4):
+    sit_h = _lega(seme)
+    nuove = SC.certezze(sit_h)
+    SC._Spareggi.davanti = lambda self, o, t, v: o == self.camp      # come prima: solo la Quasi Cup
+    vecchie = SC.certezze(sit_h)
+    SC._Spareggi.davanti = _vecchio
+    piu_strette += sum(nuove[t]["seed"] != vecchie[t]["seed"] or nuove[t]["lotto"] != vecchie[t]["lotto"] for t in sit_h["squadre"])
+    violazioni += sum(not (vecchie[t]["seed"][0] <= nuove[t]["seed"][0] <= nuove[t]["seed"][1] <= vecchie[t]["seed"][1])
+                      for t in sit_h["squadre"])
+    frasi_sd += [nuove[t]["serve"] for t in sit_h["squadre"] if "scontro diretto del G9" in nuove[t]["serve"]]
+    rng = _r.Random(seme)
+    for _ in range(2):                                     # due giri di medie a caso: la media non deve mai servire
+        medie = {t: rng.uniform(90, 110) for t in sit_h["squadre"]}
+        for fin in _finali(sit_h, medie):
+            for t, (sd, lt) in fin.items():
+                a, b = nuove[t]["seed"]
+                if not a <= sd <= b:
+                    violazioni += 1
+                if nuove[t]["lotto"] is not None and lt is not None and not nuove[t]["lotto"][0] <= lt <= nuove[t]["lotto"][1]:
+                    violazioni += 1
+                if nuove[t]["stato"] in ("bye", "dentro") and sd > SC.QUANTE or nuove[t]["stato"] == "bye" and sd > SC.BYE \
+                        or nuove[t]["stato"] == "fuori" and sd <= SC.QUANTE:
+                    violazioni += 1
+ok(violazioni == 0, f"scontri diretti: su 4 leghe a caso, tutti i 4096 finali dell'ultima giornata (due giri di medie) stanno "
+                    f"dentro seed, stato e lottery certi ({violazioni} fuori) e mai più larghi di prima")
+ok(piu_strette > 0, f"gli scontri diretti già decisi stringono davvero le certezze ({piu_strette} squadre)")
+ok(bool(frasi_sd), f"lo scontro diretto ancora da giocare è detto nella frase: {frasi_sd[:1]}")
 # medie pesate: le ultime 5 contano il triplo, dalla 6ª alla 10ª il doppio
 ok([SC.peso(i) for i in (0, 4, 5, 9, 10, 30)] == [3, 3, 2, 2, 1, 1], "pesi: ultime 5 ×3, 6ª-10ª ×2, le altre ×1")
 _p = lambda punti: {"x": {"partite": [{"giornata": g, "fatti": f, "casa": False} for g, f in enumerate(punti, 1)]}}

@@ -41,7 +41,9 @@
   if dx { grid(columns: (1fr, auto), column-gutter: 8pt, align: (right + horizon, horizon), align(right, nome), lg) }
   else { grid(columns: (auto, 1fr), column-gutter: 8pt, align: horizon, lg, nome) }
 }
-#let punti(s) = text(28pt, weight: peso(s), fill: if dati.stato == "da giocare" { white.transparentize(40%) } else if s.vince or not finale { white } else { white.transparentize(30%) })[#if dati.stato == "da giocare" [–] else [#s.punti]]
+// /xpartita (v7.47.0, Luca 01/12): proiezione con gli xFP, nei dati `proiezione` (etichetta, ora, vittoria)
+#let _pr = dati.at("proiezione", default: none)
+#let punti(s) = if _pr != none { text(28pt, weight: if s.at("favorita", default: false) { "bold" } else { "regular" }, fill: white)[#text(18pt, fill: white.transparentize(40%))[\~]#s.punti] } else { text(28pt, weight: peso(s), fill: if dati.stato == "da giocare" { white.transparentize(40%) } else if s.vince or not finale { white } else { white.transparentize(30%) })[#if dati.stato == "da giocare" [–] else [#s.punti]] }
 #let etichetta(t, c) = box(fill: c, radius: 4pt, inset: (x: 6pt, y: 2.5pt))[#text(8pt, weight: "bold", fill: white)[#t]]
 
 // klra (sistemi di punteggio alternativi, v7.0.0): filigrana «NON UFFICIALE» e striscia rossa in cima, solo se nei dati
@@ -51,7 +53,7 @@
   layout(sz => {
     let n = calc.max(1, calc.floor(sz.height / 450pt))
     for i in range(n) { place(center + horizon, dy: sz.height * ((i + 0.5) / n - 0.5),
-      rotate(-22deg, text(50pt, weight: "bold", fill: rgb("#C0392B").transparentize(84%))[#_filigrana])) }
+      rotate(-22deg, text(50pt, weight: "bold", fill: rgb(dati.at("filigrana_colore", default: "#C0392B")).transparentize(84%))[#_filigrana])) }
   })
 })
 // Quasi NBA Cup (v7.9.1, Luca 14/11): fascia giallo-arancio in cima con la fase (/partita Q1, /partita Q2)
@@ -76,12 +78,32 @@
         #text(8pt, weight: "bold", fill: white.transparentize(30%), tracking: 0.5pt)[SUPPLEMENTARI#if dati.supplementari > 1 [ ×#dati.supplementari]] \
         #text(16pt, weight: peso(a), fill: white)[#a.supp] #h(3pt) #text(13pt, fill: white.transparentize(50%))[–] #h(3pt) #text(16pt, weight: peso(b), fill: white)[#b.supp]
       ]
+      #if _pr != none {
+        // v7.47.0 (Luca, 01/12: «più leggibili»): il punteggio vero di adesso e la barra della probabilità di vittoria
+        let (pa, pb) = (_pr.vittoria.at(0), _pr.vittoria.at(1))
+        let w = 130pt
+        let lato_barra(p, dx) = text(13pt, weight: "bold", fill: white)[#p%]
+        if _pr.ora != none {                // prima che la giornata inizi non c'è un «adesso»
+          v(2pt)
+          box(fill: white.transparentize(88%), radius: 4pt, inset: (x: 8pt, y: 3pt),
+            text(10pt, fill: white)[Adesso #text(weight: "bold")[#_pr.ora.at(0) – #_pr.ora.at(1)]])
+        }
+        v(8pt)
+        text(7.5pt, weight: "bold", fill: white.transparentize(20%), tracking: 0.8pt)[PROBABILITÀ DI VITTORIA]
+        v(3pt)
+        grid(columns: (auto, w, auto), column-gutter: 7pt, align: horizon,
+          lato_barra(pa, false),
+          box(width: w, height: 11pt, radius: 5.5pt, clip: true, fill: white.transparentize(75%),
+            place(left, box(width: w * pa / 100, height: 11pt, fill: white))),
+          lato_barra(pb, true))
+      }
     ],
     lato(b, true))
   #v(8pt)
   #align(center, {
     // klra (sistemi di punteggio alternativi): al posto dello stato, il nome del sistema
-    if dati.at("sistema", default: "") != "" { etichetta("NON UFFICIALE · KLRA · " + upper(dati.sistema), rosso) }
+    if _pr != none { etichetta(_pr.etichetta, viola_medio) }
+    else if dati.at("sistema", default: "") != "" { etichetta("NON UFFICIALE · KLRA · " + upper(dati.sistema), rosso) }
     else if dati.stato == "convalidata" { etichetta("CONVALIDATA", verde) }
     else if dati.stato == "calcolata" { etichetta("CALCOLATA · DA CONVALIDARE", arancio) }
     else if dati.stato == "in corso" { etichetta("IN CORSO · PROVVISORIO", rosso) }
@@ -118,7 +140,9 @@
   else if c.k == "dnp" { text(fill: grigio)[DNP] }
   else if c.k == "prossima" {        // con l'orario di Roma sotto (Luca, 11/11)
     let o = c.at("o", default: "")
-    if o != "" { [#text(fill: viola_medio, size: 8.5pt)[#c.t] \ #text(fill: grigio, size: 7pt)[#o]] } else { text(fill: viola_medio, size: 8.5pt)[#c.t] }
+    let x = c.at("x", default: "")     // /xpartita: gli xFP sopra contro chi
+    if x != "" { [#text(fill: viola_medio, weight: "bold", style: "italic")[\~#x] \ #text(fill: grigio, size: 6.5pt)[#c.t.replace(" ", "\u{a0}")#if o != "" [ \ #o]]] }
+    else if o != "" { [#text(fill: viola_medio, size: 8.5pt)[#c.t] \ #text(fill: grigio, size: 7pt)[#o]] } else { text(fill: viola_medio, size: 8.5pt)[#c.t] }
   }
   else if c.k == "rinviata" { text(fill: arancio, size: 8.5pt)[#c.t] }
   else { [] }
@@ -132,6 +156,8 @@
   else if t == "ceduto" { text(fill: grigio, size: 8pt)[ceduto] }
   else if t == "doppio" { text(fill: grigio)[0 #text(7pt)[ANCHE TITOLARE]] }
   else if t == "vuoto" { text(fill: grigio)[0 #text(7pt)[VUOTO]] }
+  else if t == "x" { text(fill: viola_medio, weight: "bold", style: "italic")[\~#r.conta] }
+  else if t == "xentra" { text(fill: verde, weight: "bold", style: "italic")[↑ \~#r.conta] }
   else { text(weight: "bold")[#r.conta] }
 }
 #let conta(r) = {
@@ -230,7 +256,8 @@
   #text(7.5pt, fill: grigio)[
     #text(fill: verde, weight: "bold")[↑] entra per la FADD · #text(fill: grigio)[↓ FADD] esce ·
     #text(fill: viola, weight: "bold")[S1…] supplementari · #text(fill: arancio, weight: "bold")[MEDIA] prende la media ·
-    #text(fill: viola_medio)[vs / \@] deve giocare · W / L e punteggio: la partita vera, prima la sua squadra · DNP non è entrato ·
+    #text(fill: viola_medio)[vs / \@] deve giocare ·
+    #if _pr != none [#text(fill: viola_medio, weight: "bold", style: "italic")[\~] xFP: fantapunti attesi (media della stagione con le ultime 10 partite che contano il doppio e le ultime 5 il triplo; a inizio stagione anche la stagione scorsa) · ] W / L e punteggio: la partita vera, prima la sua squadra · DNP non è entrato ·
     Media = fantamedia della stagione all'inizio della giornata (Basketball-Reference, se no tabellini ESPN; la prende se la sua squadra NBA non gioca) ·
     Punti effettivi = quelli che contano: la media delle sue partite nella giornata · bonus casa +#dati.bonus #h(1fr) immagine del #dati.aggiornato]
 ]

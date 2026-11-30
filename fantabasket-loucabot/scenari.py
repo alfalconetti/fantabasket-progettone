@@ -4,10 +4,12 @@ bye, e la corsa alla lottery (tanking) per tutta la lega.
 
 Due cose diverse, tenute separate anche nelle immagini:
 - **Certezze** (stato, seed possibili, «cosa serve»): valgono qualunque cosa succeda. Si ragiona sulle sole vittorie
-  (a fine stagione tutte hanno giocato le stesse partite) e un pari vittorie si considera incerto, perché lo possono
-  decidere scontri diretti ancora da giocare o la media punti; l'unico spareggio già noto è la vincitrice della Quasi
-  Cup, che a pari record passa davanti a tutte. Gli scontri tra le inseguitrici non si sottraggono: le frasi
-  possono arrivare una giornata dopo il momento esatto, mai sbagliare.
+  (a fine stagione tutte hanno giocato le stesse partite). A pari vittorie conta quello che è già deciso: la vincitrice
+  della Quasi Cup passa davanti a tutte e (v7.46.0) gli scontri diretti, se l'avulsa mette una davanti all'altra
+  qualunque squadra finisca a pari con loro e comunque vadano gli scontri diretti ancora da giocare (_Spareggi); un pari
+  che può finire alla media punti resta incerto. Quando basta vincere uno spareggio ancora aperto la frase dice quale
+  (lo scontro diretto del G31, la media punti…). Gli scontri tra le inseguitrici non si sottraggono: le frasi possono
+  arrivare una giornata dopo il momento esatto, mai sbagliare.
 - **Probabilità**: SIMULAZIONI giri Monte Carlo delle partite rimaste. In ogni giro ogni squadra fa un punteggio
   estratto da una normale con la media e la deviazione dei suoi punteggi della stagione, pesate (v7.37.0, Luca 27/11:
   le ultime 5 partite contano 3, dalla 6ª alla 10ª dall'ultima 2, le altre 1; senza bonus casa, che si riaggiunge a
@@ -120,37 +122,123 @@ def _minmax(sit: dict) -> dict[str, tuple[int, int]]:
     return {t: (sit["st"][t]["w"], sit["st"][t]["w"] + resto.get(t, 0)) for t in sit["squadre"]}
 
 
-def _puo_davanti(o: str, vo_max: int, t: str, vt: int, camp: str | None) -> bool:
-    """o può finire davanti a t se t chiude con vt vittorie."""
-    return vo_max > vt or (vo_max == vt and t != camp)
+MAX_ALTRE_PARI, MAX_INTRECCI = 8, 4000     # oltre, uno spareggio si considera incerto (mai sbagliare)
 
 
-def _sicura_davanti(o: str, vo_min: int, t: str, vt: int, camp: str | None) -> bool:
-    return vo_min > vt or (vo_min == vt and o == camp)
+class _Spareggi:
+    """Chi sta davanti a pari vittorie, quando è già deciso (v7.46.0, Luca 30/11: gli scontri diretti già decisi contano
+    nelle certezze; quando a decidere è uno scontro diretto da giocare, le frasi lo dicono).
+
+    `davanti(o, t, v)` è vero solo se o finisce sicuramente davanti a t quando chiudono entrambe con v vittorie: o è la
+    campione della Cup, oppure l'avulsa mette o davanti a t qualunque altra squadra finisca a pari con loro (tutta la
+    lega: la classifica è unica) e qualunque risultato abbiano gli scontri diretti ancora da giocare tra loro. Si provano
+    tutti i casi; se a metà strada l'avulsa le lascia pari (decide la media, che non si sa prima) non è deciso. Senza
+    guardare se i casi sono davvero possibili tutti insieme: al massimo una frase arriva una giornata dopo, mai sbagliata."""
+
+    def __init__(self, sit: dict, mm: dict):
+        self.sit, self.mm, self.camp, self.memo = sit, mm, sit["campione"], {}
+        self.vinte: dict[tuple[str, str], int] = {}
+        for t in sit["squadre"]:
+            for x in sit["st"][t].get("partite", []):
+                k = (t, x["avv"])
+                self.vinte[k] = self.vinte.get(k, 0) + bool(x["vinta"])
+                self.vinte.setdefault((x["avv"], t), 0)
+        self.da_giocare: dict[frozenset, list[int]] = {}
+        for g, c, tr in sit["rimaste"]:
+            self.da_giocare.setdefault(frozenset((c, tr)), []).append(g)
+
+    def davanti(self, o: str, t: str, v: int) -> bool:
+        if o == self.camp:
+            return True
+        if t == self.camp:
+            return False
+        k = (o, t, v)
+        if k not in self.memo:
+            self.memo[k] = self._sempre(o, t, v)
+        return self.memo[k]
+
+    def _sempre(self, o: str, t: str, v: int) -> bool:
+        altre = [x for x in self.sit["squadre"] if x not in (o, t, self.camp) and self.mm[x][0] <= v <= self.mm[x][1]]
+        if len(altre) > MAX_ALTRE_PARI:
+            return False
+        budget = MAX_INTRECCI
+        for maschera in range(1 << len(altre)):
+            gruppo = [o, t] + [x for i, x in enumerate(altre) if maschera >> i & 1]
+            restano = [(a, b) for i, a in enumerate(gruppo) for b in gruppo[i + 1:]
+                       for _ in self.da_giocare.get(frozenset((a, b)), [])]
+            budget -= 1 << len(restano)
+            if budget < 0:
+                return False
+            for esiti in range(1 << len(restano)):
+                vv = dict(self.vinte)
+                for i, (a, b) in enumerate(restano):
+                    w = (a, b) if esiti >> i & 1 else (b, a)
+                    vv[w] = vv.get(w, 0) + 1
+                if _prima(gruppo, o, t, vv) is not True:
+                    return False
+        return True
+
+    def perche(self, o: str, t: str) -> str:
+        """Cosa decide il pari tra t e o, detto dal punto di vista di t (per le frasi)."""
+        gg = self.da_giocare.get(frozenset((o, t)), [])
+        nome = _nome(self.sit, o)
+        if gg:
+            return f"con {nome} lo scontro diretto " + (f"del G{gg[0]}" if len(gg) == 1 else "dei G" + " e G".join(map(str, gg)))
+        a, b = self.vinte.get((t, o), 0), self.vinte.get((o, t), 0)
+        if a == b:
+            return f"con {nome} la media punti, {'mai affrontate' if a + b == 0 else 'pari negli scontri diretti'}"
+        return f"con {nome} gli scontri diretti, se a pari ci finiscono anche altre"
+
+
+def _prima(gruppo: list[str], o: str, t: str, vv: dict) -> bool | None:
+    """Avulsa come classifica._ordina_pari: True se o sta davanti a t, False dietro, None se decide la media."""
+    vinte = {x: sum(vv.get((x, y), 0) for y in gruppo if y != x) for x in gruppo}
+    gioc = {x: sum(vv.get((x, y), 0) + vv.get((y, x), 0) for y in gruppo if y != x) for x in gruppo}
+    if not any(gioc.values()):
+        return None
+    perc = {x: vinte[x] / gioc[x] if gioc[x] else 0.5 for x in gruppo}
+    if perc[o] != perc[t]:
+        return perc[o] > perc[t]
+    sotto = [x for x in gruppo if perc[x] == perc[o]]
+    return None if len(sotto) == len(gruppo) else _prima(sotto, o, t, vv)
+
+
+def _nome(sit: dict, t: str) -> str:
+    return (sit.get("nomi") or {}).get(t) or config.nome(t)
 
 
 def _parola(n: int, uno: str, tanti: str) -> str:
     return f"{n} {uno if n == 1 else tanti}"
 
 
-def _pari(kp: int | None, k: int) -> str:
-    """Quando con meno vittorie basta vincere gli spareggi (che a pari vittorie non si sanno prima)."""
+def _pari(kp: int | None, k: int, cosa: str = "") -> str:
+    """Quando con meno vittorie basta vincere gli spareggi non ancora decisi (`cosa`: quali)."""
     if kp is None or kp >= k:
         return ""
-    return f" ({'già adesso' if kp == 0 else 'con ' + str(kp)} se vince gli eventuali spareggi)"
+    return f" ({'già adesso' if kp == 0 else 'con ' + str(kp)} se vince gli spareggi{': ' + cosa if cosa else ''})"
+
+
+def _aperti(chi: list[str], t: str, sp: "_Spareggi") -> str:
+    """Gli spareggi ancora aperti, al massimo 2 detti per nome."""
+    dette = [sp.perche(o, t) for o in chi[:2]]
+    altre = len(chi) - 2
+    return "; ".join(dette) + ("; e un'altra" if altre == 1 else f"; e altre {altre}" if altre > 1 else "")
 
 
 def certezze(sit: dict) -> dict[str, dict]:
     """{team: {stato, seed: (migliore, peggiore), serve, lotto: (min, max) o None, frase_lottery}}."""
-    mm, camp, conf = _minmax(sit), sit["campione"], sit["conf"]
+    mm, conf = _minmax(sit), sit["conf"]
+    sp = _Spareggi(sit, mm)
     out = {}
     for t in sit["squadre"]:
         altre = [o for o in sit["squadre"] if o != t and conf.get(o) == conf.get(t)]
         w, wmax = mm[t]
         resto = wmax - w
-        davanti_possibili = lambda vt: sum(_puo_davanti(o, mm[o][1], t, vt, camp) for o in altre)
-        davanti_sicure = lambda vt: sum(_sicura_davanti(o, mm[o][0], t, vt, camp) for o in altre)
-        senza_pari = lambda vt: sum(mm[o][1] > vt or (mm[o][1] == vt and o == camp) for o in altre)
+        davanti_possibili = lambda vt: sum(mm[o][1] > vt or (mm[o][1] == vt and not sp.davanti(t, o, vt)) for o in altre)
+        davanti_sicure = lambda vt: sum(mm[o][0] > vt or (mm[o][0] == vt and sp.davanti(o, t, vt)) for o in altre)
+        senza_pari = lambda vt: sum(mm[o][1] > vt or (mm[o][1] == vt and sp.davanti(o, t, vt)) for o in altre)
+        aperti = lambda vt: _aperti([o for o in altre if mm[o][1] == vt and not sp.davanti(o, t, vt)
+                                     and not sp.davanti(t, o, vt)], t, sp)
         migliore, peggiore = 1 + davanti_sicure(wmax), min(len(altre) + 1, 1 + davanti_possibili(w))
         if peggiore <= BYE:
             stato = "bye"
@@ -165,7 +253,8 @@ def certezze(sit: dict) -> dict[str, dict]:
             k = next((k for k in range(resto + 1) if davanti_possibili(w + k) < BYE), None)
             kp = next((k for k in range(resto + 1) if senza_pari(w + k) < BYE), None)
             if k is not None:
-                frasi.append(f"bye sicuro con {_parola(k, 'vittoria', 'vittorie')}" + _pari(kp, k))
+                frasi.append(f"bye sicuro con {_parola(k, 'vittoria', 'vittorie')}"
+                             + _pari(kp, k, aperti(w + kp) if kp is not None and kp < k else ""))
             else:
                 frasi.append("il bye non dipende solo da lei")
         if stato == "dentro":
@@ -176,9 +265,10 @@ def certezze(sit: dict) -> dict[str, dict]:
             if k is not None:
                 p = (f"Playoff sicuri vincendole tutte" if k == resto and resto > 1
                      else f"Playoff sicuri con {_parola(k, 'vittoria', 'vittorie')}")
-                p += _pari(kp, k)
+                p += _pari(kp, k, aperti(w + kp) if kp is not None and kp < k else "")
             elif kp is not None:
-                p = f"Non dipende solo da lei: anche con {_parola(kp, 'vittoria', 'vittorie')} a pari decidono gli spareggi"
+                p = (f"Non dipende solo da lei: anche con {_parola(kp, 'vittoria', 'vittorie')} a pari decidono gli spareggi"
+                     + (f" ({aperti(w + kp)})" if aperti(w + kp) else ""))
             else:
                 p = "Non dipende solo da lei: anche vincendole tutte servono altri risultati"
             frasi.insert(0, p)
@@ -198,9 +288,9 @@ def certezze(sit: dict) -> dict[str, dict]:
             continue
         w, wmax = mm[t]
         sotto_sicure = sum(1 for o in sit["squadre"] if o != t and out[o]["stato"] == "fuori"
-                           and (mm[o][1] < w or (mm[o][1] == w and t == camp)))
+                           and (mm[o][1] < w or (mm[o][1] == w and sp.davanti(t, o, w))))
         sotto_possibili = sum(1 for o in sit["squadre"] if o != t and out[o]["stato"] not in ("bye", "dentro")
-                              and (mm[o][0] < wmax or (mm[o][0] == wmax and o != camp)))
+                              and (mm[o][0] < wmax or (mm[o][0] == wmax and not sp.davanti(o, t, wmax))))
         a, b = 1 + sotto_sicure, min(12, 1 + sotto_possibili)
         frasi = []
         if out[t]["stato"] == "corsa":
@@ -351,8 +441,8 @@ def _chiave_lottery(sit: dict, sim: dict, mostrate: set[str]) -> list[dict]:
 
 
 NOTE_CONF = ("Stato, seed possibili e «cosa serve» sono certi: valgono qualunque cosa facciano le altre. «Sicuri con N "
-             "vittorie» vuol dire con N vittorie in qualunque caso; dove a pari vittorie potrebbero decidere gli scontri diretti "
-             "o la media punti lo dice, perché quelli non si sanno prima. Le percentuali sono stime. Spareggi: vincitrice della "
+             "vittorie» vuol dire con N vittorie in qualunque caso; gli scontri diretti già decisi contano, e dove a pari "
+             "vittorie decide uno spareggio ancora aperto (uno scontro diretto da giocare, la media punti) lo dice. Le percentuali sono stime. Spareggi: vincitrice della "
              "Quasi Cup, scontri diretti (classifica avulsa), media punti fatti, differenza.")
 NOTE_LOTTERY = ("Come per i playoff, le frasi sono certe (valgono qualunque cosa succeda) e le percentuali sono stime. A pari "
                 "record il posto in lottery lo decidono gli stessi spareggi della classifica, rovesciati: chi sta peggio prende il "
