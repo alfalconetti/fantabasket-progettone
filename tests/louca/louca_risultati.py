@@ -1782,6 +1782,54 @@ ok(_au and "FADD: esce" in _au[0]["text"] and _pr and "da convalidare" in _pr[0]
    "col gruppo di audit: dettaglio lì, nel principale la proposta breve coi bottoni")
 del _Ga["audit_group_id"], _Ga["audit_group_link"]; _json.dump(_Ga, open(config.GLOBALS_PATH, "w"))
 
+# v7.47.1: strumenti/verifica_xpartita.py (sola lettura) sulle giornate di questa prova: le tre parti, niente scritto
+import contextlib as _cl, io as _io2, runpy as _rp, sys
+_cont = lambda: db.q("SELECT (SELECT COUNT(*) FROM lega_risultati) + (SELECT COUNT(*) FROM nba_tabellini) AS n", one=True)["n"]
+_prima_vx = _cont()
+_out_vx = _io2.StringIO()
+_argv = sys.argv
+sys.argv = ["verifica_xpartita.py", S, "200"]
+_vx_ok = True
+try:
+    with _cl.redirect_stdout(_out_vx), _cl.redirect_stderr(_io2.StringIO()):
+        _rp.run_path(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                                  "strumenti", "verifica_xpartita.py"), run_name="__main__")
+except Exception as _err:
+    _vx_ok = _err
+sys.argv = _argv
+db.init_db()                                     # lo script lascia il pool in sola lettura
+_tx = _out_vx.getvalue()
+ok(_vx_ok is True and "1. FORMA" in _tx and "2. QUANTO SBAGLIA" in _tx and "3. PROVA ALL'INDIETRO" in _tx,
+   f"verifica_xpartita: le tre parti ({_vx_ok if _vx_ok is not True else 'ok'})\n" + _tx[-1500:])
+ok(_cont() == _prima_vx, "verifica_xpartita: non ha scritto niente")
+_vm = _rp.run_path(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                                "strumenti", "verifica_xpartita.py"), run_name="x")
+import random as _rnd
+_G, _pc = _vm["Giocatore"], _vm["p_casa"]
+_rg = _rnd.Random(3)
+_gb = _vm["Giocatore"]([10.0, 20.0, -2.0, 50.0], [30.0] * 4, 1, 0.0)
+_estr = {_gb.bootstrap(_rg) for _ in range(500)}
+ok(_estr <= {10.0, 20.0, -2.0, 50.0, 30.0} and -2.0 in _estr and 50.0 in _estr,
+   f"bootstrap: estrae solo partite vere (anche i negativi e le serate enormi) {sorted(_estr)}")
+_g0 = _G([], [], 0, 17.5)
+ok(_g0.normale(_rg) == 17.5 and _g0.bootstrap(_rg) == 17.5, "senza partite nella giornata: il valore fisso (media o 0)")
+_forte = ([_G([30.0] * 20, [], 1, 0.0)] * 5, [_G([10.0] * 20, [], 1, 0.0)] * 4)
+_debole = ([_G([20.0] * 20, [], 1, 0.0)] * 5, [_G([10.0] * 20, [], 1, 0.0)] * 4)
+ok(_pc(_forte, _debole, 3.0, 5.0, 4, "bootstrap", _rg, 50) == 1.0 and _pc(_debole, _forte, 3.0, 5.0, 4, "normale", _rg, 50) == 0.0,
+   "prova all'indietro: con punteggi fissi vince sempre la più forte, coi due modelli")
+_scritto = False
+try:
+    exec(open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "strumenti",
+                           "verifica_xpartita.py")).read().split("\nS = sys.argv")[0] + "\nconnetti()\n", {"__name__": "x"})
+    db.q("INSERT INTO lega_live (stagione, giornata, chat_id, message_id) VALUES ('x', 0, 0, 0)")
+    _scritto = True
+except Exception:
+    pass
+db.init_db()
+if _scritto:
+    db.q("DELETE FROM lega_live WHERE stagione = 'x'")
+ok(not _scritto, "verifica_xpartita: il pool dello script è in sola lettura")
+
 # pulizia
 db.q("DELETE FROM giocatori WHERE id = ANY(%s)", (list(gid.values()),))
 db.q("TRUNCATE nba_tabellini, nba_infortuni, lega_giornate, lega_partite, nba_partite, lega_risultati, lega_calcoli, lega_calcoli_storico, lega_live")

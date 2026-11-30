@@ -2450,3 +2450,7 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v7.47.0a (2026-12-01)
 
 - loucabot v169a: `/xpartita` spiega gli xFP (note e didascalia); `partita.immagine` ridisegna con meno ppi oltre i 2560 px, il limite oltre cui Telegram ricomprime la foto (Luca, 01/12: «esce un po' sgranata»)
+
+## v7.47.1 (2026-12-01)
+
+- **`strumenti/verifica_xpartita.py`** (Luca, 01/12: normale o bootstrap per /xpartita?), sola lettura, nel container di loucabot: forma dei fantapunti di una partita (quante sotto zero e quanto, quantili, code dei residui per giocatore), errore dell'xFP su una partita (media semplice e pesata), prova all'indietro delle sfide previste alla vigilia con la normale di adesso e col bootstrap pesato delle partite vere (Brier, log loss, calibrazione)
