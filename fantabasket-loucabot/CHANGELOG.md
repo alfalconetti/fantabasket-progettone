@@ -791,3 +791,11 @@ Il calcolo dei fantapunti.
 ## v165 (2026-11-29, progettone v7.44.0)
 
 - `/set_valid_status`: «⚠️ Un altro status (non negli snapshot)» per imporre uno status anche se nessuno snapshot l'ha visto, con l'avviso che per il calcolo conta solo disponibile o no; «imposto» nel registro e nel canale log (Luca, 29/11)
+
+## v166 (2026-11-30, progettone v7.44.2)
+
+- `/rendimento_carriera`: in una stagione, dopo una trade, la bolla del contratto non si ripete se il contratto è lo stesso (Luca, 30/11)
+
+## v167 (2026-11-30, progettone v7.45.0)
+
+- **`/fortuna_calendario`**: quanto il calendario vero ha aiutato o penalizzato ogni squadra, con 2000 calendari estratti con lo schema del sorteggio e i punteggi veri (fortuna, vinto meno / più, playoff, bye, posto) (Luca, 30/11)

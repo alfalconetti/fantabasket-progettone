@@ -608,6 +608,13 @@ def dati_carriera(gid: int | None, nome_bref: str, nome: str | None = None) -> d
                                   "sigla": "".join(p[0] for p in info["nome"].split()[:3]).upper(),
                                   # v7.18.0 (Luca, 18/11; mockup approvato): il contratto di quella stagione
                                   "contratto": contratto_stagione(gid, t_id, x["stagione"])})
+            # v7.44.2 (Luca, 30/11): nella stessa stagione, se il contratto non cambia (una trade lo sposta e basta),
+            # la bolla resta solo sotto la prima squadra
+            for prima, dopo in zip(fanta, fanta[1:]):
+                if dopo["contratto"] and dopo["contratto"] == (prima.get("_c") or prima["contratto"]):
+                    dopo["_c"], dopo["contratto"] = dopo["contratto"], ""
+            for f in fanta:
+                f.pop("_c", None)
         out.append({"lbl": etichetta_stagione(x["stagione"]), "fm": round(x["fm"], 3), "fm_t": _t(x["fm"]), "g": x["g"],
                     "min": f"{x['mp']:.1f}".replace(".", ","), "team": _righe_squadre(x["teams"]),
                     "in_corso": bool(x.get("in_corso")), "fanta": fanta})

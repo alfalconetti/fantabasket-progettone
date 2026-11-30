@@ -42,6 +42,15 @@ ok(c(SA._c_contratti, "«teamXX», che non è una squadra") and c(SA._c_contratt
    and c(SA._c_contratti, "Salute Contratto (teamXX): contratto da 0M") and c(SA._c_contratti, "che non è ancora cominciata")
    and c(SA._c_contratti, "10-day scaduto") and not c(SA._c_contratti, "Salute Diecigiorni (team02): contratto da"),
    f"contratti: squadra inesistente, anni, importo, stagione futura, 10-day scaduto ({r})")
+# v7.44.1: un 10-day con la scadenza dentro una giornata non ancora convalidata dura fino alla convalida: niente 🔴
+if db._qval("SELECT to_regclass('public.lega_giornate') IS NOT NULL"):
+    db._q("UPDATE contratti SET scadenza_10day = NOW() - INTERVAL '20 hours' WHERE giocatore_id = %s", (d10,))
+    db._q("INSERT INTO lega_giornate (stagione, numero, dal, al, prima_partita) VALUES (%s, 98, CURRENT_DATE - 2, CURRENT_DATE + 1, NOW() - INTERVAL '2 days') "
+          "ON CONFLICT DO NOTHING", (S,))
+    ok(not c(SA._c_contratti, "Salute Diecigiorni") or not c(SA._c_contratti, "10-day scaduto"),
+       f"10-day: in una giornata non convalidata dura fino alla convalida, come nel bot ({c(SA._c_contratti, '10-day')})")
+    db._q("DELETE FROM lega_giornate WHERE stagione = %s AND numero = 98", (S,))
+    ok(c(SA._c_contratti, "10-day scaduto"), "10-day: senza giornata aperta, scaduto è scaduto")
 db._q("DELETE FROM contratti WHERE giocatore_id IN (%s, %s)", (cc, d10))
 # v7.43.0a: il taglio 1x1 gratuito non ha rate (normale); quello normale senza rate sì
 tg, tn = gioc("Salute Gratis"), gioc("Salute Normale")

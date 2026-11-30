@@ -180,6 +180,10 @@ db.q("INSERT INTO transazioni (oggetto, tipo, giocatore_id, team_id_da, team_id_
 ok(R.contratto_stagione(gid, "team02", int(S) + 1) == "7M ×2" and R.contratto_stagione(gid, "team03", int(S) + 1) == "7M ×2"
    and R.contratto_stagione(gid, "team01", int(S) + 1) == "" and R.contratto_stagione(gid, "team03", int(S) + 2) == "7M ×1"
    and R.contratto_stagione(gid, "team03", int(S) + 3) == "", "scambiato: lo stesso contratto per chi l'ha ceduto e chi l'ha preso, gli anni scendono")
+# v7.44.2 (Luca, 30/11): nella stessa stagione lo stesso contratto non si riscrive sotto la squadra dopo la trade
+_dc2 = R.dati_carriera(gid, "Rend Uno")
+_f2 = [(f["id"], f["contratto"]) for f in _dc2["stagioni"][2]["fanta"]]
+ok(_f2 == [("team01", ""), ("team02", "7M ×2"), ("team03", "")], f"/rendimento_carriera: dopo la trade il contratto uguale non si ripete {_f2}")
 db.q("DELETE FROM transazioni WHERE giocatore_id = %s AND tipo = 'traded'", (gid,)); db.q("UPDATE contratti SET team_id = 'team02' WHERE id = %s", (_cid,))
 png = R.immagine(dc)
 if _os.environ.get("REND_PNG"): open(_os.environ["REND_PNG"] + "_carriera.png", "wb").write(png)

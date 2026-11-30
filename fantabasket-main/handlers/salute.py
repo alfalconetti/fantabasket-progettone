@@ -160,6 +160,7 @@ def _c_ruoli() -> list[dict]:
 # ── Roster e contratti ────────────────────────────────────────────────────────
 
 def _c_contratti() -> list[dict]:
+    from handlers import dieci_giorni as DG
     s = int(settings.stagione_corrente())
     sq = _squadre()
     out = []
@@ -174,9 +175,12 @@ def _c_contratti() -> list[dict]:
             out.append(v(GIALLO, "Roster e contratti", f"{chi}: contratto da {r['importo']}M"))
         if str(r["stagione_firma"] or "").isdigit() and int(r["stagione_firma"]) > s:
             out.append(v(ROSSO, "Roster e contratti", f"{chi}: firmato nella stagione {r['stagione_firma']}, che non è ancora cominciata"))
-        if r["tipo"] == "10day" and r["scadenza_10day"] and r["scadenza_10day"] < datetime.now(timezone.utc) - timedelta(hours=1):
-            out.append(v(ROSSO, "Roster e contratti", f"{chi}: 10-day scaduto il {r['scadenza_10day']:%d/%m %H:%M} e ancora attivo "
-                                                       f"(il job dei 10-day gira?)"))
+        # v7.44.1: con la regola del bot (dieci_giorni.scaduto): se alla scadenza c'è una giornata non convalidata con
+        # lui in campo, il 10-day dura fino alla convalida. Un'ora di margine per il job (ogni 15 minuti)
+        if (r["tipo"] == "10day" and r["scadenza_10day"]
+                and DG.scaduto(r["scadenza_10day"], datetime.now(timezone.utc) - timedelta(hours=1))):
+            out.append(v(ROSSO, "Roster e contratti", f"{chi}: 10-day scaduto ({DG.testo_scadenza(r['scadenza_10day'])}) e ancora "
+                                                       f"attivo (il job dei 10-day gira?)"))
     for r in _q("""SELECT t.id, t.team_id_da, t.timestamp, g.nome_common, c.importo FROM transazioni t
                    JOIN giocatori g ON g.id = t.giocatore_id LEFT JOIN contratti c ON c.id = t.contratto_id
                    WHERE t.tipo = 'cut' AND t.timestamp > NOW() - INTERVAL '30 days' AND COALESCE(c.importo, 0) > 0

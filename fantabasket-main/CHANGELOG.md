@@ -2418,3 +2418,23 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 
 - loucabot v165: in `/set_valid_status` si può **imporre uno status che gli snapshot non hanno visto** (sano, Out, Doubtful, Questionable, Day-To-Day, Suspension), dopo un avviso; nel registro e nel canale log resta segnato «imposto» (Luca, 29/11)
 - MIGRATION: tra le cose a lungo termine, l'aggiornamento di PostgreSQL dalla 16
+
+## v7.44.1 (2026-11-30)
+
+- Controllo di salute: un 10-day si segnala scaduto con la stessa regola del bot. Se alla scadenza c'è una giornata non ancora convalidata, dura fino alla convalida e non è un errore (Luca, 30/11: LJ Cryer segnalato 🔴 a G15 in attesa di convalida)
+
+## v7.44.2 (2026-11-30)
+
+- `/rendimento_carriera` (loucabot v166, klra uguale): nella stessa stagione lo stesso contratto non si riscrive sotto la squadra dopo una trade; la bolla compare di nuovo solo se il contratto cambia (Luca, 30/11)
+
+## v7.44.3 (2026-11-30)
+
+- **`strumenti/top_quintetto.py`** (Luca, 30/11), sola lettura, nel container di loucabot: per ogni GM quante volte gli avversari (A) e la sua squadra (B) hanno avuto il top quintetto invece di perderne un pezzo per infortunio (Out o Doubtful alle 21 e non ha giocato, FADD o no). Le giornate senza infortuni ma con un quintetto diverso non contano
+
+## v7.44.4 (2026-11-30)
+
+- **`strumenti/fortuna_calendario.py`** (Luca, 30/11), sola lettura, nel container di loucabot: le giornate convalidate rigiocate con migliaia di calendari estratti con lo schema del sorteggio e le conference vere, con i punteggi e le panchine vere di ogni squadra (bonus casa, scarto e supplementari come il calcolo). Per squadra: vittorie vere e medie, fortuna del calendario, % playoff e bye, posto medio
+
+## v7.45.0 (2026-11-30)
+
+- loucabot v167: **`/fortuna_calendario`** (Luca, 30/11): le giornate convalidate rigiocate con 2000 calendari estratti con lo schema del sorteggio, con i punteggi e le panchine vere; un'immagine per conference con vittorie vere e medie (fascia 10–90%), fortuna, **in quanti calendari avrebbe vinto meno o di più**, % playoff e bye, posto medio. I conti in `fortuna.py`, gli stessi di `strumenti/fortuna_calendario.py`; resta in memoria finché non cambiano le giornate convalidate
