@@ -226,3 +226,7 @@ Primo rilascio: panchine e quintetti.
 
 - Il ruolo vuoto anche in **`/quintetto_admin`** (Luca, 01/12): nelle righe «PF vuoto» (o «PF -»), anche con `G5` per la formazione di una giornata chiusa; coi bottoni «🚫 Vuoto (0 punti)», solo per gli admin. Si può correggere finché la giornata non è convalidata, anche dopo `/controllo_quintetto`
 - `/quintetto_admin`: se la formazione da cambiare è già **controllata** da un admin, prima l'avviso (chi e quando) con «✏️ Modifica lo stesso» / «✖️ Annulla» (Luca, 01/12), a righe e coi bottoni
+
+## v48b (2026-12-01, progettone v7.47.3b)
+
+- `/quintetto_admin` coi bottoni (Luca, 01/12: «ho messo i vuoti» ma l'editor mostrava il quintetto pieno): nella formazione della giornata in corso cambia **solo il ruolo toccato** (prima ricopiava tutto il quintetto, e una correzione come la PF vuota si sarebbe persa); se la formazione è diversa dal quintetto l'editor la mostra sotto, con ◀ sui ruoli diversi

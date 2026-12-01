@@ -2466,3 +2466,7 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v7.47.3a (2026-12-01)
 
 - IPanchinari v48a: il ruolo vuoto (0 punti) anche in `/quintetto_admin`, a righe («PF vuoto», anche con GN) e coi bottoni (solo admin); se la formazione è già controllata da un admin, prima chiede conferma
+
+## v7.47.3b (2026-12-01)
+
+- IPanchinari v48b: `/quintetto_admin` coi bottoni cambia solo il ruolo toccato nella formazione della giornata in corso (prima la ricopiava tutta dal quintetto) e mostra la formazione quando è diversa dal quintetto

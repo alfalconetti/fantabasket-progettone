@@ -230,7 +230,18 @@ def _testo_editor(team_id: str, g: dict | None, admin: bool = False) -> str:
     if admin:
         in_corso = giornata_in_corso()
         if in_corso:
-            t.append(f"Le modifiche valgono anche per la giornata in corso ({in_corso['numero']}).")
+            t.append(f"Le modifiche valgono anche per la giornata in corso ({in_corso['numero']}), solo il ruolo che cambi.")
+            # v7.47.3b (Luca, 01/12): la formazione congelata può essere diversa dal quintetto (es. corretta con
+            # /controllo_quintetto, un ruolo vuoto): se lo è, si vede com'è quella del calcolo
+            s_ = config.stagione()
+            if db.stato_giornata(s_, in_corso["numero"])["chiusa"]:
+                f = db.formazione(s_, in_corso["numero"], team_id)
+                qn = db.quintetto(team_id)
+                if f and any(f.get(r) != qn.get(r) for r in RUOLI):
+                    nomi = db.nomi_giocatori([x for x in f.values() if x])
+                    t += ["", f"⚠️ <b>Formazione G{in_corso['numero']}</b> (quella del calcolo), diversa dal quintetto:"]
+                    t += [f"<code>{r:<2}</code> " + (e(nomi.get(f[r], "?")) if f.get(r) else "— vuoto (0 punti)")
+                          + (" ◀" if f.get(r) != qn.get(r) else "") for r in RUOLI]
         gc = giornata_da_controllare()
         if gc:
             c = db.controlli(config.stagione(), gc["numero"]).get(team_id)
@@ -394,7 +405,9 @@ async def cb_quintetto(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if admin:
             in_corso = giornata_in_corso(s)
             if in_corso and db.stato_giornata(s, in_corso["numero"])["chiusa"]:
-                db.salva_formazione(s, in_corso["numero"], team_id, nuovo)
+                # v7.47.3b: solo il ruolo toccato, gli altri della formazione restano (es. un ruolo vuoto corretto prima)
+                f_ic = db.formazione(s, in_corso["numero"], team_id)
+                db.salva_formazione(s, in_corso["numero"], team_id, {**{r: f_ic.get(r) for r in RUOLI}, ruolo: gid or None})
                 db.segna_controllo(s, in_corso["numero"], team_id, uid, _nome_admin(update))
                 extra = f" · anche G{in_corso['numero']} in corso (☑️ controllata)"
         await q.answer("Fatto")

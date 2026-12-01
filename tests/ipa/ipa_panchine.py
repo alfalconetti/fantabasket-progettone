@@ -431,6 +431,14 @@ ok("(admin)" in t and "Ja Morant" in t and "q:c:team01:SG" in bottoni(k["reply_m
 premi_admin(f"q:s:team01:PG:{gids['Walter Clayton Jr.']}")
 ok(db.quintetto("team01")["PG"] == gids["Walter Clayton Jr."] and db.formazione(S, 1, "team01")["PG"] == gids["Walter Clayton Jr."],
    "admin coi bottoni a giornata in corso: aggiorna anche la formazione")
+db.salva_formazione(S, 1, "team01", {**db.formazione(S, 1, "team01"), "C": None})     # come da /controllo_quintetto
+_me = Msg("/quintetto_admin Alfa"); asyncio.run(Q.cmd_quintetto_admin(upd(900, _me), CTX))
+ok("Formazione G1</b> (quella del calcolo), diversa dal quintetto" in _me.risposte[-1][0]
+   and "C </code> — vuoto (0 punti) ◀" in _me.risposte[-1][0], "v7.47.3b: l'editor admin mostra la formazione G1 se è diversa dal quintetto")
+premi_admin(f"q:s:team01:SG:{gids['Devin Booker']}")
+ok(db.formazione(S, 1, "team01")["C"] is None and db.formazione(S, 1, "team01")["SG"] == gids["Devin Booker"],
+   "v7.47.3b: coi bottoni nella formazione in corso cambia solo il ruolo toccato (la C vuota resta)")
+db.salva_formazione(S, 1, "team01", {**db.formazione(S, 1, "team01"), "C": db.quintetto("team01")["C"]})
 _ks = premi(900, f"q:s:team01:SF:{gids['Mikal Bridges']}")
 ok("già <b>controllata" in _ks.testi[-1][0] and f"q:sf:team01:SF:{gids['Mikal Bridges']}" in bottoni(_ks.testi[-1][1]["reply_markup"]),
    "v7.47.3a: coi bottoni, a giornata in corso con la formazione controllata, prima chiede")
