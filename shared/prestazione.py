@@ -404,6 +404,8 @@ def handlers(foto_di=None):
         await q.answer()
         _, gid, g = q.data.split(":")
         giorno = None if g == "0" else datetime.strptime(g, "%Y%m%d").date()
+        if not q.message.photo:                        # v7.47.2 (Luca, 01/12): il «Quale?» (giocatore o partita) si
+            await q.edit_message_text("🏀 ⬇️")           # toglie come in /player; le frecce sotto l'immagine restano
         await manda(q.message, int(gid), giorno)
 
     return cmd_prestazione, cb_prestazione

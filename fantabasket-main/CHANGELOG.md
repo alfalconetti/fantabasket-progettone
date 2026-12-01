@@ -2454,3 +2454,11 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v7.47.1 (2026-12-01)
 
 - **`strumenti/verifica_xpartita.py`** (Luca, 01/12: normale o bootstrap per /xpartita?), sola lettura, nel container di loucabot: forma dei fantapunti di una partita (quante sotto zero e quanto, quantili, code dei residui per giocatore), errore dell'xFP su una partita (media semplice e pesata), prova all'indietro delle sfide previste alla vigilia con la normale di adesso e col bootstrap pesato delle partite vere (Brier, log loss, calibrazione)
+
+## v7.47.2 (2026-12-01)
+
+- **`/prestazione`** (Luca, 01/12: «i bottoni di quale? non scompaiono»): scelto il giocatore (o la partita vicina) dal «Quale?», i bottoni si tolgono («🏀 ⬇️») come in `/player`; le frecce sotto l'immagine restano. Vale per bot principale, loucabot e klra (`shared/prestazione.py`)
+
+## v7.47.3 (2026-12-01)
+
+- IPanchinari v48: in `/controllo_quintetto` il ruolo si può lasciare **vuoto (0 punti)** (Luca, 01/12: giocatore schierato fuori ruolo su Yahoo); il calcolo di loucabot lo conta già 0 con l'avviso «quintetto incompleto»

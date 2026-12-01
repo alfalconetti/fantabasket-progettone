@@ -107,10 +107,16 @@ cmd, cb = PR.handlers()
 asyncio.run(cmd(types.SimpleNamespace(effective_message=M()), types.SimpleNamespace(args=["Prest", "Uno", "26/10/2026"])))
 ok(inviati[-1][0] == "t" and [b.callback_data for b in inviati[-1][2].inline_keyboard[0]] == [f"pre:{gid}:20261025", f"pre:{gid}:20261031"],
    "/prestazione in un giorno senza partita: i bottoni prima e dopo")
-q = types.SimpleNamespace(data=f"pre:{gid}:20261025", message=M())
+modificati = []
 async def _ans(*a, **k): pass
-q.answer = _ans
+async def _mod(t, **k): modificati.append(t)
+q = types.SimpleNamespace(data=f"pre:{gid}:20261025", message=M(), answer=_ans, edit_message_text=_mod)
+q.message.photo = None
 asyncio.run(cb(types.SimpleNamespace(callback_query=q), None))
 ok(inviati[-1][0] == "f" and inviati[-1][1] == "Prest Uno · 25/10/2026" and inviati[-1][2].inline_keyboard[0][-1].callback_data == f"pre:{gid}:20261031",
    "il bottone porta alla notte, con la freccia alla successiva")
+ok(modificati == ["🏀 ⬇️"], "v7.47.2: dal «Quale?» (giocatore o partita) i bottoni si tolgono, come in /player")
+q.message.photo = [object()]
+asyncio.run(cb(types.SimpleNamespace(callback_query=q), None))
+ok(modificati == ["🏀 ⬇️"] and inviati[-1][0] == "f", "le frecce sotto l'immagine restano: la notte dopo arriva sotto")
 pulisci()

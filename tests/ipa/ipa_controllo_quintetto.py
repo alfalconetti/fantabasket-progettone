@@ -89,6 +89,13 @@ ok(db.formazione(S, 2, squadre[0])["PG"] == altro_pg and "CQ Riserva" in q.t and
    and db.formazione(S, 2, squadre[0])["SG"] == gid[(squadre[0], "SG")], "cambio: solo quel ruolo della formazione G2, il GM lo sa")
 ok(not db.q("SELECT 1 FROM ipa_quintetto WHERE team_id = %s AND giocatore_id = %s", (squadre[0], altro_pg), one=True),
    "il quintetto di oggi non cambia")
+q = premi(f"cq:r:2:{squadre[0]}:PF")
+ok(f"cq:s:2:{squadre[0]}:PF:0" in bottoni(q.kb), "v7.47.3: nella scelta c'è «🚫 Vuoto (0 punti)»")
+q = premi(f"cq:s:2:{squadre[0]}:PF:0")
+_f0 = db.formazione(S, 2, squadre[0])
+ok(_f0["PF"] is None and _f0["PG"] == altro_pg and "PF</code> — vuoto" in q.t and avvisati[-1][0] == squadre[0]
+   and "vuoto (0 punti)" in avvisati[-1][-1], f"ruolo vuoto: solo la PF della G2, il GM lo sa ({avvisati[-1]})")
+db.salva_formazione(S, 2, squadre[0], {**_f0, "PF": gid[(squadre[0], "PF")]})
 q = premi(f"cq:fine:2:{squadre[2]}")
 ok(squadre[2] in db.controlli(S, 2) and config.nome(squadre[1]) in q.t, "✅ Fatto: controllata e avanti (torna quella saltata)")
 q = premi(f"cq:ok:2:{squadre[1]}")

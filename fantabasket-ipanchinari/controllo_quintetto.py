@@ -4,7 +4,8 @@ squadra alla volta. Le squadre «solo bot» non ci sono (per loro fa fede il bot
 (tabella ipa_controlli), che loucabot guarda prima di convalidare la giornata.
 
   ✅ Confermo   la formazione è quella di Yahoo: controllata, avanti con la prossima da fare
-  ✏️ Modifico   si cambia la formazione congelata della giornata (ruolo → giocatore); «✅ Fatto» la segna controllata
+  ✏️ Modifico   si cambia la formazione congelata della giornata (ruolo → giocatore, o «🚫 Vuoto (0 punti)»: v7.47.3, per
+                chi su Yahoo era schierato fuori ruolo); «✅ Fatto» la segna controllata
                 e va avanti. Come /quintetto_admin SQUADRA GN: cambia solo la formazione di quella giornata, il GM lo sa
   ⏭ Salta      la prossima da fare (questa resta da fare: torna in fondo al giro)
   ✖️ Chiudi
@@ -96,7 +97,9 @@ def scelta_giocatore(s: str, g: dict, team_id: str, ruolo: str) -> tuple[str, K]
     n = g["numero"]
     roster = [x for x in db.roster(team_id, s) if x.get("ruolo") == ruolo]
     tasti = [B(x["nome_common"][:30], callback_data=f"cq:s:{n}:{team_id}:{ruolo}:{x['id']}") for x in roster]
-    kb = K([tasti[i:i + 2] for i in range(0, len(tasti), 2)] + [[B("⬅️ Indietro", callback_data=f"cq:m:{n}:{team_id}")]])
+    kb = K([tasti[i:i + 2] for i in range(0, len(tasti), 2)]
+           + [[B("🚫 Vuoto (0 punti)", callback_data=f"cq:s:{n}:{team_id}:{ruolo}:0")],
+              [B("⬅️ Indietro", callback_data=f"cq:m:{n}:{team_id}")]])
     return (f"✏️ <b>{e(config.nome(team_id))} · G{n}</b>: chi gioca da <b>{ruolo}</b>?"
             + ("" if roster else "\n\nNessun giocatore di questo ruolo a roster."), kb)
 
@@ -183,20 +186,22 @@ async def cb_controllo_quintetto(update: Update, context: ContextTypes.DEFAULT_T
     elif azione == "s":
         ruolo, gid = parti[4], int(parti[5])
         roster = {x["id"]: x for x in db.roster(team_id, s)}
-        if gid not in roster or roster[gid].get("ruolo") != ruolo:
+        if gid and (gid not in roster or roster[gid].get("ruolo") != ruolo):
             await q.answer("Non è un giocatore di quel ruolo in squadra.", show_alert=True)
             return
+        # gid 0 (v7.47.3, Luca 01/12): ruolo vuoto, vale 0 (es. su Yahoo un giocatore schierato fuori ruolo)
+        dopo = roster[gid]["nome_common"] if gid else "vuoto (0 punti)"
         f = db.formazione(s, n, team_id)
         prima = db.nomi_giocatori([f[ruolo]]).get(f[ruolo]) if f.get(ruolo) else "vuoto"
-        db.salva_formazione(s, n, team_id, {**{r: f.get(r) for r in RUOLI}, ruolo: gid})
-        segna_sync(u, "admin", "formazione corretta", squadre=team_id, giocatore_id=gid, oggetto=f"formazione G{n}, {ruolo}",
-                   prima=prima, dopo=roster[gid]["nome_common"], nota="/controllo_quintetto, a giornata chiusa")
+        db.salva_formazione(s, n, team_id, {**{r: f.get(r) for r in RUOLI}, ruolo: gid or None})
+        segna_sync(u, "admin", "formazione corretta", squadre=team_id, giocatore_id=gid or None, oggetto=f"formazione G{n}, {ruolo}",
+                   prima=prima, dopo=dopo, nota="/controllo_quintetto, a giornata chiusa")
         await comune.log(context.bot, f"✏️ Formazione G{n} {e(config.nome(team_id))}: {ruolo} {e(prima)} → "
-                               f"{e(roster[gid]['nome_common'])} ({chi(update)}, /controllo_quintetto)")
+                               f"{e(dopo)} ({chi(update)}, /controllo_quintetto)")
         try:
             import avvisi_gm
             await avvisi_gm.avvisa(context.bot, team_id, u, f"corretto la formazione della giornata {n}",
-                                   f"{ruolo}: {e(prima)} → <b>{e(roster[gid]['nome_common'])}</b>")
+                                   f"{ruolo}: {e(prima)} → <b>{e(dopo)}</b>")
         except Exception as err:
             logger.warning("Avviso al GM (controllo quintetto): %s", err)
         await q.answer("Fatto")

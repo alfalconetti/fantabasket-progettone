@@ -217,3 +217,7 @@ Primo rilascio: panchine e quintetti.
 ## v47 (2026-11-29, progettone v7.43.0)
 
 - **`/controllo_quintetto [N]`** (Luca, 29/11; mockup approvato): il controllo delle formazioni una squadra alla volta, con ✅ Confermo (controllata e la prossima), ✏️ Modifico (la formazione di quella giornata, il GM lo sa; «Fatto» la segna), ⏭ Salta, ✖️ Chiudi. Escluse le «solo bot»; di default l'ultima giornata chiusa non convalidata. loucabot non convalida finché i quintetti non sono controllati
+
+## v48 (2026-12-01, progettone v7.47.3)
+
+- **`/controllo_quintetto`**: nella scelta del giocatore **«🚫 Vuoto (0 punti)»** (Luca, 01/12: su Yahoo un giocatore schierato in un ruolo che nel Fanta non è il suo, quella casella fa 0). Registro, canale log e avviso al GM come le altre correzioni
