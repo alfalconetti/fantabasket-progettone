@@ -24,6 +24,7 @@ q:ck:<team>:<giornata> controllata sì/no (editor admin) · ck:<giornata>:<team>
 (/controlli) · ck:<giornata>:- aggiorna.
 """
 import logging
+import types
 from datetime import timedelta
 
 from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as K, Update
@@ -42,9 +43,13 @@ RIEPILOGO_PRIMA = timedelta(hours=2)
 
 # ── lettura del quintetto da testo (admin, import) ─────────────────────────────
 
-def leggi_quintetto(team_id: str, righe: list[str]) -> tuple[dict[str, int], list[str]]:
+VUOTO = ("vuoto", "-", "—", "0")
+
+
+def leggi_quintetto(team_id: str, righe: list[str], vuoti: bool = False) -> tuple[dict[str, int | None], list[str]]:
     """({ruolo: giocatore_id}, errori). Una riga per giocatore, con o senza il ruolo davanti
-    ("PG Ja Morant", "Morant"); il ruolo vale quello di roster."""
+    ("PG Ja Morant", "Morant"); il ruolo vale quello di roster. Con `vuoti` (solo /quintetto_admin, v7.47.3, Luca
+    01/12) «PF vuoto» (o «PF -») lascia il ruolo vuoto, che vale 0: id None."""
     s = config.stagione()
     roster = db.roster(team_id, s)
     per_id = {g["id"]: g for g in roster}
@@ -52,6 +57,13 @@ def leggi_quintetto(team_id: str, righe: list[str]) -> tuple[dict[str, int], lis
     for r in [x.strip() for x in righe if x.strip()]:
         r = abbina.RE_NUMERO.sub("", r)
         pezzi = r.split(maxsplit=1)
+        if vuoti and len(pezzi) == 2 and pezzi[0].upper().rstrip(":") in RUOLI and pezzi[1].strip().lower() in VUOTO:
+            ruolo = pezzi[0].upper().rstrip(":")
+            if ruolo in out:
+                errori.append(f"due {ruolo}")
+            else:
+                out[ruolo] = None
+            continue
         ruolo_scritto = pezzi[0].upper().rstrip(":") if pezzi and pezzi[0].upper().rstrip(":") in RUOLI else None
         nome = pezzi[1] if ruolo_scritto and len(pezzi) > 1 else r
         x = abbina.abbina_riga(nome, roster, db.alias(team_id, list(per_id)))
@@ -68,7 +80,7 @@ def leggi_quintetto(team_id: str, righe: list[str]) -> tuple[dict[str, int], lis
             errori.append(f"{g['nome_common']}: scritto {ruolo_scritto} ma il suo ruolo è {g['ruolo']}")
             continue
         if ruolo in out:
-            errori.append(f"due {ruolo}: {per_id[out[ruolo]]['nome_common']} e {g['nome_common']}")
+            errori.append(f"due {ruolo}: {per_id[out[ruolo]]['nome_common'] if out[ruolo] else 'vuoto'} e {g['nome_common']}")
             continue
         out[ruolo] = g["id"]
     mancano = [x for x in RUOLI if x not in out]
@@ -152,6 +164,23 @@ def testo_quintetto(team_id: str, g: dict | None) -> str:
 # Callback con la squadra: q:c:<team>:<ruolo> · q:s:<team>:<ruolo>:<gid> · q:ok:<team>:<N> ·
 # q:mod:<team>:<N> · q:v:<team>. Il GM agisce sulla sua squadra; un admin su qualsiasi, e le sue
 # modifiche valgono anche per la formazione della giornata in corso (come /quintetto_admin).
+
+def gia_controllata(s: str, n: int | None, team_id: str) -> str | None:
+    """v7.47.3a (Luca, 01/12): se la formazione della giornata n è già controllata da un admin (☑️, non «solo bot»),
+    chi e quando: /quintetto_admin lo dice e chiede conferma prima di cambiarla."""
+    if not n:
+        return None
+    c = db.controlli(s, n).get(team_id)
+    if not c or c.get("solo_bot"):
+        return None
+    quando = c.get("quando")
+    return f"da {c.get('da_nome') or '?'}" + (f" il {quando.astimezone(ROMA):%d/%m alle %H:%M}" if quando else "")
+
+
+def avviso_controllata(team_nome: str, n: int, chi_quando: str) -> str:
+    return (f"⚠️ La formazione G{n} di <b>{e(team_nome)}</b> è già <b>controllata</b> {e(chi_quando)}.\n"
+            "Modifico lo stesso?")
+
 
 def _nome_admin(update) -> str:
     u = update.effective_user
@@ -314,7 +343,7 @@ async def cb_quintetto(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif azione == "c":
         ruolo = parti[3]
         roster = [x for x in db.roster(team_id, s) if x.get("ruolo") == ruolo]
-        if not roster:
+        if not roster and not admin:
             await q.answer(f"Nessun {ruolo} in squadra.", show_alert=True)
             return
         att = db.quintetto(team_id).get(ruolo)
@@ -323,33 +352,44 @@ async def cb_quintetto(update: Update, context: ContextTypes.DEFAULT_TYPE):
         md = comune.medie([x["id"] for x in roster])
         tasti = [[B(("• " if x["id"] == att else "") + x["nome_common"] + md.get(x["id"], "") + st.get(x["id"], ""),
                     callback_data=f"q:s:{team_id}:{ruolo}:{x['id']}")]
-                 for x in roster] + [[B("↩️ Indietro", callback_data=f"q:v:{team_id}")]]
+                 for x in roster] + ([[B("🚫 Vuoto (0 punti)", callback_data=f"q:s:{team_id}:{ruolo}:0")]] if admin else []) \
+                + [[B("↩️ Indietro", callback_data=f"q:v:{team_id}")]]
         await q.answer()
         await q.edit_message_text(f"Chi gioca da <b>{ruolo}</b>?" + (f"\n<i>{quando}</i>" if quando else ""),
                                   parse_mode="HTML", reply_markup=K(tasti))
         return
-    elif azione == "s":
+    elif azione in ("s", "sf"):
         ruolo, gid = parti[3], int(parti[4])
         roster = {x["id"]: x for x in db.roster(team_id, s)}
-        if gid not in roster or roster[gid].get("ruolo") != ruolo:
+        if (gid == 0 and not admin) or (gid and (gid not in roster or roster[gid].get("ruolo") != ruolo)):
             await q.answer("Non è un giocatore di quel ruolo in squadra.", show_alert=True)
             return
+        if admin and azione == "s":                # v7.47.3a: tocca una formazione già controllata? prima si chiede
+            ic = giornata_in_corso(s)
+            cq = gia_controllata(s, ic["numero"], team_id) if ic and db.stato_giornata(s, ic["numero"])["chiusa"] else None
+            if cq:
+                await q.answer()
+                await q.edit_message_text(avviso_controllata(team["nome"], ic["numero"], cq), parse_mode="HTML",
+                                          reply_markup=K([[B("✏️ Modifica lo stesso", callback_data=f"q:sf:{team_id}:{ruolo}:{gid}"),
+                                                           B("✖️ Annulla", callback_data=f"q:v:{team_id}")]]))
+                return
+        nome_dopo = roster[gid]["nome_common"] if gid else "vuoto (0 punti)"   # gid 0: ruolo vuoto, solo admin (v7.47.3)
         vecchio_q = db.quintetto(team_id)
-        nuovo = {**vecchio_q, ruolo: gid}
+        nuovo = {**vecchio_q, ruolo: gid or None}
         db.salva_quintetto(team_id, nuovo, "admin" if admin else "gm", uid)
         from registro import segna_sync
         segna_sync(update.effective_user, "admin" if admin else "gm",
                    "quintetto cambiato" + (" per conto della squadra" if admin else ""), squadre=team_id,
-                   giocatore_id=gid, oggetto=f"quintetto, {ruolo}",
+                   giocatore_id=gid or None, oggetto=f"quintetto, {ruolo}",
                    prima=(db.nomi_giocatori([vecchio_q[ruolo]]).get(vecchio_q[ruolo]) if vecchio_q.get(ruolo) else "vuoto"),
-                   dopo=roster[gid]["nome_common"])
+                   dopo=nome_dopo)
         if g:
             db.conferma(s, g["numero"], team_id, "modificato", uid)
         if admin:
             import avvisi_gm
             prima = db.nomi_giocatori([vecchio_q[ruolo]]).get(vecchio_q[ruolo]) if vecchio_q.get(ruolo) else "vuoto"
             await avvisi_gm.avvisa(context.bot, team_id, update.effective_user, "cambiato il quintetto",
-                                   f"{ruolo}: {e(prima)} → <b>{e(roster[gid]['nome_common'])}</b>")
+                                   f"{ruolo}: {e(prima)} → <b>{e(nome_dopo)}</b>")
         extra = ""
         if admin:
             in_corso = giornata_in_corso(s)
@@ -358,7 +398,7 @@ async def cb_quintetto(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 db.segna_controllo(s, in_corso["numero"], team_id, uid, _nome_admin(update))
                 extra = f" · anche G{in_corso['numero']} in corso (☑️ controllata)"
         await q.answer("Fatto")
-        await log(context.bot, f"✏️ Quintetto {e(team['nome'])}: {ruolo} {e(roster[gid]['nome_common'])} ({chi(update)}"
+        await log(context.bot, f"✏️ Quintetto {e(team['nome'])}: {ruolo} {e(nome_dopo)} ({chi(update)}"
                                + (", admin" if admin else "") + f"){extra}")
     elif azione == "x":
         await q.answer()
@@ -400,7 +440,8 @@ async def cmd_quintetto_admin(update: Update, context: ContextTypes.DEFAULT_TYPE
         if solo_g and not (in_corso and in_corso["numero"] == solo_g):
             # una giornata chiusa ma non più in corso: coi bottoni si cambierebbe il quintetto di oggi
             await msg.reply_text(f"Per correggere la formazione della giornata {solo_g} scrivi sotto i 5 titolari, una "
-                                 f"riga per giocatore:\n/quintetto_admin {e(team['nome'])} G{solo_g}\nPG …\nSG …\nSF …\nPF …\nC …",
+                                 f"riga per giocatore («PF vuoto» per lasciare un ruolo vuoto, 0 punti):\n"
+                                 f"/quintetto_admin {e(team['nome'])} G{solo_g}\nPG …\nSG …\nSF …\nPF …\nC …",
                                  parse_mode="HTML")
             return
         # senza righe (anche con il GN della giornata in corso): l'editor coi bottoni; da admin ogni
@@ -409,18 +450,54 @@ async def cmd_quintetto_admin(update: Update, context: ContextTypes.DEFAULT_TYPE
         await msg.reply_text(_testo_editor(team["id"], g, admin=True), parse_mode="HTML",
                              reply_markup=_tastiera(team["id"], g, admin=True))
         return
-    q, errori = leggi_quintetto(team["id"], righe[1:])
+    q, errori = leggi_quintetto(team["id"], righe[1:], vuoti=True)
     if errori:
         await msg.reply_text(f"❌ Quintetto di {e(team['nome'])} non salvato:\n• " + "\n• ".join(e(x) for x in errori),
                              parse_mode="HTML")
         return
     s = config.stagione()
+    if solo_g and not db.stato_giornata(s, solo_g)["chiusa"]:
+        await msg.reply_text(f"La giornata {solo_g} non è ancora chiusa: cambia il quintetto senza G{solo_g}.")
+        return
+    in_corso = giornata_in_corso(s)
+    tocca = solo_g or (in_corso["numero"] if in_corso and db.stato_giornata(s, in_corso["numero"])["chiusa"] else None)
+    cq = gia_controllata(s, tocca, team["id"])
+    if cq:                                         # v7.47.3a: già controllata da un admin, prima si chiede
+        dati = f"qa:{solo_g or 0}:{team['id']}:" + "-".join(str(q.get(r) or 0) for r in RUOLI)
+        await msg.reply_text(avviso_controllata(team["nome"], tocca, cq), parse_mode="HTML",
+                             reply_markup=K([[B("✏️ Modifica lo stesso", callback_data=dati), B("✖️ Annulla", callback_data="qa:x")]]))
+        return
+    await applica_admin(msg.reply_text, update, context, team, q, solo_g)
+
+
+async def cb_quintetto_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """«✏️ Modifica lo stesso» / «✖️ Annulla» dopo l'avviso di formazione già controllata (callback qa:)."""
+    q = update.callback_query
+    if not config.is_admin(update.effective_user.id):
+        await q.answer("Solo admin.", show_alert=True)
+        return
+    await q.answer()
+    if q.data == "qa:x":
+        await q.edit_message_text("Annullato: niente cambiato.")
+        return
+    _, g, team_id, ids = q.data.split(":")
+    team = config.squadra(team_id)
+    roster = {x["id"]: x for x in db.roster(team_id, config.stagione())}
+    quint = {r: (int(x) or None) for r, x in zip(RUOLI, ids.split("-"))}
+    if not team or any(gid and (gid not in roster or roster[gid].get("ruolo") != r) for r, gid in quint.items()):
+        await q.edit_message_text("Il roster è cambiato nel frattempo: rifai /quintetto_admin.")
+        return
+    await q.edit_message_text("✏️ Modifico lo stesso…")
+    await applica_admin(q.message.reply_text, update, context, team, quint, int(g) or None)
+
+
+async def applica_admin(rispondi, update, context, team: dict, q: dict, solo_g: int | None) -> None:
+    """Il quintetto (o con solo_g la formazione della giornata solo_g) messo da un admin con /quintetto_admin."""
+    s = config.stagione()
+    msg = types.SimpleNamespace(reply_text=rispondi)
     nomi = {x["id"]: x["nome_common"] for x in db.roster(team["id"], s)}
-    elenco = ", ".join(f"{r} {nomi.get(q[r], '?')}" for r in RUOLI)
+    elenco = ", ".join(f"{r} {nomi.get(q[r], '?') if q[r] else 'vuoto (0 punti)'}" for r in RUOLI)
     if solo_g:
-        if not db.stato_giornata(s, solo_g)["chiusa"]:
-            await msg.reply_text(f"La giornata {solo_g} non è ancora chiusa: cambia il quintetto senza G{solo_g}.")
-            return
         db.salva_formazione(s, solo_g, team["id"], q)
         u = update.effective_user
         db.segna_controllo(s, solo_g, team["id"], u.id, _nome_admin(update))
@@ -1002,5 +1079,6 @@ def get_handlers() -> list:
         CommandHandler("solo_bot", cmd_solo_bot),
         CallbackQueryHandler(cb_solo_bot, pattern=r"^sbt:(?:l|x|t:[\w-]+|ok:[\w-]+:[01])$"),
         CallbackQueryHandler(cb_quintetto, pattern=r"^q:"),
+        CallbackQueryHandler(cb_quintetto_admin, pattern=r"^qa:"),
         CallbackQueryHandler(cb_controlli, pattern=r"^ck:\d+:[\w-]+$"),
     ]

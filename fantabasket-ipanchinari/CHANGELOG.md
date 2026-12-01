@@ -221,3 +221,8 @@ Primo rilascio: panchine e quintetti.
 ## v48 (2026-12-01, progettone v7.47.3)
 
 - **`/controllo_quintetto`**: nella scelta del giocatore **«🚫 Vuoto (0 punti)»** (Luca, 01/12: su Yahoo un giocatore schierato in un ruolo che nel Fanta non è il suo, quella casella fa 0). Registro, canale log e avviso al GM come le altre correzioni
+
+## v48a (2026-12-01, progettone v7.47.3a)
+
+- Il ruolo vuoto anche in **`/quintetto_admin`** (Luca, 01/12): nelle righe «PF vuoto» (o «PF -»), anche con `G5` per la formazione di una giornata chiusa; coi bottoni «🚫 Vuoto (0 punti)», solo per gli admin. Si può correggere finché la giornata non è convalidata, anche dopo `/controllo_quintetto`
+- `/quintetto_admin`: se la formazione da cambiare è già **controllata** da un admin, prima l'avviso (chi e quando) con «✏️ Modifica lo stesso» / «✖️ Annulla» (Luca, 01/12), a righe e coi bottoni

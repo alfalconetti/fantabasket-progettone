@@ -353,8 +353,19 @@ ok(not BOT.mandati, "promemoria e riepilogo una volta sola")
 
 # ── admin: quintetto cambiato a giornata in corso, formazione di una giornata precisa ──
 db.q("UPDATE lega_giornate SET al = %s WHERE numero = 1", (date.today() + timedelta(days=1),))
-def admin(testo):
-    m = Msg(testo); asyncio.run(Q.cmd_quintetto_admin(upd(900, m), CTX)); return m.risposte[-1][0]
+def admin(testo, forza=True):
+    """v7.47.3a: se la formazione è già controllata il bot chiede; con forza si preme «✏️ Modifica lo stesso»."""
+    m = Msg(testo); asyncio.run(Q.cmd_quintetto_admin(upd(900, m), CTX))
+    km = m.risposte[-1][1].get("reply_markup")
+    if forza and km and any(b_.startswith("qa:") and b_ != "qa:x" for b_ in bottoni(km)):
+        u = upd(900, cb=[b_ for b_ in bottoni(km) if b_ != "qa:x"][0]); u.callback_query.message = m
+        asyncio.run(Q.cb_quintetto_admin(u, CTX))
+    return m.risposte[-1][0]
+def premi_admin(data):
+    q_ = premi(900, data)
+    if q_.testi and "già <b>controllata" in q_.testi[-1][0]:
+        q_ = premi(900, data.replace("q:s:", "q:sf:", 1))
+    return q_
 BOT.mandati.clear()
 r = admin("/quintetto_admin Alfa\nMorant\nBooker\nBridges\nGrant Williams\nMark Williams")
 ok(db.formazione(S, 1, "team01")["PG"] == gids["Ja Morant"] and db.quintetto("team01")["PG"] == gids["Ja Morant"]
@@ -371,6 +382,30 @@ ok(db.formazione(S, 1, "team01")["PG"] == gids["Jalen Brunson"] and db.quintetto
    "con G1: corregge solo la formazione della giornata 1")
 ok("non è ancora chiusa" in admin("/quintetto_admin Alfa G2\nBrunson\nBooker\nBridges\nGrant Williams\nMark Williams"),
    "G di una giornata non chiusa: rifiutato")
+_mc = Msg("/quintetto_admin Alfa G1\nMorant\nBooker\nBridges\nGrant Williams\nMark Williams")
+asyncio.run(Q.cmd_quintetto_admin(upd(900, _mc), CTX))
+ok("già <b>controllata</b> da U900" in _mc.risposte[-1][0] and db.formazione(S, 1, "team01")["PG"] == gids["Jalen Brunson"]
+   and "qa:x" in bottoni(_mc.risposte[-1][1]["reply_markup"]),
+   "v7.47.3a: formazione G1 già controllata da un admin: prima di cambiarla chiede (chi e quando), niente cambiato")
+_ux = upd(900, cb="qa:x"); _ux.callback_query.message = _mc; asyncio.run(Q.cb_quintetto_admin(_ux, CTX))
+ok(_ux.callback_query.testi[-1][0].startswith("Annullato") and db.formazione(S, 1, "team01")["PG"] == gids["Jalen Brunson"],
+   "✖️ Annulla: niente cambiato")
+_ug = upd(101, cb=bottoni(_mc.risposte[-1][1]["reply_markup"])[0]); _ug.callback_query.message = _mc
+asyncio.run(Q.cb_quintetto_admin(_ug, CTX))
+ok(db.formazione(S, 1, "team01")["PG"] == gids["Jalen Brunson"], "un GM non può premere «Modifica lo stesso»")
+_uo = upd(900, cb=bottoni(_mc.risposte[-1][1]["reply_markup"])[0]); _uo.callback_query.message = _mc
+asyncio.run(Q.cb_quintetto_admin(_uo, CTX))
+ok(db.formazione(S, 1, "team01")["PG"] == gids["Ja Morant"] and "corretta" in _mc.risposte[-1][0],
+   "✏️ Modifica lo stesso: corretta")
+admin("/quintetto_admin Alfa G1\nBrunson\nBooker\nBridges\nGrant Williams\nMark Williams")
+r = admin("/quintetto_admin Alfa G1\nBrunson\nBooker\nBridges\nPF vuoto\nMark Williams")
+ok(db.formazione(S, 1, "team01")["PF"] is None and db.formazione(S, 1, "team01")["PG"] == gids["Jalen Brunson"]
+   and "PF vuoto (0 punti)" in r and db.quintetto("team01")["PF"] == gids["Grant Williams"],
+   f"v7.47.3: «PF vuoto» lascia vuota la PF della giornata 1 (0 punti), il quintetto di oggi no ({r[:120]})")
+ok("due PF" in admin("/quintetto_admin Alfa G1\nBrunson\nBooker\nBridges\nPF -\nGrant Williams\nMark Williams"),
+   "«PF -» e un PF insieme: due PF, rifiutato")
+ok(Q.leggi_quintetto("team01", ["PF vuoto"])[1], "fuori da /quintetto_admin «PF vuoto» non vale (import, GM)")
+admin("/quintetto_admin Alfa G1\nBrunson\nBooker\nBridges\nGrant Williams\nMark Williams")
 _m = Msg("/quintetto_admin Alfa G1"); asyncio.run(Q.cmd_quintetto_admin(upd(900, _m), CTX))
 ok("✏️ PG" in str([b.text for r_ in _m.risposte[-1][1]["reply_markup"].inline_keyboard for b in r_])
    and "manca" not in _m.risposte[-1][0], "con G1 della giornata in corso e senza righe: l'editor coi bottoni, non «manca PG…»")
@@ -393,9 +428,21 @@ m = Msg("/quintetto_admin Alfa"); asyncio.run(Q.cmd_quintetto_admin(upd(900, m),
 t, k = m.risposte[-1]
 ok("(admin)" in t and "Ja Morant" in t and "q:c:team01:SG" in bottoni(k["reply_markup"])
    , "quintetto_admin senza righe: bottoni, parte dall'attuale")
-premi(900, f"q:s:team01:PG:{gids['Walter Clayton Jr.']}")
+premi_admin(f"q:s:team01:PG:{gids['Walter Clayton Jr.']}")
 ok(db.quintetto("team01")["PG"] == gids["Walter Clayton Jr."] and db.formazione(S, 1, "team01")["PG"] == gids["Walter Clayton Jr."],
    "admin coi bottoni a giornata in corso: aggiorna anche la formazione")
+_ks = premi(900, f"q:s:team01:SF:{gids['Mikal Bridges']}")
+ok("già <b>controllata" in _ks.testi[-1][0] and f"q:sf:team01:SF:{gids['Mikal Bridges']}" in bottoni(_ks.testi[-1][1]["reply_markup"]),
+   "v7.47.3a: coi bottoni, a giornata in corso con la formazione controllata, prima chiede")
+_kc = premi(900, "q:c:team01:PF")
+ok("q:s:team01:PF:0" in bottoni(_kc.testi[-1][1]["reply_markup"]), "v7.47.3: admin coi bottoni, «🚫 Vuoto (0 punti)» nella scelta")
+premi_admin("q:s:team01:PF:0")
+ok(not db.quintetto("team01").get("PF") and db.formazione(S, 1, "team01")["PF"] is None,
+   "admin coi bottoni: PF vuota nel quintetto e nella formazione della giornata in corso")
+ok("q:s:team01:PF:0" not in bottoni(premi(101, "q:c:team01:SF").testi[-1][1]["reply_markup"])
+   if premi(101, "q:c:team01:SF").testi else True, "il GM il «Vuoto» non ce l'ha")
+premi_admin(f"q:s:team01:PF:{gids['Grant Williams']}")
+ok(db.quintetto("team01")["PF"] == gids["Grant Williams"], "rimessa la PF")
 m = Msg("/panchina_admin Alfa"); asyncio.run(P.cmd_panchina_admin(upd(900, m), CTX))
 ok("giornata 1" in m.risposte[-1][0] and "correzione (giornata chiusa)" in m.risposte[-1][0],
    "admin a giornata 1 in corso: /panchina_admin SQUADRA corregge la giornata 1, non la successiva " + m.risposte[-1][0][:80])

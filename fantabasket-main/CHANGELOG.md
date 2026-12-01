@@ -2462,3 +2462,7 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v7.47.3 (2026-12-01)
 
 - IPanchinari v48: in `/controllo_quintetto` il ruolo si può lasciare **vuoto (0 punti)** (Luca, 01/12: giocatore schierato fuori ruolo su Yahoo); il calcolo di loucabot lo conta già 0 con l'avviso «quintetto incompleto»
+
+## v7.47.3a (2026-12-01)
+
+- IPanchinari v48a: il ruolo vuoto (0 punti) anche in `/quintetto_admin`, a righe («PF vuoto», anche con GN) e coi bottoni (solo admin); se la formazione è già controllata da un admin, prima chiede conferma
