@@ -2470,3 +2470,11 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v7.47.3b (2026-12-01)
 
 - IPanchinari v48b: `/quintetto_admin` coi bottoni cambia solo il ruolo toccato nella formazione della giornata in corso (prima la ricopiava tutta dal quintetto) e mostra la formazione quando è diversa dal quintetto
+
+## v7.47.4 (2026-12-02)
+
+- loucabot v170: **totali di squadra esatti** (Luca, 02/12): `calcolo.punteggio_squadra` ed `esito` non arrotondano più la somma all'ottavo, che con una media di Basketball-Reference (due decimali) dava un totale sbagliato; `shared/numeri.esatto`. Le giornate già calcolate restano come sono finché non si ricalcolano. klra ha le sue regole e non cambia
+
+## v7.47.5 (2026-12-02)
+
+- **`strumenti/verifica_totali.py`** (Luca, 02/12: le giornate coi totali arrotondati «vanno controllate»), sola lettura, nel container di loucabot: ricalcola col codice di adesso ogni giornata con risultati salvati e segnala le sfide diverse, «arrotondamento» (l'ottavo dei totali, fino a 0,07) o «altro» (dati cambiati dopo il calcolo), e 🔴 se cambia chi vince; alla fine le giornate da ricalcolare

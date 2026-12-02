@@ -29,7 +29,7 @@ import random
 
 import config
 import db
-from numeri import ottavi, testo as tp
+from numeri import esatto, ottavi, testo as tp
 
 logger = logging.getLogger(__name__)
 
@@ -189,7 +189,7 @@ def squadra(sq: dict, sq_calc: dict, c: dict, giorni, partite_giorno, tab, inf, 
         elif not g["titolare"] and riga["tag"] not in ("ceduto", "doppio"):
             riga["conta"], riga["tag"] = "", ""            # i supplementari attesi non si scrivono (sono nella probabilità)
     return {"tit": tit, "pan": pan, "fadd": (esce, entra) if esce and entra and not fadd else None,
-            "totale": ottavi(sum(g["fisso"] for g in tit))}
+            "totale": esatto(sum(g["fisso"] for g in tit))}
 
 
 def probabilita(casa: dict, trasf: dict, bonus: float, n: int = SIMULAZIONI, seme: str = "") -> tuple[float, float]:
@@ -230,7 +230,7 @@ def applica(d: dict, *, s, n, giorni, partite_giorno, tab, inf, c, r, bonus, ora
     pc, pt = probabilita(sq_x[0], sq_x[1], float(bonus), seme=f"{s}-{n}-{d['squadre'][0]['id']}-{d['aggiornato']}")
     for i, (sq, sx) in enumerate(zip(d["squadre"], sq_x)):
         b = float(bonus) if i == 0 else 0.0
-        sq.update(totale=tp(sx["totale"]), punti=tp(ottavi(sx["totale"] + b)), supp="", favorita=(pc, pt)[i] > 0.5)
+        sq.update(totale=tp(sx["totale"]), punti=tp(esatto(sx["totale"] + b)), supp="", favorita=(pc, pt)[i] > 0.5)
         if sx["fadd"]:
             esce, entra = sx["fadd"]
             d["note"].insert(0, f"FADD {sq['nome']} prevista: esce {esce['riga']['nome']} ({inf.get(esce['riga']['_a'])}), "

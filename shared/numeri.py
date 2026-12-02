@@ -15,6 +15,12 @@ def _dec(x) -> Decimal:
     return Decimal(repr(float(x))).quantize(Decimal("1e-9"), ROUND_HALF_UP)
 
 
+def esatto(x) -> float:
+    """La somma com'è, solo senza il rumore della virgola mobile. Per i totali di squadra (v7.47.4, Luca 02/12): una
+    media di Basketball-Reference non è in ottavi e il totale non va arrotondato all'ottavo."""
+    return float(_dec(x))
+
+
 def ottavi(x) -> float:
     """All'ottavo più vicino (la metà lontano da zero)."""
     return float((_dec(x) * 8).quantize(Decimal(1), ROUND_HALF_UP) / 8)

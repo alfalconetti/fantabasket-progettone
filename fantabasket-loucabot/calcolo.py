@@ -27,7 +27,7 @@ Restano agli admin: i 72 ore di attesa per le partite rinviate, le penalità.
 from datetime import timedelta
 
 import db
-from numeri import ottavi
+from numeri import esatto, ottavi
 from shared import regole
 
 STATI_DISPONIBILE = {"probable", "active", "available"}
@@ -193,7 +193,7 @@ def punteggio_squadra(g: dict, quintetto: list[dict], panchina: list[dict], punt
     for i, motivo in candidati:                          # v7.29.0: indisponibile ma senza panchinaro del ruolo
         if not tit[i].get("fadd"):
             tit[i] = {**tit[i], "fadd_senza_panchinaro": motivo}
-    return {"totale": ottavi(sum(t["fp"] for t in tit)), "titolari": tit, "panchina": pan,
+    return {"totale": esatto(sum(t["fp"] for t in tit)), "titolari": tit, "panchina": pan,
             "fadd": fadd, "avvisi": avvisi}
 
 
@@ -205,18 +205,20 @@ def esito(casa: dict, trasferta: dict, bonus: float | None = None) -> dict:
     pc = [x["fp"] for x in casa["panchina"]] + [0.0] * N
     pt = [x["fp"] for x in trasferta["panchina"]] + [0.0] * N
     supp = 0
+    c, t = esatto(c), esatto(t)
     while abs(c - t) < SCARTO and supp < N:
-        c, t = c + pc[supp], t + pt[supp]
+        c, t = esatto(c + pc[supp]), esatto(t + pt[supp])
         supp += 1
     if abs(c - t) >= SCARTO:
         vince = "casa" if c > t else "trasferta"
     else:
         vince = "trasferta"
     reg_c, reg_t = casa["totale"] + bonus, trasferta["totale"]
-    return {"vince": vince, "casa": ottavi(c), "trasferta": ottavi(t), "supplementari": supp,
-            "regolamentari": (ottavi(reg_c), ottavi(reg_t)),
+    # v7.47.4 (Luca, 02/12): i totali esatti, non all'ottavo (le medie di Basketball-Reference non sono in ottavi)
+    return {"vince": vince, "casa": esatto(c), "trasferta": esatto(t), "supplementari": supp,
+            "regolamentari": (esatto(reg_c), esatto(reg_t)),
             # i soli punti dei supplementari (sul foglio Calendario, sotto i regolamentari)
-            "punti_supplementari": (ottavi(c - reg_c), ottavi(t - reg_t)) if supp else None}
+            "punti_supplementari": (esatto(c - reg_c), esatto(t - reg_t)) if supp else None}
 
 
 # ── abbinamento giocatori ↔ ESPN ───────────────────────────────────────────────

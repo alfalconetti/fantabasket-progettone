@@ -150,6 +150,11 @@ ok([x["atleta"] for x in Sd["panchina"]] == ["1", "3", "9", "5"] and [x["fp"] fo
 Es = calcolo.esito({"totale": 100, "panchina": Sd["panchina"]}, {"totale": 103, "panchina": [{"fp": 10.0}] * 4}, 0)
 ok(Es["supplementari"] >= 1 and Es["casa"] == 100 and Es["trasferta"] == 113,
    "nei supplementari, al giro del doppione la squadra prende 0")
+# v7.47.4 (Luca, 02/12): con una media di Basketball-Reference (due decimali, non in ottavi) il totale resta esatto
+_tit = [{"fp": 27.43}, {"fp": 20.125}, {"fp": 18.5}, {"fp": 30.0}, {"fp": 12.875}]
+_e = calcolo.esito({"totale": calcolo.esatto(sum(x["fp"] for x in _tit)), "panchina": []}, {"totale": 100.0, "panchina": []}, 3.0)
+ok(_e["casa"] == 111.93 and _e["regolamentari"] == (111.93, 100.0),
+   f"totale con una media bref: 108,93 + 3 = 111,93, non 111,88 all'ottavo ({_e['casa']})")
 S2 = calcolo.punteggio_squadra(G, Q, [B[0]], P)
 ok(S2["fadd"] is None and S2["totale"] == 82 and any("nessun panchinaro" in a for a in S2["avvisi"]),
    "FADD possibile ma nessun panchinaro del ruolo: resta lo 0, con l'avviso")

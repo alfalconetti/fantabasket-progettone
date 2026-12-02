@@ -811,3 +811,7 @@ Il calcolo dei fantapunti.
 ## v169a (2026-12-01, progettone v7.47.0a)
 
 - `/xpartita` (Luca, 01/12): cosa sono gli xFP in cima alle note e nella didascalia; l'immagine non supera più i 2560 px per lato (oltre, Telegram la ricomprimeva sgranata: vale anche per `/partita` lunghe)
+
+## v170 (2026-12-02, progettone v7.47.4)
+
+- **Calcolo** (Luca, 02/12: «quando una squadra prende media i punteggi non in ottavi si arrotondano»): i totali di squadra (regolamentari, supplementari, finali) sono la **somma esatta**, non più arrotondata all'ottavo. All'ottavo resta solo la media delle partite giocate da un giocatore; la media della stagione di Basketball-Reference (due decimali) entra com'è. Anche lo scarto di 5 si confronta sui totali esatti (`numeri.esatto`, senza il rumore della virgola mobile). Lo stesso nei totali di `/xpartita`

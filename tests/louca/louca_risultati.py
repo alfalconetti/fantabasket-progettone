@@ -1817,6 +1817,34 @@ _forte = ([_G([30.0] * 20, [], 1, 0.0)] * 5, [_G([10.0] * 20, [], 1, 0.0)] * 4)
 _debole = ([_G([20.0] * 20, [], 1, 0.0)] * 5, [_G([10.0] * 20, [], 1, 0.0)] * 4)
 ok(_pc(_forte, _debole, 3.0, 5.0, 4, "bootstrap", _rg, 50) == 1.0 and _pc(_debole, _forte, 3.0, 5.0, 4, "normale", _rg, 50) == 0.0,
    "prova all'indietro: con punteggi fissi vince sempre la più forte, coi due modelli")
+# v7.47.5: strumenti/verifica_totali.py (sola lettura): totali salvati contro il ricalcolo
+_vt_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "strumenti", "verifica_totali.py")
+_vt = _rp.run_path(_vt_path, run_name="x")
+_r0 = db.q("SELECT * FROM lega_risultati WHERE stagione = %s ORDER BY giornata, casa LIMIT 1", (S,), one=True)
+ok(_r0 is not None and _vt["confronta"](S) == [], f"verifica_totali: appena calcolati, nessuna differenza ({_vt['confronta'](S)[:1]})")
+db.q("UPDATE lega_risultati SET punti_casa = punti_casa + 0.05 WHERE stagione = %s AND giornata = %s AND casa = %s",
+     (S, _r0["giornata"], _r0["casa"]))
+_d1 = _vt["confronta"](S)
+db.q("UPDATE lega_risultati SET punti_casa = punti_casa - 0.05 WHERE stagione = %s AND giornata = %s AND casa = %s",
+     (S, _r0["giornata"], _r0["casa"]))
+ok(len(_d1) == 1 and _d1[0]["tipo"] == "arrotondamento" and not _d1[0]["cambia"],
+   f"verifica_totali: un totale salvato spostato di 0,05 → «arrotondamento», stesso vincitore {_d1}")
+_vince_altro = "trasferta" if _r0["vince"] == "casa" else "casa"
+db.q("UPDATE lega_risultati SET vince = %s WHERE stagione = %s AND giornata = %s AND casa = %s",
+     (_vince_altro, S, _r0["giornata"], _r0["casa"]))
+_d2 = _vt["confronta"](S)
+db.q("UPDATE lega_risultati SET vince = %s WHERE stagione = %s AND giornata = %s AND casa = %s",
+     (_r0["vince"], S, _r0["giornata"], _r0["casa"]))
+ok(len(_d2) == 1 and _d2[0]["cambia"], "verifica_totali: vincitore salvato diverso → segnalato")
+_prima_vt = _cont()
+_out_vt = _io2.StringIO()
+sys.argv = ["verifica_totali.py", S]
+with _cl.redirect_stdout(_out_vt):
+    _rp.run_path(_vt_path, run_name="__main__")
+sys.argv = _argv
+db.init_db()
+ok("Nessuna differenza" in _out_vt.getvalue() and _cont() == _prima_vt, "verifica_totali da riga di comando: niente da segnalare, niente scritto")
+
 _scritto = False
 try:
     exec(open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "strumenti",
