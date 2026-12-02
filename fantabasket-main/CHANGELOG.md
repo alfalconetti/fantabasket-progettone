@@ -2482,3 +2482,7 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v7.47.6 (2026-12-02)
 
 - **`strumenti/dettaglio_sfide.py`** (Luca, 02/12: le «altro» di G1-G3, «penso sia roba di FADD»), sola lettura: per le sfide col salvato diverso dal ricalcolo di oggi dice da quale versione del calcolo viene il salvato (o se è stato messo a mano/importato), i titolari di oggi con punti e nota, la FADD di oggi, chi vale proprio la differenza e cosa è cambiato dopo la convalida (tabellini corretti, status decisi, registro)
+
+## v7.47.6a (2026-12-02)
+
+- `strumenti/dettaglio_sfide.py`: le correzioni del registro solo della formazione di quella giornata e di quelle due squadre (prima «G1» prendeva anche G11 e G16), orari di Roma, e per un titolare a 0 «nessun tabellino» cerca tabellini della giornata con lo stesso nome e un altro id ESPN (Luca, 02/12: Anthony Black in G1)

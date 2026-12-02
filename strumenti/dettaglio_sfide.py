@@ -51,13 +51,38 @@ def versioni(s: str, n: int) -> list[dict]:
     return righe
 
 
-def squadra(c: dict, sq: dict, nome: str, delta: float) -> None:
+from zoneinfo import ZoneInfo
+
+ROMA = ZoneInfo("Europe/Rome")
+
+
+def _ora(t) -> str:
+    return f"{t.astimezone(ROMA):%d/%m %H:%M}" if t else "?"
+
+
+def senza_tabellino(g: dict, t: dict) -> None:
+    """Un titolare a 0 «nessun tabellino»: ci sono tabellini della giornata con lo stesso nome ma un altro id ESPN?
+    (v7.47.6a: Anthony Black, G1, 20,50 punti salvati e 0 oggi)"""
+    righe = _q("""SELECT t.atleta, t.fp, t.giocato, p.data_et FROM nba_tabellini t JOIN nba_partite p ON p.espn_id = t.partita
+                  WHERE p.data_et BETWEEN %s AND %s AND lower(t.nome) = lower(%s) ORDER BY p.data_et""",
+               (g["dal"], g["al"], t.get("nome") or ""), many=True) or []
+    if righe:
+        print(f"       ↳ ci sono tabellini di «{t.get('nome')}» nella giornata con un altro id ESPN: "
+              + ", ".join(f"{r['data_et']:%d/%m} id {r['atleta']} {tp(r['fp'])}" for r in righe)
+              + f" · nella formazione l'id è {t.get('atleta') or 'nessuno'} → l'id del giocatore è cambiato dopo")
+    else:
+        print(f"       ↳ nessun tabellino di «{t.get('nome')}» nella giornata, con nessun id")
+
+
+def squadra(c: dict, sq: dict, nome: str, delta: float, g: dict | None = None) -> None:
     print(f"   {nome}: titolari di oggi")
     for t in sq["titolari"]:
         p = c["punti"].get(t.get("atleta")) or {}
         extra = " ↑ entrato con la FADD" if t.get("fadd") else ""
         print(f"     {t.get('ruolo') or '':<2} {t.get('nome') or '— vuoto':<24} {tp(t.get('fp', 0)):>7}  {p.get('come', '')}"
               f"{' · ' + p['nota'] if p.get('nota') else ''}{extra}")
+        if g and "nessun tabellino" in (p.get("nota") or t.get("nota") or ""):
+            senza_tabellino(g, t)
     if sq.get("fadd"):
         f = sq["fadd"]
         print(f"     FADD di oggi: esce {f['esce'].get('nome')} ({tp(f['esce'].get('fp', 0))}), entra {f['entra'].get('nome')} "
@@ -71,7 +96,7 @@ def squadra(c: dict, sq: dict, nome: str, delta: float) -> None:
         print(f"     🔎 vale proprio la differenza ({tp(delta)}): {', '.join(sospetti)}")
 
 
-def dopo_la_convalida(s: str, n: int, g: dict, atleti: list[str], quando) -> None:
+def dopo_la_convalida(s: str, n: int, g: dict, atleti: list[str], quando, squadre: list[str]) -> None:
     if not quando:
         return
     corr = _q("""SELECT c.atleta, t.nome, c.fp, c.espn, c.chi, c.quando FROM tabellini_corretti c
@@ -80,18 +105,19 @@ def dopo_la_convalida(s: str, n: int, g: dict, atleti: list[str], quando) -> Non
               (g["dal"], g["al"], atleti, quando), many=True) or []
     for r in corr:
         print(f"   ✏️ dopo la convalida: tabellino di {r['nome'] or r['atleta']} corretto a mano {tp(r['espn'] or 0)} → {tp(r['fp'])} "
-              f"({r['chi'] or '?'}, {r['quando']:%d/%m %H:%M})")
+              f"({r['chi'] or '?'}, {_ora(r['quando'])})")
     st = _q("SELECT atleta, stato, quando FROM lega_status_validi WHERE stagione = %s AND giornata = %s AND quando > %s",
             (s, n, quando), many=True) or []
     for r in st:
         nome = (db.q("SELECT nome FROM nba_atleti WHERE atleta = %s", (r["atleta"],), one=True) or {}).get("nome") or r["atleta"]
-        print(f"   ✏️ dopo la convalida: status di {nome} deciso «{r['stato'] or 'sano'}» ({r['quando']:%d/%m %H:%M})")
+        print(f"   ✏️ dopo la convalida: status di {nome} deciso «{r['stato'] or 'sano'}» ({_ora(r['quando'])})")
+    # v7.47.6a: solo la formazione di QUESTA giornata (prima «G1%» prendeva anche G11, G16) e di queste due squadre
     reg = _q("""SELECT quando, chi_nome, azione, oggetto, prima, dopo FROM registro_azioni
-                WHERE quando > %s AND (oggetto ILIKE %s OR oggetto ILIKE %s)""",
-             (quando, f"formazione G{n}%", f"%G{n} %"), many=True) or []
+                WHERE quando > %s AND squadre && %s AND (oggetto = %s OR oggetto LIKE %s) ORDER BY quando""",
+             (quando, squadre, f"formazione G{n}", f"formazione G{n},%"), many=True) or []
     for r in reg:
         print(f"   ✏️ dopo la convalida (registro): {r['azione']} · {r['oggetto']} · {r['prima'] or ''} → {r['dopo'] or ''} "
-              f"({r['chi_nome'] or '?'}, {r['quando']:%d/%m %H:%M})")
+              f"({r['chi_nome'] or '?'}, {_ora(r['quando'])})")
 
 
 def giornata(s: str, n: int) -> None:
@@ -100,8 +126,8 @@ def giornata(s: str, n: int) -> None:
     c = R.calcola(s, n)
     vs = versioni(s, n)
     conv = next((v for v in reversed(vs) if v.get("convalidato")), None)
-    print(f"═══ Giornata {n} · calcoli del bot: {len(vs)} versioni"
-          + (f", convalidata la v{conv['versione']} il {conv['convalidato']:%d/%m %H:%M}" if conv else ", nessuna convalidata dal bot"))
+    print(f"═══ Giornata {n} · calcoli del bot: {len(vs)} {'versione' if len(vs) == 1 else 'versioni'}"
+          + (f", convalidata la v{conv['versione']} il {_ora(conv['convalidato'])}" if conv else ", nessuna convalidata dal bot"))
     for x in c["risultati"]:
         v = salvati.get(x["casa"])
         if not v:
@@ -125,8 +151,8 @@ def giornata(s: str, n: int) -> None:
             sq = x["sc"] if lato == "casa" else x["st"]
             atleti += [y.get("atleta") for y in sq["titolari"] + sq["panchina"] if y.get("atleta")]
             if abs(dd) > SOGLIA:
-                squadra(c, sq, config.nome(t), dd)
-        dopo_la_convalida(s, n, g, atleti, conv["convalidato"] if conv else None)
+                squadra(c, sq, config.nome(t), dd, g)
+        dopo_la_convalida(s, n, g, atleti, conv["convalidato"] if conv else None, [x["casa"], x["trasferta"]])
     print()
 
 
