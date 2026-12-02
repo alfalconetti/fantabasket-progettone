@@ -72,6 +72,22 @@ def senza_tabellino(g: dict, t: dict) -> None:
               + f" · nella formazione l'id è {t.get('atleta') or 'nessuno'} → l'id del giocatore è cambiato dopo")
     else:
         print(f"       ↳ nessun tabellino di «{t.get('nome')}» nella giornata, con nessun id")
+    # v7.47.6b: perché oggi la squadra NBA è «sconosciuta» (e la FADD non scatta): cosa c'è negli snapshot infortuni
+    # di quei giorni, il primo tabellino dopo la giornata, l'anagrafica ESPN di adesso
+    a = t.get("atleta")
+    if not a:
+        return
+    giorni = [g["dal"] + __import__("datetime").timedelta(days=i) for i in range((g["al"] - g["dal"]).days + 1)]
+    con = _q("SELECT COUNT(DISTINCT giorno) AS n FROM nba_infortuni WHERE giorno = ANY(%s)", (giorni,), one=True) or {}
+    sn = _q("""SELECT giorno, squadra, stato, COUNT(*) AS n FROM nba_infortuni WHERE atleta = %s AND giorno = ANY(%s)
+               GROUP BY giorno, squadra, stato ORDER BY giorno""", (a, giorni), many=True) or []
+    print(f"       ↳ snapshot infortuni: {con.get('n', 0)} giorni su {len(giorni)} ne hanno; lui ci compare "
+          + ("in " + ", ".join(f"{r['giorno']:%d/%m} {r['stato']} squadra {r['squadra'] or 'NON SCRITTA'}" for r in sn) if sn else "mai"))
+    dopo = _q("""SELECT t.squadra, p.data_et FROM nba_tabellini t JOIN nba_partite p ON p.espn_id = t.partita
+                 WHERE t.atleta = %s AND p.data_et > %s ORDER BY p.data_et LIMIT 1""", (a, g["al"]), one=True)
+    ana = _q("SELECT squadra FROM nba_atleti WHERE atleta = %s", (a,), one=True)
+    print(f"       ↳ primo tabellino dopo la giornata: " + (f"{dopo['data_et']:%d/%m} con {dopo['squadra']}" if dopo else "nessuno")
+          + f" · squadra ESPN di adesso: {(ana or {}).get('squadra') or '?'}")
 
 
 def squadra(c: dict, sq: dict, nome: str, delta: float, g: dict | None = None) -> None:

@@ -815,3 +815,7 @@ Il calcolo dei fantapunti.
 ## v170 (2026-12-02, progettone v7.47.4)
 
 - **Calcolo** (Luca, 02/12: «quando una squadra prende media i punteggi non in ottavi si arrotondano»): i totali di squadra (regolamentari, supplementari, finali) sono la **somma esatta**, non più arrotondata all'ottavo. All'ottavo resta solo la media delle partite giocate da un giocatore; la media della stagione di Basketball-Reference (due decimali) entra com'è. Anche lo scarto di 5 si confronta sui totali esatti (`numeri.esatto`, senza il rumore della virgola mobile). Lo stesso nei totali di `/xpartita`
+
+## v171 (2026-12-02, progettone v7.47.7)
+
+- **Ricalcoli di giornate vecchie** (Luca, 02/12: «non voglio sorprese con ricalcoli»): un titolare infortunato da inizio stagione, senza tabellini, perdeva la FADD avuta alla convalida perché gli snapshot infortuni vecchi non hanno la squadra NBA scritta («squadra sconosciuta»: in G1 Bologna 20,50, Pelicancer 7,00, Tibur 3,25). Ora, solo per chi resta senza squadra, quella che aveva quel giorno: roster ESPN di adesso a ritroso coi movimenti NBA dopo la giornata, poi il primo tabellino dopo. Chi una squadra la trovava già non cambia

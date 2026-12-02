@@ -661,6 +661,30 @@ def squadra_snapshot(atleti: list[str], giorni: list) -> dict[str, str]:
     return {r["atleta"]: r["squadra"] for r in righe}
 
 
+def squadra_alla_data(atleti: list[str], giorno) -> dict[str, str]:
+    """La squadra NBA che aveva il giorno indicato: quella dei roster ESPN di adesso, a ritroso coi movimenti visti
+    dal bot dopo quel giorno (nba_movimenti: chi è passato da A a B dopo, quel giorno era in A). v7.47.7 (Luca, 02/12):
+    gli snapshot infortuni vecchi non hanno la squadra scritta, e un infortunato da inizio stagione perdeva la FADD
+    nel ricalcolo."""
+    if not atleti:
+        return {}
+    out = {r["atleta"]: r["squadra"] for r in (q("SELECT atleta, squadra FROM nba_atleti WHERE atleta = ANY(%s)",
+                                                 (list(atleti),), many=True) or [])}
+    for m in q("""SELECT atleta, da FROM nba_movimenti WHERE atleta = ANY(%s) AND giorno > %s
+                  ORDER BY giorno DESC, id DESC""", (list(atleti), giorno), many=True) or []:
+        out[m["atleta"]] = m["da"]                         # dal più recente al più vecchio: resta il primo «da» dopo quel giorno
+    return {a: sq for a, sq in out.items() if sq}
+
+
+def prima_squadra_dopo(atleti: list[str], dopo_il) -> dict[str, str]:
+    """La squadra NBA del primo tabellino dopo il giorno indicato (ultima risorsa, v7.47.7)."""
+    righe = q("""SELECT DISTINCT ON (t.atleta) t.atleta, t.squadra FROM nba_tabellini t
+                 JOIN nba_partite p ON p.espn_id = t.partita
+                 WHERE t.atleta = ANY(%s) AND p.data_et > %s ORDER BY t.atleta, p.inizio""",
+              (list(atleti), dopo_il), many=True) or []
+    return {r["atleta"]: r["squadra"] for r in righe}
+
+
 def squadre_roster(atleti: list[str]) -> dict[str, str]:
     """La squadra NBA di adesso dai roster ESPN (aggiornati ogni mattina alle 8:30)."""
     righe = q("SELECT atleta, squadra FROM nba_atleti WHERE atleta = ANY(%s) AND squadra IS NOT NULL",

@@ -2486,3 +2486,11 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v7.47.6a (2026-12-02)
 
 - `strumenti/dettaglio_sfide.py`: le correzioni del registro solo della formazione di quella giornata e di quelle due squadre (prima «G1» prendeva anche G11 e G16), orari di Roma, e per un titolare a 0 «nessun tabellino» cerca tabellini della giornata con lo stesso nome e un altro id ESPN (Luca, 02/12: Anthony Black in G1)
+
+## v7.47.6b (2026-12-02)
+
+- `strumenti/dettaglio_sfide.py`: per un titolare senza tabellini dice anche cosa c'è negli snapshot infortuni di quei giorni (quanti giorni ne hanno, se lui c'è, con che stato e squadra), il primo tabellino dopo la giornata e la squadra ESPN di adesso (Luca, 02/12: in G1 il ricalcolo perde le FADD degli infortunati da inizio stagione, «testiamo bene perché non voglio sorprese con ricalcoli»)
+
+## v7.47.7 (2026-12-02)
+
+- loucabot v171: nei ricalcoli di giornate vecchie la squadra NBA di chi non ha tabellini e non ce l'ha negli snapshot (`db.squadra_alla_data`: roster a ritroso con `nba_movimenti`; `db.prima_squadra_dopo`), così la FADD convalidata resta (G1). Solo chi prima era «squadra sconosciuta» cambia

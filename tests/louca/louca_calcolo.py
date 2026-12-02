@@ -190,6 +190,29 @@ S77 = calcolo.punteggio_squadra(G, Q77, B, P77)
 ok(S77["fadd"] and S77["fadd"]["esce"]["atleta"] == "77" and S77["fadd"]["entra"]["atleta"] == "8",
    "e quindi la FADD c'è anche nel ricalcolo")
 ok(calcolo.punteggio_giocatori("2026", G, ["ignoto"])["ignoto"]["nota"].endswith("sconosciuta"), "chi non è nemmeno negli snapshot: ancora sconosciuto")
+# v7.47.7 (Luca, 02/12): negli snapshot vecchi la squadra non c'è (G1 vera: Nesmith, Lively, Coby White, Black, squadra
+# NON SCRITTA): la squadra di quel giorno dai roster di adesso a ritroso coi movimenti, poi dal primo tabellino dopo
+db.salva_infortuni(date(2026, 11, 2), [{"atleta": "3", "nome": "Gioc 3", "stato": "Questionable"},
+                                       {"atleta": "76", "nome": "Gioc 76", "stato": "Out"}, {"atleta": "75", "nome": "Gioc 75", "stato": "Out"}])
+db.salva_infortuni(date(2026, 11, 3), [{"atleta": "3", "nome": "Gioc 3", "stato": "Out"},
+                                       {"atleta": "76", "nome": "Gioc 76", "stato": "Out"}, {"atleta": "75", "nome": "Gioc 75", "stato": "Out"}])
+db.q("INSERT INTO nba_atleti (atleta, nome, squadra) VALUES ('76', 'Gioc 76', 'CHA') ON CONFLICT (atleta) DO UPDATE SET squadra = 'CHA'")
+db.q("INSERT INTO nba_movimenti (atleta, giorno, da, a) VALUES ('76', '2026-11-20', 'NYK', 'CHA')")     # trade dopo la giornata
+partita("p9", "2026-11-25", "NYK", "BOS"); riga("p9", "75", "NYK", 15)                                 # 75: rientra a fine mese
+ok(db.squadra_alla_data(["76"], date(2026, 11, 3)) == {"76": "NYK"} and db.squadra_alla_data(["76"], date(2026, 11, 25)) == {"76": "CHA"},
+   "squadra a una data: il roster di adesso a ritroso coi movimenti (CHA oggi, NYK prima del trade del 20/11)")
+for _id in ("76", "75"):
+    Qx = [dict(x) for x in Q]
+    Qx[1] = {"atleta": _id, "ruolo": "PG", "nome": f"Gioc {_id}"}
+    Px = calcolo.punteggio_giocatori("2026", G, [x["atleta"] for x in Qx + B])
+    Sx = calcolo.punteggio_squadra(G, Qx, B, Px)
+    ok(Px[_id]["squadra"] == "NYK" and Sx["fadd"] and Sx["fadd"]["esce"]["atleta"] == _id and Sx["fadd"]["entra"]["atleta"] == "8",
+       f"snapshot senza squadra ({'trade dopo: a ritroso coi movimenti' if _id == '76' else 'solo il primo tabellino dopo'}): "
+       f"squadra di quel giorno NYK e la FADD c'è {Px[_id]}")
+_P1 = calcolo.punteggio_giocatori("2026", G, ["1", "2", "3", "4", "5", "6", "8", "9"])
+ok(all(_P1[a] == P77.get(a, _P1[a]) for a in _P1 if a in P77), "chi una squadra la trovava già: niente cambia")
+db.q("DELETE FROM nba_movimenti WHERE atleta = '76'"); db.q("DELETE FROM nba_atleti WHERE atleta = '76'")
+db.q("DELETE FROM nba_tabellini WHERE partita = 'p9'"); db.q("DELETE FROM nba_partite WHERE espn_id = 'p9'")
 calcolo.oggi_et = _oggi2
 
 # ── status deciso da un admin (/set_valid_status): vince sugli snapshot ──

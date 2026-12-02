@@ -72,10 +72,17 @@ def punteggio_giocatori(stagione: str, g: dict, atleti: list[str]) -> dict[str, 
     # per una giornata finita da più di una settimana (ricalcolo o /partita mesi dopo) i roster ESPN di
     # adesso non dicono più dov'era: vale l'ultimo tabellino prima della fine della giornata.
     # Chi non ha nessun tabellino (fuori da inizio stagione) prende la squadra dagli snapshot infortuni di quei
-    # giorni (v7.1.0: prima restava «squadra sconosciuta» e nel ricalcolo perdeva la FADD avuta alla convalida)
+    # giorni (v7.1.0: prima restava «squadra sconosciuta» e nel ricalcolo perdeva la FADD avuta alla convalida);
+    # se lì non è scritta, dai roster a ritroso coi movimenti, poi dal primo tabellino dopo (v7.47.7)
+    # v7.47.7 (Luca, 02/12: «non voglio sorprese con ricalcoli»): gli snapshot vecchi non hanno la squadra scritta;
+    # per chi resterebbe senza squadra, quella che aveva quel giorno (roster di adesso a ritroso coi movimenti) e
+    # come ultima risorsa quella del primo tabellino dopo. Chi una squadra la trova già non cambia
     recente = al >= oggi_et() - timedelta(days=7)
     squadre_prima = {**db.squadra_snapshot(atleti, giorni), **db.ultima_squadra(atleti, al + timedelta(days=1)),
                      **(db.squadre_roster(atleti) if recente else {})}
+    senza = [a for a in atleti if a not in squadre_prima]
+    if senza:
+        squadre_prima = {**db.prima_squadra_dopo(senza, al), **db.squadra_alla_data(senza, al), **squadre_prima}
     medie = db.medie_assenti(atleti, stagione, g)       # Basketball-Reference dalle giornate nuove (Luca, 11/11)
     stati = db.infortuni(atleti, giorni)
     decisi = db.status_validi(stagione, g["numero"], atleti) if g.get("numero") else {}

@@ -1863,6 +1863,13 @@ _tds = _out_ds.getvalue()
 ok(_ds_ok is True and "▶" in _tds and "differenza 10,00" in _tds and "titolari di oggi" in _tds
    and "non viene da nessun calcolo del bot" in _tds and _tds.count("▶") == 1,
    f"dettaglio_sfide: solo la sfida diversa, con la differenza, i titolari di oggi e da dove viene il salvato ({_ds_ok})\n" + _tds[-1200:])
+_dsm = _rp.run_path(_vt_path.replace("verifica_totali", "dettaglio_sfide"), run_name="x")
+_g7 = db.giornata(S, _r0["giornata"])
+_o7 = _io2.StringIO()
+with _cl.redirect_stdout(_o7):
+    _dsm["senza_tabellino"](_g7, {"atleta": "nessuno_xyz", "nome": "Nessuno Xyz"})
+ok("snapshot infortuni:" in _o7.getvalue() and "primo tabellino dopo la giornata: nessuno" in _o7.getvalue(),
+   "v7.47.6b: per chi non ha tabellini dice cosa c'è negli snapshot, il primo tabellino dopo e la squadra ESPN\n" + _o7.getvalue())
 
 _scritto = False
 try:
