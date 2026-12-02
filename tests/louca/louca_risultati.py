@@ -1844,6 +1844,25 @@ with _cl.redirect_stdout(_out_vt):
 sys.argv = _argv
 db.init_db()
 ok("Nessuna differenza" in _out_vt.getvalue() and _cont() == _prima_vt, "verifica_totali da riga di comando: niente da segnalare, niente scritto")
+# v7.47.6: strumenti/dettaglio_sfide.py (sola lettura): perché il salvato è diverso da oggi
+db.q("UPDATE lega_risultati SET punti_casa = punti_casa + 10 WHERE stagione = %s AND giornata = %s AND casa = %s",
+     (S, _r0["giornata"], _r0["casa"]))
+_out_ds = _io2.StringIO()
+sys.argv = ["-", f"G{_r0['giornata']}"]
+_ds_ok = True
+try:
+    with _cl.redirect_stdout(_out_ds):
+        _rp.run_path(_vt_path.replace("verifica_totali", "dettaglio_sfide"), run_name="__main__")
+except Exception as _err:
+    _ds_ok = _err
+sys.argv = _argv
+db.init_db()
+db.q("UPDATE lega_risultati SET punti_casa = punti_casa - 10 WHERE stagione = %s AND giornata = %s AND casa = %s",
+     (S, _r0["giornata"], _r0["casa"]))
+_tds = _out_ds.getvalue()
+ok(_ds_ok is True and "▶" in _tds and "differenza 10,00" in _tds and "titolari di oggi" in _tds
+   and "non viene da nessun calcolo del bot" in _tds and _tds.count("▶") == 1,
+   f"dettaglio_sfide: solo la sfida diversa, con la differenza, i titolari di oggi e da dove viene il salvato ({_ds_ok})\n" + _tds[-1200:])
 
 _scritto = False
 try:

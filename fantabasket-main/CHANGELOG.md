@@ -2478,3 +2478,7 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v7.47.5 (2026-12-02)
 
 - **`strumenti/verifica_totali.py`** (Luca, 02/12: le giornate coi totali arrotondati «vanno controllate»), sola lettura, nel container di loucabot: ricalcola col codice di adesso ogni giornata con risultati salvati e segnala le sfide diverse, «arrotondamento» (l'ottavo dei totali, fino a 0,07) o «altro» (dati cambiati dopo il calcolo), e 🔴 se cambia chi vince; alla fine le giornate da ricalcolare
+
+## v7.47.6 (2026-12-02)
+
+- **`strumenti/dettaglio_sfide.py`** (Luca, 02/12: le «altro» di G1-G3, «penso sia roba di FADD»), sola lettura: per le sfide col salvato diverso dal ricalcolo di oggi dice da quale versione del calcolo viene il salvato (o se è stato messo a mano/importato), i titolari di oggi con punti e nota, la FADD di oggi, chi vale proprio la differenza e cosa è cambiato dopo la convalida (tabellini corretti, status decisi, registro)
