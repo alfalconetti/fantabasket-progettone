@@ -86,6 +86,10 @@ Nella lottery: posto 1ª = il record peggiore della lega tra chi non va ai playo
 - **Playoff** e **bye**: quante volte sarebbe tra le prime 6 e le prime 2 della conference; **Posto** quello medio, tra parentesi quello vero.
 La prima volta dopo una convalida ci mette qualche secondo, poi risponde subito.
 
+## I migliori cinque di una squadra: `/top_quintetto`
+
+`/top_quintetto` (la tua squadra) o `/top_quintetto SQUADRA` (v7.48.0): un'immagine coi 5 migliori per **fantamedia** della stagione, **uno per ruolo** del Fanta (PG, SG, SF, PF, C), tra i giocatori sotto contratto che hanno giocato **almeno il 20%** delle partite della loro squadra NBA. Fantamedia e partite giocate sono quelle di Basketball-Reference (la data della rilevazione è in fondo); le partite della squadra sono quelle delle squadre in cui è stato, nei periodi in cui c'era (conta anche chi ha cambiato squadra). In alto la somma delle cinque medie; sotto, gli **esclusi**: chi avrebbe la media per entrare ma ha giocato meno del 20%. C'è anche nel bot principale, in privato.
+
 ## Gli infortunati di una squadra: `/status`
 
 `/status` (la tua squadra) o `/status SQUADRA`: i giocatori sotto contratto che sono nella lista degli infortunati di ESPN, dall'ultimo snapshot che il bot ha già (niente richieste a ESPN): stato (prima gli Out), squadra NBA, da quando e il dettaglio di ESPN. Chi non c'è è disponibile; chi non è abbinato a ESPN è elencato a parte.

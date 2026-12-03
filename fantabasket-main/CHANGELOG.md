@@ -2494,3 +2494,7 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v7.47.7 (2026-12-02)
 
 - loucabot v171: nei ricalcoli di giornate vecchie la squadra NBA di chi non ha tabellini e non ce l'ha negli snapshot (`db.squadra_alla_data`: roster a ritroso con `nba_movimenti`; `db.prima_squadra_dopo`), così la FADD convalidata resta (G1). Solo chi prima era «squadra sconosciuta» cambia
+
+## v7.48.0 (2026-12-03)
+
+- **`/top_quintetto [SQUADRA]`** in loucabot (v172) e nel bot principale (in privato), `shared/top_quintetto.py` + `.typ` (Luca, 03/12): i 5 migliori per fantamedia bref, uno per ruolo, tra chi ha giocato almeno il 20% delle partite delle sue squadre NBA (a ritroso coi movimenti, per chi ha cambiato squadra); esclusi sotto soglia

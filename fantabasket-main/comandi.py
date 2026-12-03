@@ -46,7 +46,7 @@ ORDINE_GM = [
     "build_trade", "bozze_trade", "my_trades", "edit_trade", "import_trade", "annulla_trade", "trova_trade",
     "taglia", "firma_10day", "dpe", "decadimento", "attiva_diritti",                         # trade e mercato
     "dichiarazione_ruoli", "cambio_ruolo", "rinnovo", "rinnovo_rookie", "dichiara_rfa", "scelgo",       # ruoli, rinnovi, draft (per fase)
-    "player", "prestazione", "giocatori", "giocatori_build", "status", "rendimento", "rendimento_carriera", "confronto", "confronto_carriera",
+    "player", "prestazione", "giocatori", "giocatori_build", "status", "top_quintetto", "rendimento", "rendimento_carriera", "confronto", "confronto_carriera",
     "carriera", "calendario", "quasi_cup",                                                    # giocatori
     "pick", "pick_lega", "draft", "prospetto_rinnovi", "team_diff", "pdf_roster", "pdf_assets",                    # lega
     "watch", "unwatch", "watchlist", "watch_soglia",                                          # watchlist
@@ -83,6 +83,7 @@ def liste_comandi(fase: str) -> dict:
         BotCommand("player",     "Un giocatore: NBA, fantabasket, contratto, statistiche [nome]"),
         BotCommand("prestazione", "La notte di un giocatore: tabellino e fantapunti [nome] [data]"),
         BotCommand("status",     "Injury status dei giocatori di una squadra [SQUADRA]"),
+        BotCommand("top_quintetto", "I 5 migliori di una squadra per fantamedia, uno per ruolo [SQUADRA]"),
         BotCommand("calendario", "La giornata tua o di una squadra [N] [SQUADRA]"),
         BotCommand("rendimento", "La stagione di un giocatore partita per partita [nome]"),
         BotCommand("rendimento_carriera", "La fantamedia stagione per stagione, anche dei giocatori storici [nome]"),

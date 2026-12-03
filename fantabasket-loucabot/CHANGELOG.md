@@ -819,3 +819,7 @@ Il calcolo dei fantapunti.
 ## v171 (2026-12-02, progettone v7.47.7)
 
 - **Ricalcoli di giornate vecchie** (Luca, 02/12: «non voglio sorprese con ricalcoli»): un titolare infortunato da inizio stagione, senza tabellini, perdeva la FADD avuta alla convalida perché gli snapshot infortuni vecchi non hanno la squadra NBA scritta («squadra sconosciuta»: in G1 Bologna 20,50, Pelicancer 7,00, Tibur 3,25). Ora, solo per chi resta senza squadra, quella che aveva quel giorno: roster ESPN di adesso a ritroso coi movimenti NBA dopo la giornata, poi il primo tabellino dopo. Chi una squadra la trovava già non cambia
+
+## v172 (2026-12-03, progettone v7.48.0)
+
+- **`/top_quintetto [SQUADRA]`** (Luca, 03/12; mockup approvato senza la colonna del quintetto di adesso): i 5 migliori per fantamedia Basketball-Reference, uno per ruolo del Fanta, tra chi ha giocato almeno il 20% delle partite delle sue squadre NBA nei periodi in cui c'era; somma delle medie ed esclusi. Codice in `shared/top_quintetto.py`, anche nel bot principale

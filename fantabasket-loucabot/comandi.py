@@ -20,7 +20,7 @@ ORDINE_GM = [
     "playoff", "scenari", "fortuna_calendario", "lottery", "quasi_cup", "calendario_full",                                                 # classifiche
     "player", "prestazione", "giocatori", "giocatori_build",
     "roster", "assets", "pick", "pick_lega", "draft", "prospetto_rinnovi", "team_diff", "carriera", "trova_trade", "penalita",  # squadre (v7.21.0, dal main)
-    "top", "top_storica", "status", "rendimento", "rendimento_carriera", "rendimento_situazione",
+    "top", "top_storica", "status", "top_quintetto", "rendimento", "rendimento_carriera", "rendimento_situazione",
     "confronto", "confronto_carriera",                                                         # giocatori
     "pdf_giornata", "pdf_partite", "pdf_roster", "pdf_assets",                                 # PDF in fondo
 ]
@@ -44,6 +44,7 @@ def liste_comandi() -> dict:
         BotCommand("giocatori",  "Cerca tra i giocatori: ruolo, squadra, FA, top per media… [filtri] (aiuto)"),
         BotCommand("giocatori_build", "La ricerca di /giocatori costruita coi bottoni, passo passo"),
         BotCommand("status",     "Injury status dei giocatori di una squadra [SQUADRA]"),
+        BotCommand("top_quintetto", "I 5 migliori di una squadra per fantamedia, uno per ruolo [SQUADRA]"),
         BotCommand("rendimento", "La stagione di un giocatore partita per partita [nome]"),
         BotCommand("rendimento_situazione", "Media in quintetto, panchina, tribuna e da free agent [nome] [periodo]"),
         BotCommand("rendimento_carriera", "La fantamedia stagione per stagione, anche dei giocatori storici [nome]"),

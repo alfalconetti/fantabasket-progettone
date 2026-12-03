@@ -17,6 +17,7 @@ from shared import elenco_giocatori as EG
 from shared import giocatori_build as GB
 from shared import quasi_cup as QC
 from shared.status_squadra import cmd_status
+from shared.top_quintetto import cmd_top_quintetto              # v7.48.0
 
 from handlers import watchlist as WL
 # v7.8.0: in privato, per i GM, «👁 Segui» sotto l'immagine (la watchlist)
@@ -51,7 +52,7 @@ async def cmd_calendario(update, context):
 
 
 # fuori dal menu del gruppo admin, come i comandi @solo_privato (comandi.trova_solo_privato)
-for _f in (cmd_player, cmd_prestazione, PRR.cmd_prospetto_rinnovi, cmd_status, cmd_calendario, R.cmd_rendimento, R.cmd_rendimento_carriera, CF.cmd_confronto, CF.cmd_confronto_carriera,
+for _f in (cmd_player, cmd_prestazione, PRR.cmd_prospetto_rinnovi, cmd_status, cmd_top_quintetto, cmd_calendario, R.cmd_rendimento, R.cmd_rendimento_carriera, CF.cmd_confronto, CF.cmd_confronto_carriera,
            EG.cmd_giocatori):
     try:
         _f._solo_privato = True
@@ -71,6 +72,7 @@ def get_handlers() -> list:
             CommandHandler("prospetto_rinnovi", PRR.cmd_prospetto_rinnovi, filters=privato, block=False),   # v7.33.0
             CallbackQueryHandler(PRR.cb_prospetto_rinnovi, pattern=r"^prr:mio$", block=False),
             CommandHandler("status", cmd_status, filters=privato),
+            CommandHandler("top_quintetto", cmd_top_quintetto, filters=privato, block=False),   # v7.48.0
             CommandHandler("calendario", cmd_calendario, filters=privato),
             CommandHandler("rendimento", R.cmd_rendimento, filters=privato),             # v7.4.0
             CommandHandler("rendimento_carriera", R.cmd_rendimento_carriera, filters=privato),
