@@ -141,7 +141,10 @@
   else if c.k == "prossima" {        // con l'orario di Roma sotto (Luca, 11/11)
     let o = c.at("o", default: "")
     let x = c.at("x", default: "")     // /xpartita: gli xFP sopra contro chi
-    if x != "" { [#text(fill: viola_medio, weight: "bold", style: "italic")[\~#x] \ #text(fill: grigio, size: 6.5pt)[#c.t.replace(" ", "\u{a0}")#if o != "" [ \ #o]]] }
+    let qq = c.at("quota", default: "")  // v7.51.0 (Luca, 03/12; mockup approvato): un Out che può rientrare, più chiaro e con la quota
+    if c.at("out", default: false) { [#text(fill: rosso, weight: "bold", size: 8pt)[OUT] \ #text(fill: grigio, size: 6.5pt)[#c.t.replace(" ", "\u{a0}")]] }
+    else if x != "" and qq != "" { [#text(fill: viola_medio.transparentize(35%), weight: "bold", style: "italic")[\~#x] #text(6.5pt, fill: arancio, weight: "bold")[#qq] \ #text(fill: grigio, size: 6.5pt)[#c.t.replace(" ", "\u{a0}")#if o != "" [ \ #o]]] }
+    else if x != "" { [#text(fill: viola_medio, weight: "bold", style: "italic")[\~#x] \ #text(fill: grigio, size: 6.5pt)[#c.t.replace(" ", "\u{a0}")#if o != "" [ \ #o]]] }
     else if o != "" { [#text(fill: viola_medio, size: 8.5pt)[#c.t] \ #text(fill: grigio, size: 7pt)[#o]] } else { text(fill: viola_medio, size: 8.5pt)[#c.t] }
   }
   else if c.k == "rinviata" { text(fill: arancio, size: 8.5pt)[#c.t] }
@@ -157,6 +160,8 @@
   else if t == "doppio" { text(fill: grigio)[0 #text(7pt)[ANCHE TITOLARE]] }
   else if t == "vuoto" { text(fill: grigio)[0 #text(7pt)[VUOTO]] }
   else if t == "x" { text(fill: viola_medio, weight: "bold", style: "italic")[\~#r.conta] }
+  else if t == "xforse" { [#text(fill: viola_medio.transparentize(35%), weight: "bold", style: "italic")[\~#r.conta] #text(7pt, fill: arancio, weight: "bold")[#r.quota]] }
+  else if t == "xse" { [#text(fill: verde, weight: "bold", style: "italic")[↑ \~#r.conta] #text(7pt, fill: arancio, weight: "bold")[#r.quota]] }
   else if t == "xentra" { text(fill: verde, weight: "bold", style: "italic")[↑ \~#r.conta] }
   else { text(weight: "bold")[#r.conta] }
 }
@@ -257,7 +262,7 @@
     #text(fill: verde, weight: "bold")[↑] entra per la FADD · #text(fill: grigio)[↓ FADD] esce ·
     #text(fill: viola, weight: "bold")[S1…] supplementari · #text(fill: arancio, weight: "bold")[MEDIA] prende la media ·
     #text(fill: viola_medio)[vs / \@] deve giocare ·
-    #if _pr != none [#text(fill: viola_medio, weight: "bold", style: "italic")[\~] xFP, fantapunti attesi (spiegati sopra) · ] W / L e punteggio: la partita vera, prima la sua squadra · DNP non è entrato ·
+    #if _pr != none [#text(fill: viola_medio, weight: "bold", style: "italic")[\~] xFP, fantapunti attesi (spiegati sopra) · #text(fill: rosso, weight: "bold")[OUT] salta la partita (report infortuni) · #text(fill: arancio, weight: "bold")[%] probabilità che giochi (un Out) o che entri (FADD) · ] W / L e punteggio: la partita vera, prima la sua squadra · DNP non è entrato ·
     Media = fantamedia della stagione all'inizio della giornata (Basketball-Reference, se no tabellini ESPN; la prende se la sua squadra NBA non gioca) ·
     Punti effettivi = quelli che contano: la media delle sue partite nella giornata · bonus casa +#dati.bonus #h(1fr) immagine del #dati.aggiornato]
 ]

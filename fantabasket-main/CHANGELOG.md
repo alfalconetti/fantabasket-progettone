@@ -2516,3 +2516,12 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v7.50.0 (2026-12-03)
 
 - loucabot v174: **`/xpartita` coi compagni Out** (Luca, 03/12): +b a partita per ogni compagno della rotazione assente di recente, b dinamico stimato ogni giorno sui dati (`xpartita.compagni_out`, `b_assente`). Prima tre esperimenti in sola lettura: modello ridge (non vale la complessità), sinergie per coppia (nessuna regge con criteri seri), correzione generica (la A10 toglie la distorsione); `strumenti/correzione_assenze.py` stampa anche il b del giorno
+
+## v7.50.1 (2026-12-03)
+
+- **`strumenti/calibra_probabilita.py`** (Luca, 03/12: le probabilità di vittoria di `/xpartita` si possono migliorare? «vai con lo script in solitaria ma vedendo tutta la logica dell'engine»), esperimento in sola lettura col motore vero (`xpartita.xfp`, `squadra`, `probabilita`, `b_assente`) sui dati com'erano alla vigilia: titolari Out alla vigilia che poi hanno giocato (per partite dopo il giorno del report), varianti (deviazione per k, senza infortuni, B: l'Out salta solo il giorno del report, C: l'Out rientra con la quota dei dati, stimata senza la giornata prevista, e C con k; il metodo: quota di rientro dei titolari del fanta Out alla vigilia delle giornate prima, con Laplace, e k dalla dispersione degli errori standardizzati dei giocatori schierati (su tutta la NBA venivano quota 18-26% e k 5-8: infortuni lunghi e giocatori da pochi minuti), ricalcolati alla vigilia coi soli dati di prima, e la tabella giornata per giornata contro /xpartita di adesso), ricalibrazione a due parametri stimata senza la giornata prevista, calibrazione per fascia con intervallo al 95%. Il bot non cambia
+
+## v7.51.0 (2026-12-03)
+
+- loucabot v175: **`/xpartita` con gli Out che possono rientrare e probabilità meno sicure** (Luca, 03/12, dopo `strumenti/calibra_probabilita.py`): l'Out salta le partite fino al giorno del report e gioca quelle dopo con la quota di rientro, se no FADD; deviazione per k. Quota e k ricalcolati ogni giorno (`xpartita.stime`). Sulle sfide dalla 3ª alla 16ª, com'erano alla vigilia: Brier 0,1936 → 0,1855. Lo script confronta v7.50 e v7.51 giornata per giornata
+

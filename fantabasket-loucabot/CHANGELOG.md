@@ -831,3 +831,8 @@ Il calcolo dei fantapunti.
 ## v174 (2026-12-03, progettone v7.50.0)
 
 - **`/xpartita` coi compagni Out** (Luca, 03/12; provato con `strumenti/correzione_assenze.py`: nelle partite con un compagno della rotazione assente la media pesata sottostimava di ~2 punti, con la correzione la distorsione va a 0): +b a partita per ogni compagno della rotazione Out che ha giocato in una delle ultime 10 della sua squadra; b dinamico, stimato ogni giorno sulla stagione (~1,75 a inizio dicembre), mescolato con la partenza quando i dati sono pochi, tra 0 e 4. Nota con b e chi manca
+
+## v175 (2026-12-03, progettone v7.51.0)
+
+- **`/xpartita`: gli Out possono rientrare e le probabilità sono meno sicure** (Luca, 03/12; provato con `strumenti/calibra_probabilita.py` rifacendo ogni sfida dalla 3ª alla 16ª com'era alla vigilia: dei titolari Out alla vigilia il 55% poi ha giocato, e un «90%» perdeva una volta su sette). Chi è Out salta le partite fino al giorno del report (OUT nella casella); quelle dopo le gioca con la quota di rientro (xFP più chiari, percentuale in arancione); se non gioca, FADD col primo panchinaro del ruolo (↑ con la percentuale che resta). La variabilità di ogni partita è allargata di k. Quota e k ricalcolati ogni giorno sui dati della stagione, niente numeri fissi («non voglio numeri fissi magici ma numeri ricalcolati con metodo»): quota = (rientrati + 1) / (Out + 2) dei titolari Out alla vigilia delle giornate convalidate; k = dispersione degli errori standardizzati degli xFP dei giocatori schierati. Nella prova: Brier 0,1936 → 0,1855, favorite vinte 120 → 121 su 168, nessuna fascia di probabilità fuori dall'intervallo. Note «Out» e «FADD possibile», variabilità nella nota della probabilità, legenda (mockup approvato)
+

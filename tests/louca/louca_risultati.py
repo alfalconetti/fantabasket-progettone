@@ -1210,6 +1210,62 @@ ok(_ix[:4] == b"\x89PNG" and max(_stx.unpack(">II", _ix[16:24])) <= PA.LATO_TELE
    f"/xpartita: l'immagine (filigrana, barra delle probabilità), mai oltre {PA.LATO_TELEGRAM} px (Telegram la ricomprimerebbe) {_stx.unpack('>II', _ix[16:24])}")
 ok(_dx["note"][0].startswith("xFP = fantapunti attesi"), "/xpartita: cosa sono gli xFP, in cima alle note")
 if _os_xp := __import__("os").environ.get("XPARTITA_PNG"): open(_os_xp, "wb").write(PA.immagine(_dx))
+# v7.51.0: gli Out rientrano con la quota del giorno; deviazione per k (strumenti/calibra_probabilita.py)
+from datetime import date as _dq
+_qg1, _qg2 = _dq(2026, 12, 1), _dq(2026, 12, 2)
+_qpg = {(sq_, d_): {"espn_id": f"q{d_.day}", "casa": "AAA", "trasferta": "BBB", "data_et": d_, "stato": "STATUS_SCHEDULED"}
+        for d_ in (_qg1, _qg2) for sq_ in ("AAA", "BBB")}
+_qrow = lambda a, ruolo: {"_a": a, "_ruolo": ruolo, "_ceduto": False, "nome": a.upper(), "nba": "AAA",
+                          "celle": [{}, {}], "conta": "", "tag": ""}
+_qpun = {a: {"fp": 0.0, "come": "zero", "squadra": "AAA"} for a in ["q0", "q1", "q2", "q3", "q4", "qp0", "qp1"]}
+def _qsq(mu_pg=30.0, mu_pan=10.0, sd=0.0):
+    righe = [_qrow(a, r) for a, r in zip(["q0", "q1", "q2", "q3", "q4"], ["PG", "SG", "SF", "PF", "C"])] + \
+            [_qrow("qp0", "C"), _qrow("qp1", "PG")]
+    xx = {a: {"mu": 20.0, "sd": sd, "n": 10} for a in _qpun}
+    xx["q0"], xx["qp1"] = {"mu": mu_pg, "sd": sd, "n": 10}, {"mu": mu_pan, "sd": sd, "n": 10}
+    return {"righe": righe}, xx
+_qs, _qx = _qsq()
+_sxq = XP.squadra(_qs, {"fadd": None}, {"punti": _qpun}, [_qg1, _qg2], _qpg, {}, {"q0": "Out"}, _qx, {"b": 0.0},
+                  {"quota": 0.6, "giorno": _qg1})
+_r0q, _rpq = _qs["righe"][0], _qs["righe"][6]
+ok(_r0q["celle"][0].get("out") and _r0q["celle"][1].get("x") == "30,00" and _r0q["celle"][1].get("quota") == "60%"
+   and not _r0q["celle"][0].get("x"), f"Out: OUT nel giorno del report, xFP e quota nelle partite dopo ({_r0q['celle']})")
+ok(_r0q["tag"] == "xforse" and _r0q["conta"] == "30,00" and _r0q["quota"] == "60%" and _rpq["tag"] == "xse"
+   and _rpq["quota"] == "40%" and _sxq["fadd_forse"] and not _sxq["fadd"] and _sxq["se_gioca"],
+   f"Out: «se gioca» con la quota, chi entra con la FADD col resto ({_r0q['tag']} {_r0q['conta']} {_r0q.get('quota')}; "
+   f"{_rpq['tag']} {_rpq['conta']} {_rpq.get('quota')})")
+ok(abs(_sxq["totale"] - (80.0 + 0.6 * 30.0 + 0.4 * 10.0)) < 0.01, f"Out: totale atteso con la quota ({_sxq['totale']})")
+# probabilità: punteggi fissi (deviazione 0): Alfa 110 se l'Out gioca, 90 se entra il panchinaro; l'altra 102,5
+# → vince Alfa solo se l'Out gioca, la probabilità è la quota
+_qs2, _qx2 = _qsq()
+_avv = XP.squadra(_qs2, {"fadd": None}, {"punti": _qpun}, [_qg1, _qg2], _qpg, {}, {}, {a: {"mu": 20.5, "sd": 0.0, "n": 10} for a in _qpun},
+                  {"b": 0.0}, {"quota": 0.6, "giorno": _qg1})
+_pq = XP.probabilita(_sxq, _avv, 0.0, n=4000, seme="q")[0]
+ok(abs(_pq - 0.6) < 0.03, f"probabilità: l'Out che decide la sfida gioca con la sua quota ({_pq:.3f} ≈ 0,60)")
+_qs3, _qx3 = _qsq()
+_vecchio = XP.squadra(_qs3, {"fadd": None}, {"punti": _qpun}, [_qg1, _qg2], _qpg, {}, {"q0": "Out"}, _qx3, {"b": 0.0})
+ok(_vecchio["fadd"] and not _vecchio["se_gioca"] and XP.probabilita(_vecchio, _avv, 0.0, n=500, seme="q")[0] == 0.0,
+   "senza quota (come prima della v7.51.0): l'Out non gioca, FADD prevista, Alfa perde sempre")
+_qs4, _qx4 = _qsq(sd=4.0)
+_s4 = XP.squadra(_qs4, {"fadd": None}, {"punti": _qpun}, [_qg1, _qg2], _qpg, {}, {}, _qx4, {"b": 0.0}, {"quota": 0.6, "giorno": _qg1})
+_qs5, _ = _qsq(sd=4.0)
+_s5 = XP.squadra(_qs5, {"fadd": None}, {"punti": _qpun}, [_qg1, _qg2], _qpg, {}, {}, {a: {"mu": 18.0, "sd": 4.0, "n": 10} for a in _qpun},
+                 {"b": 0.0}, {"quota": 0.6, "giorno": _qg1})
+_p1, _p3 = XP.probabilita(_s4, _s5, 0.0, n=3000, seme="k")[0], XP.probabilita(_s4, _s5, 0.0, n=3000, seme="k", k=3.0)[0]
+ok(_p1 > _p3 > 0.5, f"k: deviazione più larga, favorita meno sicura ({_p1:.3f} → {_p3:.3f})")
+XP._STIME_CACHE.clear()
+_stq = XP.stime(S)
+ok(0 < _stq["quota"] < 1 and _stq["k"] > 0 and _stq["out"] >= _stq["rientrati"] >= 0 and XP.stime(S) is _stq,
+   f"stime del giorno: quota (Laplace) e k sulla stagione, in memoria per il giorno ({_stq})")
+_dxq = json.loads(json.dumps(_dx, default=str))
+_rq = _dxq["squadre"][0]["righe"]
+_rq[0].update(tag="xforse", conta="26,00", quota="55%")
+_rq[0]["celle"][0].update(k="prossima", t="vs NYK", out=True)
+_rq[5].update(tag="xse", conta="15,00", quota="45%")
+_rq[5]["celle"][0].update(k="prossima", t="@BOS", x="15,50", quota="45%")
+_iq = PA.immagine(_dxq)
+ok(_iq[:4] == b"\x89PNG", "/xpartita: l'immagine con un Out (OUT, xFP più chiari con la quota, chi entra se non gioca)")
+if _os_xq := __import__("os").environ.get("XPARTITA_RIENTRO_PNG"): open(_os_xq, "wb").write(_iq)
 _ng = XP.giornata(S)
 ok(_ng is None or not PA._stato_calcolo(S, _ng["numero"]), f"/xpartita: la prima giornata non calcolata ({_ng and _ng['numero']})")
 _rx = []
@@ -1290,7 +1346,7 @@ _conv = {x["giornata"] for x in db.q("SELECT giornata FROM lega_calcoli WHERE st
 _aperte = [g["numero"] for g in db.giornate(S) if g["numero"] not in _conv]
 ok(PA.giornata_di_default(S)["numero"] == (min(_aperte) if _aperte else max(g["numero"] for g in db.giornate(S))),
    "giornata di default: la prima non convalidata (la stessa fino alla convalida)")
-from datetime import date as _dd
+from datetime import date as _dd, datetime as _dt, timezone as _tz, timedelta as _td
 _vg, _vq = PA.db.giornate, PA.db.q
 PA.db.giornate = lambda s_: [{"numero": 1, "dal": _dd(2026, 10, 20), "al": _dd(2026, 10, 22)},
                              {"numero": 2, "dal": _dd(2026, 10, 23), "al": _dd(2026, 10, 25)}]
@@ -1352,7 +1408,7 @@ finally:
 # la 6 con 0 minuti e 0 punti non conta (come nella media della stagione): ultime 5 = 12, 13, 14, 15, 17 → 14,20 → all'ottavo 14,25; minuti 22..25 e 27
 ok("📈 Ultime 5 giocate: media <b>14,25</b> fantapunti · 24,2 min" in _sf, "/player: media delle ultime 5 senza la partita a 0 minuti\n" + _sf)
 # data di nascita ed età; partite saltate di fila in una riga sola (Luca, 25/10)
-from datetime import date as _dd
+from datetime import date as _dd, datetime as _dt, timezone as _tz, timedelta as _td
 ok(PLY.eta(_dd(2004, 1, 4), _dd(2026, 1, 3)) == 21 and PLY.eta(_dd(2004, 1, 4), _dd(2026, 1, 4)) == 22, "/player: età giusta il giorno prima e il giorno del compleanno")
 db.q("UPDATE giocatori SET data_nascita = '2004-01-04' WHERE id = %s", (gid1,))
 ok("🎂 04/01/2004 (" in PLY.scheda(gid1), "/player: data di nascita con l'età")
@@ -1901,6 +1957,96 @@ db.init_db()
 if _scritto:
     db.q("DELETE FROM lega_live WHERE stagione = 'x'")
 ok(not _scritto, "verifica_xpartita: il pool dello script è in sola lettura")
+
+# v7.50.1: strumenti/calibra_probabilita.py (sola lettura, motore di xpartita.py): Out alla vigilia, varianti, ricalibrazione, fasce
+import math as _m
+_cp_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "strumenti", "calibra_probabilita.py")
+_prima_cp = _cont()
+_out_cp = _io2.StringIO()
+_argv = sys.argv
+sys.argv = ["calibra_probabilita.py", S, "100", "1"]
+_cp_ok = True
+try:
+    with _cl.redirect_stdout(_out_cp), _cl.redirect_stderr(_io2.StringIO()):
+        _rp.run_path(_cp_path, run_name="__main__")
+except Exception as _err:
+    _cp_ok = _err
+sys.argv = _argv
+db.init_db()
+_tc = _out_cp.getvalue()
+ok(_cp_ok is True and "1. TITOLARI OUT" in _tc and "2. LE VARIANTI" in _tc and "3. RICALIBRAZIONE" in _tc and "4. CALIBRAZIONE" in _tc,
+   f"calibra_probabilita: le quattro parti ({_cp_ok if _cp_ok is not True else 'ok'})\n" + _tc[-1500:])
+ok("Nessuna giornata" not in _tc and "la migliore:" in _tc, "calibra_probabilita: ha simulato le sfide della prova")
+ok("5. DI GIORNATA IN GIORNATA" in _tc and "motore v7.51 (rientri e k del giorno)" in _tc, "calibra_probabilita: il metodo e la tabella per giornata")
+ok(_cont() == _prima_cp, "calibra_probabilita: non ha scritto niente")
+_cm = _rp.run_path(_cp_path, run_name="x")
+_rg = _rnd.Random(4)
+_pp = [0.9] * 100 + [0.1] * 100
+_ee = [1] * 70 + [0] * 30 + [0] * 70 + [1] * 30           # dice 90%, vince il 70%: troppo sicura
+_a, _c = _cm["platt"](_pp, _ee)
+_q = 1 / (1 + _m.exp(-(_a + _c * _m.log(9))))
+ok(_c < 1 and abs(_q - 0.7) < 0.01, f"ricalibrazione: 90% che vince il 70% → c sotto 1 e 90% diventa 70% ({_c:.3f}, {_q:.3f})")
+_lo, _hi = _cm["wilson"](70, 100)
+ok(0.60 < _lo < 0.70 < _hi < 0.79, f"intervallo di Wilson di 70/100 ({_lo:.3f}-{_hi:.3f})")
+from datetime import date as _dd, datetime as _dt, timezone as _tz, timedelta as _td
+_pp1 = [{"espn_id": "z1", "casa": "AAA", "trasferta": "BBB", "data_et": _dd(2026, 12, 1), "stato": "STATUS_FINAL"},
+        {"espn_id": "z2", "casa": "CCC", "trasferta": "DDD", "data_et": _dd(2026, 12, 2), "stato": "STATUS_POSTPONED"}]
+_pg = _cm["da_giocare"](_pp1)
+ok(_pg[("AAA", _dd(2026, 12, 1))]["stato"] == "STATUS_SCHEDULED" and _pg[("DDD", _dd(2026, 12, 2))]["stato"] == "STATUS_POSTPONED"
+   and _pp1[0]["stato"] == "STATUS_FINAL", "alla vigilia: le partite finite tornano da giocare, le rinviate restano, l'originale non cambia")
+_vv = _cm["vero_alla_vigilia"]({"a": {"fp": 31.0, "come": "partite", "squadra": "AAA"},
+                                "b": {"fp": 22.0, "come": "media", "squadra": "EEE"}}, {"AAA", "BBB"})
+ok(_vv["a"] == {"fp": 0.0, "come": "zero", "squadra": "AAA"} and _vv["b"]["come"] == "media",
+   "alla vigilia: chi ha partite da giocare è a 0 «zero» (niente punti veri), chi non ne ha tiene la media")
+# il motore vero con le righe dello script: PG titolare Out alla vigilia → FADD prevista col PG della panchina
+_gg = [_dd(2026, 12, 1)]
+_sqc = {"quintetto": [{"atleta": f"t{i}", "ruolo": r, "nome": f"T{i}", "gid": i + 1} for i, r in enumerate(["PG", "SG", "SF", "PF", "C"])],
+        "panchina": [{"atleta": "p0", "ruolo": "C", "nome": "P0", "gid": 10}, {"atleta": "p1", "ruolo": "PG", "nome": "P1", "gid": 11}]}
+_pun = {a: {"fp": 0.0, "come": "zero", "squadra": "AAA"} for a in ["t0", "t1", "t2", "t3", "t4", "p0", "p1"]}
+_xx = {a: {"mu": 20.0, "sd": 5.0, "n": 10} for a in _pun}
+_sx = XP.squadra(_cm["righe_squadra"](_sqc, _pun, _gg), {"fadd": None}, {"punti": _pun}, _gg, _pg, {}, {"t0": "Out"}, _xx, {"b": 0.0})
+ok(_sx["fadd"] and _sx["fadd"][0]["riga"]["_a"] == "t0" and _sx["fadd"][1]["riga"]["_a"] == "p1"
+   and [g["riga"]["_a"] for g in _sx["pan"]] == ["p0"],
+   f"motore: titolare Out alla vigilia → FADD prevista col primo della panchina del suo ruolo ({_sx['fadd'] and [g['riga']['_a'] for g in _sx['pan']]})")
+_sxk = _cm["con_k"](_sx, 1.4)
+ok(all(abs(s2 - 1.4 * s1) < 1e-9 for g1, g2 in zip(_sx["tit"], _sxk["tit"]) for (_m1, s1), (_m2, s2) in zip(g1["attese"], g2["attese"]))
+   and _sx["tit"][1]["attese"] == [(20.0, 5.0)], "con_k: deviazione per k su una copia, il motore non cambia")
+# C: chi è Out rientra; B: salta solo il giorno del report
+_g1, _g2 = _dd(2026, 12, 1), _dd(2026, 12, 2)
+ok(_cm["dopo_report"]([_g1, _g2], _g1) == 1 and _cm["dopo_report"]([_g1], _g1) == 0 and _cm["dopo_report"]([_g1, _g2], None) == 2,
+   "partite dopo il giorno del report (0, 1, 2 o più)")
+_qr = _cm["quota_rientri"]({1: {1: [4, 1]}, 2: {1: [4, 3], 0: [2, 0]}}, senza=1)
+ok(_qr[1] == 0.75 and _qr[0] == 0.0 and _qr[2] == 0.5, f"quote di rientro senza la giornata prevista; senza casi la quota di tutti ({_qr})")
+_gg2 = [_g1, _g2]
+_pp2 = _cm["da_giocare"]([{"espn_id": "z1", "casa": "AAA", "trasferta": "BBB", "data_et": _g1, "stato": "STATUS_FINAL"},
+                          {"espn_id": "z3", "casa": "BBB", "trasferta": "AAA", "data_et": _g2, "stato": "STATUS_FINAL"}])
+_inf2 = {"t0": "Out"}
+_fai = lambda key: XP.squadra(_cm["righe_squadra"](_sqc, _pun, _gg2), {"fadd": None}, {"punti": _pun}, _gg2, _pp2, {},
+                              {a: v for a, v in _inf2.items() if a not in key}, _xx, {"b": 0.0})
+_ver = _cm["versioni"](_fai, [("t0", 1)], {a: _gg2 for a in _pun}, _g1)
+_v0, _v1 = _ver(frozenset()), _ver(frozenset({"t0"}))
+_t0 = next(g for g in _v1["tit"] if g["riga"]["_a"] == "t0")
+ok(_v0["fadd"] and not _v1["fadd"] and len(_t0["attese"]) == 1 and len(_v1["tit"][1]["attese"]) == 2,
+   "C/B: se non rientra FADD del motore; se rientra niente FADD e solo la partita dopo il report (gli altri tutte e due)")
+_cas = _cm["versioni"](_fai, [("t0", 1)], {a: _gg2 for a in _pun}, _g1)
+_tra = _cm["versioni"](lambda key: XP.squadra(_cm["righe_squadra"](_sqc, _pun, _gg2), {"fadd": None}, {"punti": _pun}, _gg2, _pp2,
+                                              {}, {a: {"mu": 10.0, "sd": 0.0, "n": 10} for a in _pun}, {"b": 0.0}), [], {}, _g1)
+ok(_cm["probabilita_rientri"](_cas, _tra, [("t0", 1)], [], lambda d: 0.0, 3.0, 300, "x") == 1.0,
+   "probabilità coi rientri: 20 a testa contro 10 vince sempre, anche con la FADD")
+# il metodo: quota con Laplace sulle sole giornate finite prima; k dagli errori standardizzati prima
+_qa = _cm["quota_al"]({3: {1: [2, 1], 0: [1, 0]}, 4: {1: [2, 2]}, 5: {2: [5, 5]}}, 5)
+ok(_qa == (3 + 1) / (5 + 2) and _cm["quota_al"]({}, 1) == 0.5,
+   f"quota del metodo: titolari Out delle giornate prima, (rientrati+1)/(Out+2); senza casi 50% ({_qa})")
+_t0 = _dt(2026, 11, 1, tzinfo=_tz.utc)
+_zz = [(_t0 + _td(days=i), x) for i, x in enumerate([1.0, -1.0, 2.0, -2.0])]
+ok(abs(_cm["k_al"](_zz, _t0 + _td(days=2)) - 1.0) < 1e-9 and abs(_cm["k_al"](_zz, _t0 + _td(days=9)) - _m.sqrt(2.5)) < 1e-9
+   and _cm["k_al"]([], _t0) == 1.0, "k del metodo: dispersione degli errori standardizzati prima della data; senza dati 1")
+_fps = [10.0, 20.0, 10.0, 20.0, 12.0, 30.0, 18.0]
+_es = _cm["errori_standard"]({"a": [(_t0 + _td(days=i), fp) for i, fp in enumerate(_fps)],
+                              "b": [(_t0 + _td(days=i), 50.0 + i) for i in range(7)]}, {}, {"a"})
+_st = XP.stima(_fps[:6], [])
+ok(len(_es) == 2 and abs(_es[-1][1] - (18.0 - _st["mu"]) / _st["sd"]) < 1e-9,
+   "errori standardizzati: solo gli schierati, dalla 6ª partita, con xpartita.stima sulle sole partite prima")
 
 # pulizia
 db.q("DELETE FROM giocatori WHERE id = ANY(%s)", (list(gid.values()),))

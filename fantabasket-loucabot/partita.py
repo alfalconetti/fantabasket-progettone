@@ -238,11 +238,13 @@ def dati(s: str, n: int, casa: str, trasferta: str, ora: datetime | None = None,
              "in corso" if iniziata else "da giocare")
     es = r["esito"]
     # lo status degli infortunati (Luca, 11/11): dall'ultimo report, solo finché la giornata si gioca
-    inf = {}
+    inf, giorno_inf = {}, None
     if stato in ("da giocare", "in corso") and atleti:
-        inf = {x["atleta"]: x["stato"] for x in db.q(
-            "SELECT atleta, stato FROM nba_infortuni WHERE atleta = ANY(%s) AND preso = (SELECT MAX(preso) FROM nba_infortuni)",
-            (atleti,), many=True) or []}
+        righe_inf = db.q(
+            "SELECT atleta, stato, giorno FROM nba_infortuni WHERE atleta = ANY(%s) AND preso = (SELECT MAX(preso) FROM nba_infortuni)",
+            (atleti,), many=True) or []
+        inf = {x["atleta"]: x["stato"] for x in righe_inf}
+        giorno_inf = righe_inf[0]["giorno"] if righe_inf else None     # v7.51.0: gli Out saltano fino a questo giorno
     note: list[str] = []
     squadre_out = []
     supp = r["supplementari"]
@@ -350,7 +352,7 @@ def dati(s: str, n: int, casa: str, trasferta: str, ora: datetime | None = None,
     if proiezione:
         import xpartita
         xpartita.applica(out, s=s, n=n, giorni=giorni, partite_giorno=partite_giorno, tab=tab, inf=inf, c=c, r=r,
-                         bonus=c["bonus"], ora=ora)
+                         bonus=c["bonus"], ora=ora, giorno_inf=giorno_inf)
     for sq in out["squadre"]:                          # i campi di lavoro (atleta, ruolo…) non vanno al template
         for riga in sq["righe"]:
             for k in [k for k in riga if k.startswith("_")]:
