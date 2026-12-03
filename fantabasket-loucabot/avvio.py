@@ -161,19 +161,49 @@ def testo_tornato(dal: datetime, al: datetime, senza_rete: bool, nomi: list[str]
     return t
 
 
+# v7.48.1 (Luca, 03/12: «non è strano siano sempre di 5 minuti?»): i 5 minuti erano il passo della sentinella, non
+# la durata vera. Un getMe andato male una volta (un timeout di un attimo) diventava «giù per 5 minuti» fino al
+# controllo dopo. Ora prima di dire giù si riprova (RIPROVE volte, PAUSA secondi tra una e l'altra), e da giù si
+# riprova ogni PAUSA secondi per GIRI_GIU volte dentro lo stesso controllo: la fine si sa al mezzo minuto.
+# Un'interruzione sotto BREVE senza job saltati resta solo nel log del container, non nel canale.
+RIPROVE, PAUSA, GIRI_GIU = 3, 20, 12
+BREVE = timedelta(minutes=2)
+
+
+async def risponde_davvero() -> bool:
+    for i in range(RIPROVE):
+        if await telegram_ok():
+            return True
+        if i < RIPROVE - 1:
+            await asyncio.sleep(PAUSA)
+    return False
+
+
 async def job_sentinella(context, recuperabili: dict | None = None, adesso: datetime | None = None) -> str:
     """Ogni 5 minuti (v7.20.2): Telegram risponde? Al ritorno rifà i job a orario fisso non segnati e lo dice."""
-    if not await telegram_ok():
-        segna_giu(adesso)
-        return ""
     if GIU["dal"] is None:
+        if await risponde_davvero():
+            return ""
+        segna_giu(adesso)
+    tornato = False
+    for i in range(GIRI_GIU):                               # giù: si riprova ogni PAUSA secondi, poi al prossimo controllo
+        if await telegram_ok():
+            tornato = True
+            break
+        if i < GIRI_GIU - 1:
+            await asyncio.sleep(PAUSA)
+    if not tornato:
         return ""
     dal, senza_rete = GIU["dal"], GIU["senza_rete"]
     GIU.update(dal=None, senza_rete=False)
     if recuperabili is None:
         recuperabili = RECUPERABILI
     nomi = recupera(context.application, recuperabili, adesso)
-    testo = testo_tornato(dal, adesso or datetime.now(ROME), senza_rete, nomi)
+    al = adesso or datetime.now(ROME)
+    testo = testo_tornato(dal, al, senza_rete, nomi)
+    if al - dal < BREVE and not nomi:                       # un attimo, niente da rifare: solo nel log del container
+        logger.info("Telegram di nuovo ok dopo un'interruzione breve (%s)", testo)
+        return ""
     import config
     if config.canale_log():
         try:

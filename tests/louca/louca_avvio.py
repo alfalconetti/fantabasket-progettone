@@ -107,6 +107,7 @@ ok(avvio.testo_recuperati(nomi) == "🔁 Saltati mentre il bot era giù, li rifa
 # ── v7.20.2: Telegram che cade col bot acceso ──
 risposte = {"ok": False}
 avvio.CONTROLLO = lambda: risposte["ok"]
+avvio.PAUSA = 0                                    # nelle prove non si aspetta tra un tentativo e l'altro
 avvio.GIU.update(dal=None, senza_rete=False)
 prima = avvio.ultimo("calcolo")
 asyncio.run(avvio.segnato("calcolo", job_a)(None))
@@ -130,6 +131,24 @@ ok([n for n, _w, _c in ctx.application.job_queue.messi] == ["recupero_calcolo"] 
    and "dalle 09:40 alle 21:00" in t and "calcolo" in t and ("Telegram" in t or "Rete" in t),
    f"Telegram tornato: rifà il calcolo non segnato e lo dice {t!r}")
 ok(asyncio.run(avvio.job_sentinella(ctx, REC)) == "", "poi, tutto normale: niente")
+# v7.48.1 (Luca, 03/12: «sempre di 5 minuti?»): un getMe andato male una volta non è «giù»; da giù si riprova subito
+_seq = iter([False, True])
+avvio.CONTROLLO = lambda: next(_seq, True)
+ok(asyncio.run(avvio.job_sentinella(ctx, REC)) == "" and avvio.GIU["dal"] is None,
+   "un getMe fallito e il secondo ok: non è giù, niente nel canale")
+_seq2 = iter([False, False, False, False, True])
+avvio.CONTROLLO = lambda: next(_seq2, True)
+_n_inv = len(inviati)
+ok(asyncio.run(avvio.job_sentinella(ctx, {})) == "" and avvio.GIU["dal"] is None and len(inviati) == _n_inv,
+   "giù per davvero ma tornato dopo pochi secondi, niente da rifare: solo nel log del container")
+_seq3 = iter([False] * (avvio.RIPROVE + avvio.GIRI_GIU))
+avvio.CONTROLLO = lambda: next(_seq3, True)
+ok(asyncio.run(avvio.job_sentinella(ctx, REC)) == "" and avvio.GIU["dal"] is not None, "ancora giù dopo i tentativi: resta giù")
+avvio.GIU["dal"] = datetime.now(ROME) - timedelta(minutes=12)
+t3 = asyncio.run(avvio.job_sentinella(ctx, REC))
+ok("(12 min)" in t3 and avvio.GIU["dal"] is None, f"tornato dopo 12 minuti: nel canale con la durata vera {t3!r}")
+risposte["ok"] = True
+avvio.CONTROLLO = lambda: risposte["ok"]
 asyncio.run(avvio.segnato("calcolo", job_a)(None))
 ok(avvio.ultimo("calcolo") > datetime(2026, 11, 20, 21, 0, tzinfo=ROME), "con Telegram ok il job si segna")
 avvio.CONTROLLO = None

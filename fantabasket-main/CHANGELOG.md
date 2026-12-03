@@ -2498,3 +2498,8 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v7.48.0 (2026-12-03)
 
 - **`/top_quintetto [SQUADRA]`** in loucabot (v172) e nel bot principale (in privato), `shared/top_quintetto.py` + `.typ` (Luca, 03/12): i 5 migliori per fantamedia bref, uno per ruolo, tra chi ha giocato almeno il 20% delle partite delle sue squadre NBA (a ritroso coi movimenti, per chi ha cambiato squadra); esclusi sotto soglia
+
+## v7.48.1 (2026-12-03)
+
+- loucabot v173: la sentinella di Telegram riprova prima di dire giù e misura la durata vera (prima ogni intoppo risultava «5 min», il passo del controllo); le interruzioni brevi senza job da rifare non vanno più nel canale di log
+- **`strumenti/modello_xfp.py`** (Luca, 03/12: un modello allenato per gli xFP?), esperimento in sola lettura: ridge su 11 variabili, prova a finestra che cresce contro media della stagione e media pesata, anche sui giocatori cambiati, e quanto conta ogni variabile

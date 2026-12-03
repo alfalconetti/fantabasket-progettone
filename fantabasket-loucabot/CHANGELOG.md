@@ -823,3 +823,7 @@ Il calcolo dei fantapunti.
 ## v172 (2026-12-03, progettone v7.48.0)
 
 - **`/top_quintetto [SQUADRA]`** (Luca, 03/12; mockup approvato senza la colonna del quintetto di adesso): i 5 migliori per fantamedia Basketball-Reference, uno per ruolo del Fanta, tra chi ha giocato almeno il 20% delle partite delle sue squadre NBA nei periodi in cui c'era; somma delle medie ed esclusi. Codice in `shared/top_quintetto.py`, anche nel bot principale
+
+## v173 (2026-12-03, progettone v7.48.1)
+
+- **«Telegram non rispondeva … (5 min)»** (Luca, 03/12: «non è strano siano sempre di 5 minuti?»): i 5 minuti erano il passo della sentinella, non la durata. Ora prima di dire giù riprova 3 volte ogni 20 secondi (un timeout di un attimo non conta più), da giù riprova ogni 20 secondi e la durata è quella vera; un'interruzione sotto i 2 minuti senza job da rifare resta solo nel log del container
