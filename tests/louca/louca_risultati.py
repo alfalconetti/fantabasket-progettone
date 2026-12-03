@@ -1173,6 +1173,24 @@ db.q("UPDATE nba_partite SET stato = 'STATUS_SCHEDULED' WHERE espn_id = %s", (_u
 PA._stato_calcolo = lambda s, n: None
 _dx = PA.dati(S, N, _r7["casa"], _r7["trasferta"], proiezione=True)
 _dn = PA.dati(S, N, _r7["casa"], _r7["trasferta"])
+# v7.50.0: compagni Out (+b a partita per ciascuno), con b e assenti finti: le celle salgono di b, la nota lo dice
+_nba_x = next(c_ for sq in _dx["squadre"] for r_ in sq["righe"] for c_ in [r_] if any(cc.get("x") for cc in r_["celle"]))["nba"]
+_co, _bx = XP.compagni_out, XP.b_assente
+XP.compagni_out = lambda squadre, s_, prima: {_nba_x: ["Compagno Finto", "Altro Finto"]}
+XP.b_assente = lambda s_, prima=None: (1.5, 321)
+PA._stato_calcolo = lambda s, n: None
+db.q("UPDATE nba_partite SET stato = 'STATUS_SCHEDULED' WHERE espn_id = %s", (_ultima["espn_id"],))
+_dxo = PA.dati(S, N, _r7["casa"], _r7["trasferta"], proiezione=True)
+for _r0 in _vecchi:
+    db.q("UPDATE nba_partite SET stato = %s WHERE espn_id = %s", (_r0["stato"], _r0["espn_id"]))
+PA._stato_calcolo = _sc_vero
+XP.compagni_out, XP.b_assente = _co, _bx
+_cx = lambda d_: [c_["x"] for sq in d_["squadre"] for r_ in sq["righe"] if r_["nba"] == _nba_x for c_ in r_["celle"] if c_.get("x")]
+ok(_cx(_dxo) and all(abs(float(b_.replace(",", ".")) - float(a_.replace(",", ".")) - 3.0) <= 0.25 for a_, b_ in zip(_cx(_dx), _cx(_dxo))),
+   f"compagni Out: due assenti × 1,5 = +3 a partita nelle celle ({_cx(_dx)} → {_cx(_dxo)})")
+ok(any(nt.startswith("Compagni Out: +1,50") and "321 partite" in nt and "mancano Compagno Finto, Altro Finto" in nt for nt in _dxo["note"]),
+   "compagni Out: la nota col b del giorno e chi manca")
+if _os_xo := __import__("os").environ.get("XPARTITA_OUT_PNG"): open(_os_xo, "wb").write(PA.immagine(_dxo))
 PA._stato_calcolo = _sc_vero
 for _r0 in _vecchi:
     db.q("UPDATE nba_partite SET stato = %s WHERE espn_id = %s", (_r0["stato"], _r0["espn_id"]))

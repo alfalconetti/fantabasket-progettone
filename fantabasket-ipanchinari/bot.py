@@ -72,6 +72,16 @@ def main():
     app.job_queue.run_repeating(quintetti.job_giornate, interval=timedelta(minutes=5), first=30)
     app.job_queue.run_repeating(cessioni.job_cessioni, interval=timedelta(minutes=5), first=90)
     app.job_queue.run_repeating(infortuni.job_injury, interval=timedelta(minutes=2), first=100)   # avvisi dell'injury report ai GM
+    # v7.49.0 (Luca, 03/12): Telegram giù col bot acceso, come in loucabot. Niente job giornalieri da recuperare (i
+    # job qui girano ogni pochi minuti), quindi niente job_eseguiti: solo l'avviso sul canale di log, con la durata vera
+    from shared.sentinella import Sentinella
+
+    async def _log(bot, testo):
+        if config.canale_log():
+            await bot.send_message(chat_id=config.canale_log(), text=testo)
+    tk = _token()
+    sentinella = Sentinella("IPanchinari", controllo=lambda: attesa_telegram.risponde(tk), avvisa=_log)
+    app.job_queue.run_repeating(sentinella.job, interval=timedelta(minutes=5), first=300)
     logger.info("IPanchinari %s avviato.", BOT_VERSION)
     attesa_telegram.attendi(_token(), "IPanchinari")       # v7.19.0: niente crash se Telegram non risponde
     app.run_polling(drop_pending_updates=True, allowed_updates=Update.ALL_TYPES)

@@ -2503,3 +2503,16 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 
 - loucabot v173: la sentinella di Telegram riprova prima di dire giù e misura la durata vera (prima ogni intoppo risultava «5 min», il passo del controllo); le interruzioni brevi senza job da rifare non vanno più nel canale di log
 - **`strumenti/modello_xfp.py`** (Luca, 03/12: un modello allenato per gli xFP?), esperimento in sola lettura: ridge su 11 variabili, prova a finestra che cresce contro media della stagione e media pesata, anche sui giocatori cambiati, e quanto conta ogni variabile
+
+## v7.49.0 (2026-12-03)
+
+- **Telegram giù col bot acceso anche nel principale, nel bot aste e in IPanchinari** (Luca, 03/12: «perché solo louca ha quel controllo? non dovevano averlo tutti?»): `shared/sentinella.py`, la sentinella di loucabot in una classe (riprova prima di dire giù, durata vera, interruzioni brevi solo nel log del container). I job giornalieri del principale (Cam Thomas, backup, promemoria e report dei ruoli, report watchlist e posizioni, salute, scadenza diritti) e il controllo del cap stagionale del bot aste, se finiscono con Telegram giù, si rifanno al ritorno e all'avvio (`job_eseguiti`). Bot aste v87, IPanchinari v49
+
+## v7.49.1 (2026-12-03)
+
+- **`strumenti/sinergie.py`** (Luca, 03/12: i compagni Out, «se si riesce a notare determinate sinergie ma deve essere precisa»), esperimento in sola lettura: quanto cambia X quando manca proprio Y (assenze dai tabellini, almeno 4 partite senza, ristretta verso 0 e solo se almeno 2 volte il suo errore); prova onesta con le sole partite prima, e l'elenco delle sinergie chiare. Secondo giro (solo assenze vere di giocatori della rotazione, soglia 3 volte l'errore): nessuna coppia regge
+- **`strumenti/correzione_assenze.py`** (Luca, 03/12), esperimento in sola lettura: correzione generica alla media pesata quando manca uno della rotazione (per quanti mancano, per le loro medie, in proporzione al peso del giocatore), stimata sulle settimane prima
+
+## v7.50.0 (2026-12-03)
+
+- loucabot v174: **`/xpartita` coi compagni Out** (Luca, 03/12): +b a partita per ogni compagno della rotazione assente di recente, b dinamico stimato ogni giorno sui dati (`xpartita.compagni_out`, `b_assente`). Prima tre esperimenti in sola lettura: modello ridge (non vale la complessità), sinergie per coppia (nessuna regge con criteri seri), correzione generica (la A10 toglie la distorsione); `strumenti/correzione_assenze.py` stampa anche il b del giorno

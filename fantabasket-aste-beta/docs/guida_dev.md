@@ -40,7 +40,7 @@ Il bot lavora su **due database**.
 | `main_channel_id` | annuncio delle firme |
 | `admin_group_id` | conferme e avvisi |
 
-**Avvio senza Telegram (v7.19.0, v85).** Prima di `run_polling` `shared.attesa_telegram.attendi`: se Telegram non risponde a `getMe` il bot aspetta invece di andare in crash, e il messaggio «Bot riavviato» nel canale log dice quanto. **Ordine dei comandi (v85):** per i GM `offri` per primo col mercato aperto, poi `nuova_fa`, `lista_fa`, `offerta`, `watch`, `watched`, `me`, `team`… (`shared.ordine_comandi`).
+**Avvio senza Telegram (v7.19.0, v85).** Prima di `run_polling` `shared.attesa_telegram.attendi`: se Telegram non risponde a `getMe` il bot aspetta invece di andare in crash, e il messaggio «Bot riavviato» nel canale log dice quanto. **Telegram giù col bot acceso (v7.49.0):** `shared/sentinella.py` (come `avvio.py` di loucabot): ogni 5 minuti `Sentinella.job` chiede getMe, riprova prima di dire giù, da giù ogni 20 secondi; al ritorno scrive sul canale di log dalle–alle (sotto 2 minuti senza job da rifare solo nel log del container). Il controllo del cap stagionale (`aste:check_cap_stagionale` in `job_eseguiti`, se c'è PostgreSQL) si rifà al ritorno e all'avvio. **Ordine dei comandi (v85):** per i GM `offri` per primo col mercato aperto, poi `nuova_fa`, `lista_fa`, `offerta`, `watch`, `watched`, `me`, `team`… (`shared.ordine_comandi`).
 
 **Versione.** È l'ultima voce `## vNN` del suo `CHANGELOG.md`.
 

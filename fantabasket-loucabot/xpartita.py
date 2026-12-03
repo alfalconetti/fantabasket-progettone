@@ -18,6 +18,15 @@ sospeso adesso: le partite che mancano non le gioca. FADD prevista: un titolare 
 (0 e indisponibile adesso) lascia il posto al primo panchinaro del suo ruolo, come la FADD vera. Questionable e
 gli altri: xFP pieni (Luca, 01/12).
 
+Compagni Out (`compagni_out`, v7.50.0, Luca 03/12, dopo strumenti/correzione_assenze.py: la variante «A10»): per ogni
+compagno della sua squadra NBA che è Out (o sospeso) nell'ultimo snapshot, è della rotazione (in stagione almeno
+ROT_MINUTI minuti e ROT_FP fantapunti di media, su almeno 3 partite) e ha giocato in almeno una delle ultime
+RECENTI partite della squadra, ogni partita da giocare vale b fantapunti in più (chi manca da più tempo è già nella
+media pesata). b è dinamico (`b_assente`, Luca 03/12: «anche questo 1,75 dovrebbe essere dinamico»): ricalcolato una
+volta al giorno sulle partite della stagione (quanto si supera la propria media pesata per ogni compagno della
+rotazione assente di recente: minimi quadrati), mescolato con B_PARTENZA che vale B_PESO assenze (così con pochi dati
+non si fida), tra 0 e B_MAX. strumenti/correzione_assenze.py usa la stessa funzione.
+
 Probabilità di vittoria (`probabilita`): SIMULAZIONI giri delle partite NBA che mancano, ogni partita estratta da
 una normale con gli xFP del giocatore e la sua deviazione pesata (in corso: per la parte che manca), poi esito come
 calcolo.esito (bonus casa, scarto, supplementari con la panchina in ordine, pari → trasferta).
@@ -38,6 +47,11 @@ PRIOR, PRIOR_FINO = 10.0, 20        # la stagione scorsa vale 10 partite, che ca
 DEV_MINIMA = 0.35                    # senza partite per la deviazione: il 35% della media
 FINITA, SALTATE = "STATUS_FINAL", ("STATUS_POSTPONED", "STATUS_CANCELED")
 FUORI = ("Out", "Suspension")
+
+
+def _adesso():
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc)
 
 
 def quarti(x: float) -> float:
@@ -108,7 +122,108 @@ def trascorso(p: dict) -> float:
     return min(max((per - 1 + (1 - resto)) / 4, 0.0), 0.97)
 
 
-def _giocatore(riga: dict, x: dict | None, giorni: list, partite_giorno: dict, tab: dict, inf: dict, vero: dict) -> dict:
+B_PARTENZA, B_PESO, B_MAX = 1.75, 200.0, 4.0        # 1,75: la stima del 03/12 (strumenti/correzione_assenze.py)
+ROT_MINUTI, ROT_FP, RECENTI = 20.0, 15.0, 10
+_B_CACHE: dict = {}
+
+
+def scarti_assenze(stagione: str, prima=None) -> list[tuple[float, float]]:
+    """[(fantapunti − media pesata, quanti compagni della rotazione assenti di recente)] per ogni partita giocata della
+    stagione (dalla 6ª di ogni giocatore, prima di `prima`). Assente: in squadra in quel periodo, non a referto, della
+    rotazione con le partite fino a lì, e ha giocato in una delle ultime RECENTI della squadra."""
+    import scenari
+    partite = db.q("""SELECT espn_id, casa, trasferta FROM nba_partite WHERE stagione = %s AND tipo = ANY(%s)
+                      AND stato = %s""" + (" AND inizio < %s" if prima else "") + " ORDER BY inizio",
+                   (stagione, [2, 5], FINITA) + ((prima,) if prima else ()), many=True) or []
+    tab = db.q("""SELECT t.partita, t.atleta, t.squadra, t.fp, t.minuti, t.giocato FROM nba_tabellini t
+                  JOIN nba_partite p ON p.espn_id = t.partita
+                  WHERE p.stagione = %s AND p.tipo = ANY(%s) AND p.stato = %s""" + (" AND p.inizio < %s" if prima else ""),
+               (stagione, [2, 5], FINITA) + ((prima,) if prima else ()), many=True) or []
+    per, referto = {}, {}
+    for t in tab:
+        referto.setdefault((t["partita"], t["squadra"]), set()).add(t["atleta"])
+        if t["giocato"] and not (float(t["fp"] or 0) == 0 and not t["minuti"]):
+            per.setdefault((t["partita"], t["squadra"]), {})[t["atleta"]] = (float(t["fp"] or 0), float(t["minuti"] or 0))
+    serie = [(sq, per[(p["espn_id"], sq)], referto.get((p["espn_id"], sq), set()))
+             for p in partite for sq in (p["casa"], p["trasferta"]) if (p["espn_id"], sq) in per]
+    periodi: dict = {}
+    for i, (sq, g, _r) in enumerate(serie):
+        for a in g:
+            periodi[(a, sq)] = (periodi[(a, sq)][0], i) if (a, sq) in periodi else (i, i)
+    per_sq: dict = {}
+    for (a, sq), pp in periodi.items():
+        per_sq.setdefault(sq, []).append((a, pp))
+    cum, storia, giocate, out = {}, {}, {}, []
+    rot = lambda a: a in cum and cum[a][2] >= 3 and cum[a][1] / cum[a][2] >= ROT_MINUTI and cum[a][0] / cum[a][2] >= ROT_FP
+    for i, (sq, g, a_ref) in enumerate(serie):
+        ultime = giocate.get(sq, [])[-RECENTI:]
+        n_ass = sum(1 for a, (p0, p1) in per_sq.get(sq, []) if p0 <= i <= p1 and a not in a_ref and rot(a)
+                    and any(a in gg for gg in ultime))
+        for x, (fp, _mi) in g.items():
+            h = storia.get(x, [])
+            if len(h) >= 5:
+                w = [scenari.peso(len(h) - 1 - j) for j in range(len(h))]
+                out.append((fp - sum(v * q for v, q in zip(h, w)) / sum(w), float(n_ass)))
+        giocate.setdefault(sq, []).append(set(g))
+        for x, (fp, mi) in g.items():
+            storia.setdefault(x, []).append(fp)
+            c = cum.setdefault(x, [0.0, 0.0, 0])
+            c[0] += fp; c[1] += mi; c[2] += 1
+    return out
+
+
+def b_assente(stagione: str, prima=None, partenza: float = B_PARTENZA) -> tuple[float, int]:
+    """(b, quante partite con assenti l'hanno stimato): minimi quadrati mescolati con `partenza`, tra 0 e B_MAX.
+    In memoria per giorno (il bot lo calcola alla prima /xpartita del giorno)."""
+    from datetime import datetime, timezone
+    chiave = (stagione, (prima or datetime.now(timezone.utc)).date(), partenza)
+    if chiave not in _B_CACHE:
+        rr = scarti_assenze(stagione, prima)
+        num = sum(r * f for r, f in rr)
+        den = sum(f * f for _r, f in rr)
+        b = (num + B_PESO * partenza) / (den + B_PESO)
+        _B_CACHE.clear()
+        _B_CACHE[chiave] = (min(max(b, 0.0), B_MAX), sum(1 for _r, f in rr if f))
+    return _B_CACHE[chiave]
+
+
+def compagni_out(squadre: list[str], stagione: str, prima) -> dict[str, list[str]]:
+    """{squadra NBA: [nomi dei compagni della rotazione Out adesso, che hanno giocato in una delle ultime RECENTI]}."""
+    squadre = [x for x in dict.fromkeys(squadre) if x]
+    if not squadre:
+        return {}
+    ultimo = db.q("SELECT MAX(giorno) AS g FROM nba_infortuni", one=True)
+    if not ultimo or not ultimo["g"]:
+        return {}
+    out_ora = {r["atleta"]: r["nome"] for r in (db.q("""SELECT DISTINCT atleta, nome FROM nba_infortuni
+                                                         WHERE giorno = %s AND stato = ANY(%s)""",
+                                                      (ultimo["g"], list(FUORI)), many=True) or [])}
+    if not out_ora:
+        return {}
+    res: dict[str, list[str]] = {}
+    for sq in squadre:
+        ultime = db.q("""SELECT espn_id FROM nba_partite WHERE stagione = %s AND tipo = ANY(%s) AND stato = %s
+                         AND %s IN (casa, trasferta) AND inizio < %s ORDER BY inizio DESC LIMIT %s""",
+                      (stagione, [2, 5], FINITA, sq, prima, RECENTI), many=True) or []
+        recenti = {r["atleta"] for r in (db.q("""SELECT DISTINCT atleta FROM nba_tabellini WHERE partita = ANY(%s)
+                                                  AND squadra = %s AND giocato AND minuti > 0""",
+                                               ([u["espn_id"] for u in ultime], sq), many=True) or [])}
+        cand = [a for a in recenti if a in out_ora]
+        if not cand:
+            continue
+        medie = db.q("""SELECT t.atleta, AVG(t.minuti) AS mi, AVG(t.fp) AS fp, COUNT(*) AS n FROM nba_tabellini t
+                        JOIN nba_partite p ON p.espn_id = t.partita
+                        WHERE t.atleta = ANY(%s) AND p.stagione = %s AND p.tipo = ANY(%s) AND p.inizio < %s
+                          AND t.giocato AND t.minuti > 0 GROUP BY t.atleta""", (cand, stagione, [2, 5], prima), many=True) or []
+        rot = [out_ora[m["atleta"]] for m in medie
+               if m["n"] >= 3 and float(m["mi"]) >= ROT_MINUTI and float(m["fp"]) >= ROT_FP]
+        if rot:
+            res[sq] = sorted(rot)
+    return res
+
+
+def _giocatore(riga: dict, x: dict | None, giorni: list, partite_giorno: dict, tab: dict, inf: dict, vero: dict,
+               bonus_out: float = 0.0) -> dict:
     """{vere: [fp], attese: [(media, dev)], fuori} di un giocatore nella giornata; aggiunge gli xFP alle celle."""
     a, sq = riga["_a"], riga["nba"]
     fuori = inf.get(a) in FUORI
@@ -126,12 +241,12 @@ def _giocatore(riga: dict, x: dict | None, giorni: list, partite_giorno: dict, t
         if fuori or not x:
             continue
         if p["stato"] == "STATUS_SCHEDULED":
-            attese.append((x["mu"], x["sd"]))
-            cella["x"] = tp(quarti(x["mu"]))
+            attese.append((x["mu"] + bonus_out, x["sd"]))
+            cella["x"] = tp(quarti(x["mu"] + bonus_out))
         else:                                             # in corso: i punti di adesso più la parte che manca
             f = trascorso(p)
             ora = float(t["fp"] or 0) if t and t.get("giocato") else 0.0
-            attese.append((ora + x["mu"] * (1 - f), x["sd"] * math.sqrt(1 - f)))
+            attese.append((ora + (x["mu"] + bonus_out) * (1 - f), x["sd"] * math.sqrt(1 - f)))
     return {"vere": vere, "attese": attese, "fuori": fuori, "vero": vero}
 
 
@@ -147,13 +262,14 @@ def _estrai(g: dict, rng: random.Random) -> float:
     return sum(v) / len(v)
 
 
-def squadra(sq: dict, sq_calc: dict, c: dict, giorni, partite_giorno, tab, inf, x: dict) -> dict:
+def squadra(sq: dict, sq_calc: dict, c: dict, giorni, partite_giorno, tab, inf, x: dict, assenti: dict | None = None) -> dict:
     """Titolari e panchina attesi di una squadra (FADD prevista compresa); scrive conta e tag nelle righe."""
     righe = sq["righe"]
     gg = []
     for i, riga in enumerate(righe):
         a = riga["_a"]
-        g = _giocatore(riga, x.get(a), giorni, partite_giorno, tab, inf, (c["punti"].get(a) or {}) if a else {}) \
+        extra = (assenti or {}).get("b", 0.0) * len((assenti or {}).get(riga.get("nba"), []))
+        g = _giocatore(riga, x.get(a), giorni, partite_giorno, tab, inf, (c["punti"].get(a) or {}) if a else {}, extra) \
             if a else {"vere": [], "attese": [], "fuori": False, "vero": {}}
         g["fisso"] = _atteso(g) if a else 0.0
         g["riga"], g["titolare"] = riga, i < 5
@@ -226,7 +342,15 @@ def applica(d: dict, *, s, n, giorni, partite_giorno, tab, inf, c, r, bonus, ora
     x = xfp(atleti, s, ora)
     adesso = [sq["punti"] for sq in d["squadre"]] if d["stato"] != "da giocare" else None
     calc = (r["sc"], r["st"])
-    sq_x = [squadra(sq, calc[i], c, giorni, partite_giorno, tab, inf, x) for i, sq in enumerate(d["squadre"])]
+    # v7.50.0: compagni della rotazione Out di recente, +b a partita per ciascuno (b stimato ogni giorno)
+    try:
+        assenti = compagni_out([rg.get("nba") for sq in d["squadre"] for rg in sq["righe"] if rg["_a"]], s, ora or _adesso())
+        b_out, n_b = b_assente(s) if assenti else (0.0, 0)
+    except Exception as err:                               # la correzione non deve mai fermare /xpartita
+        logger.warning("/xpartita, compagni Out: %s", err)
+        assenti, b_out, n_b = {}, 0.0, 0
+    sq_x = [squadra(sq, calc[i], c, giorni, partite_giorno, tab, inf, x, {**assenti, "b": b_out})
+            for i, sq in enumerate(d["squadre"])]
     pc, pt = probabilita(sq_x[0], sq_x[1], float(bonus), seme=f"{s}-{n}-{d['squadre'][0]['id']}-{d['aggiornato']}")
     for i, (sq, sx) in enumerate(zip(d["squadre"], sq_x)):
         b = float(bonus) if i == 0 else 0.0
@@ -242,6 +366,10 @@ def applica(d: dict, *, s, n, giorni, partite_giorno, tab, inf, c, r, bonus, ora
                         "stagione conta anche la media della stagione scorsa, sempre meno fino a 20 partite giocate), al quarto. "
                         "Punti effettivi attesi = la media delle sue partite della giornata, quelle giocate coi punti veri e "
                         "quelle da giocare con gli xFP; chi è Out adesso non gioca quelle che mancano.")
+    if assenti and b_out:
+        quali = "; ".join(f"{sq}: {'mancano' if len(v) > 1 else 'manca'} {', '.join(v)}" for sq, v in sorted(assenti.items()))
+        d["note"].insert(1, f"Compagni Out: +{tp(b_out)} a partita per ogni compagno della rotazione assente che ha giocato in "
+                            f"una delle ultime {RECENTI} della sua squadra (b stimato oggi su {n_b} partite con assenti). {quali}.")
     d["note"].append(f"Probabilità di vittoria: la percentuale su {quante} simulazioni delle partite rimaste, ognuna attorno "
                      "agli xFP del giocatore con la sua variabilità (bonus casa, scarto e supplementari compresi). È una "
                      "proiezione, non un risultato.")

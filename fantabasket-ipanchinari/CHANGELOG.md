@@ -230,3 +230,7 @@ Primo rilascio: panchine e quintetti.
 ## v48b (2026-12-01, progettone v7.47.3b)
 
 - `/quintetto_admin` coi bottoni (Luca, 01/12: «ho messo i vuoti» ma l'editor mostrava il quintetto pieno): nella formazione della giornata in corso cambia **solo il ruolo toccato** (prima ricopiava tutto il quintetto, e una correzione come la PF vuota si sarebbe persa); se la formazione è diversa dal quintetto l'editor la mostra sotto, con ◀ sui ruoli diversi
+
+## v49 (2026-12-03, progettone v7.49.0)
+
+- Telegram giù col bot acceso (Luca, 03/12): ogni 5 minuti il controllo come in loucabot (`shared/sentinella.py`), avviso sul canale di log quando torna, con la durata vera

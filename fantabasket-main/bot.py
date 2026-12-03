@@ -123,6 +123,20 @@ async def post_stop(application):
     await backup_shutdown(application)
 
 
+# v7.49.0 (Luca, 03/12): Telegram giù col bot acceso e job giornalieri saltati, come in loucabot (shared/sentinella.py)
+SENTINELLA = None
+NOMI_JOB = {"cam_thomas": "Cam Thomas exception", "backup_00": "backup di mezzanotte", "backup_12": "backup di mezzogiorno",
+            "promemoria_deadline_ruoli": "promemoria della deadline dei ruoli", "report_ruoli": "report dei ruoli",
+            "watch_report": "report della watchlist", "report_posizioni": "report delle posizioni",
+            "salute": "controllo di salute", "scadenza_diritti": "scadenza dei diritti"}
+
+
+async def _log_main(bot, testo: str):
+    canale = settings.load_globals().get("log_channel_id_main")
+    if canale:
+        await bot.send_message(chat_id=canale, text=testo)
+
+
 async def post_init(application):
     """Registra i comandi (filtrati per fase) con scope appropriato all'avvio."""
     import comandi
@@ -143,6 +157,13 @@ async def post_init(application):
             )
         except Exception as e:
             logger.warning("Notifica avvio fallita: %s", e)
+    if SENTINELLA is not None:                     # v7.49.0: i job giornalieri saltati mentre il bot era giù
+        try:
+            nomi = SENTINELLA.recupera(application)
+            if nomi:
+                await _log_main(application.bot, SENTINELLA.testo_recuperati(nomi))
+        except Exception as e:
+            logger.warning("Recupero dei job saltati: %s", e)
 
 
 async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
@@ -458,7 +479,13 @@ def main():
     app.job_queue.run_repeating(job_panchine_mancanti, interval=120, first=75)
     from handlers.decadimento import job_cam_thomas              # v7.30.0: Cam Thomas exception riconosciuta
     from datetime import time as _dtime
-    app.job_queue.run_daily(job_cam_thomas, time=_dtime(9, 10, tzinfo=ROME))
+    global SENTINELLA
+    from shared.sentinella import Sentinella
+    from database import _q as _q_sent
+    SENTINELLA = Sentinella("bot principale", controllo=lambda: attesa_telegram.risponde(token), q=_q_sent, prefisso="main:",
+                            avvisa=_log_main, nomi=NOMI_JOB)
+    giorn = lambda nome, ora, job: SENTINELLA.giornaliero(app, nome, ora, job)    # run_daily che si recupera
+    giorn("cam_thomas", _dtime(9, 10, tzinfo=ROME), job_cam_thomas)
 
     # Backup giornaliero ogni 12 ore
     from datetime import time as dtime
@@ -466,14 +493,11 @@ def main():
     def _ora(nome):                       # orari dei job in settings.json («orari»), default in shared/regole.py
         return _rg.orario(nome).replace(tzinfo=ROME)
     for ora in [0, 12]:
-        app.job_queue.run_daily(
-            backup_giornaliero,
-            time=dtime(ora, 0, tzinfo=ROME),
-        )
+        giorn(f"backup_{ora:02d}", dtime(ora, 0, tzinfo=ROME), backup_giornaliero)
     # Dichiarazione ruoli: promemoria deadline (10:00) e report sul canale log (17:00)
     from handlers.ruoli import job_promemoria_deadline, job_report_giornaliero
-    app.job_queue.run_daily(job_promemoria_deadline, time=_ora("promemoria_deadline_ruoli"))
-    app.job_queue.run_daily(job_report_giornaliero,  time=_ora("report_ruoli"))
+    giorn("promemoria_deadline_ruoli", _ora("promemoria_deadline_ruoli"), job_promemoria_deadline)
+    giorn("report_ruoli", _ora("report_ruoli"), job_report_giornaliero)
     # Ruoli in regular season: estrazione per le dichiarazioni scadute (48h)
     from handlers.ruoli_rs import job_scadenze
     app.job_queue.run_repeating(job_scadenze, interval=900, first=120)
@@ -504,13 +528,13 @@ def main():
     # Watchlist (v7.8.0): gli avvisi ogni 5 minuti, il report della notte alle 9:30 (orari.watch_report)
     from handlers.watchlist import job_avvisi as _watch_avvisi, job_report as _watch_report
     app.job_queue.run_repeating(_watch_avvisi, interval=300, first=90)
-    app.job_queue.run_daily(_watch_report, time=_ora("watch_report"))
+    giorn("watch_report", _ora("watch_report"), _watch_report)
     # Date di nascita mancanti: report al dev il lunedì alle 9:30
     from handlers.nascite import job_report_nascite
     app.job_queue.run_daily(job_report_nascite, time=_ora("report_nascite"), days=(1,))  # PTB: 0 = domenica, 1 = lunedì
     # Posizioni eleggibili mancanti dei giocatori sotto contratto: ogni mattina, solo se l'elenco cambia (lunedì comunque)
     from handlers.posizioni import job_report_posizioni
-    app.job_queue.run_daily(job_report_posizioni, time=_ora("report_posizioni"))
+    giorn("report_posizioni", _ora("report_posizioni"), job_report_posizioni)
     # Spalmature di free agent (possibili ritirati): il 1° di ogni mese alle 9:45 al gruppo admin
     from handlers.spalmature import job_report_spalmature
     app.job_queue.run_monthly(job_report_spalmature, when=_ora("report_spalmature"), day=1)
@@ -518,12 +542,11 @@ def main():
     # v7.43.0: il controllo di salute (handlers/salute.py) comprende la coerenza: i 🔴 ogni notte, il lunedì anche i 🟡
     # e la prova di ripristino del backup
     from handlers.salute import job_salute
-    app.job_queue.run_daily(job_salute, time=_ora("coerenza"))
+    giorn("salute", _ora("coerenza"), job_salute)
     # Check scadenza diritti ogni mattina alle 9:00
-    app.job_queue.run_daily(
-        check_scadenza_diritti,
-        time=_ora("scadenza_diritti"),
-    )
+    giorn("scadenza_diritti", _ora("scadenza_diritti"), check_scadenza_diritti)
+    from datetime import timedelta as _td
+    app.job_queue.run_repeating(SENTINELLA.job, interval=_td(minutes=5), first=300)   # v7.49.0: Telegram giù col bot acceso
 
     app.add_handler(TypeHandler(Update, _guest_handler), group=99)
 

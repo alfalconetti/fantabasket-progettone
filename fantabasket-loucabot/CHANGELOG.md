@@ -827,3 +827,7 @@ Il calcolo dei fantapunti.
 ## v173 (2026-12-03, progettone v7.48.1)
 
 - **«Telegram non rispondeva … (5 min)»** (Luca, 03/12: «non è strano siano sempre di 5 minuti?»): i 5 minuti erano il passo della sentinella, non la durata. Ora prima di dire giù riprova 3 volte ogni 20 secondi (un timeout di un attimo non conta più), da giù riprova ogni 20 secondi e la durata è quella vera; un'interruzione sotto i 2 minuti senza job da rifare resta solo nel log del container
+
+## v174 (2026-12-03, progettone v7.50.0)
+
+- **`/xpartita` coi compagni Out** (Luca, 03/12; provato con `strumenti/correzione_assenze.py`: nelle partite con un compagno della rotazione assente la media pesata sottostimava di ~2 punti, con la correzione la distorsione va a 0): +b a partita per ogni compagno della rotazione Out che ha giocato in una delle ultime 10 della sua squadra; b dinamico, stimato ogni giorno sulla stagione (~1,75 a inizio dicembre), mescolato con la partenza quando i dati sono pochi, tra 0 e 4. Nota con b e chi manca

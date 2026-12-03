@@ -252,7 +252,14 @@ def main():
 
     # Check cap stagionale: ogni giorno alle 13:00
     from shared import regole as _rg
-    app.job_queue.run_daily(check_cap_stagionale, time=_rg.orario("check_cap_stagionale").replace(tzinfo=rome))
+    # v7.49.0 (Luca, 03/12): Telegram giù col bot acceso, come in loucabot (shared/sentinella.py): il controllo del cap
+    # stagionale saltato si rifà al ritorno e all'avvio (job_eseguiti sul PostgreSQL; senza PostgreSQL solo l'avviso)
+    from shared.sentinella import Sentinella
+    sentinella = Sentinella("bot aste", controllo=lambda: attesa_telegram.risponde(TOKEN),
+                            q=pg_client.q if pg_client.pg_disponibile() else None, prefisso="aste:", avvisa=_send_log,
+                            nomi={"check_cap_stagionale": "controllo del cap stagionale"})
+    sentinella.giornaliero(app, "check_cap_stagionale", _rg.orario("check_cap_stagionale").replace(tzinfo=rome), check_cap_stagionale)
+    app.job_queue.run_repeating(sentinella.job, interval=timedelta(minutes=5), first=300)
 
     # Validazione numero_teams vs teams.json all'avvio
     import teams as _tm_check
@@ -269,6 +276,12 @@ def main():
         # fase la cambia il bot principale
         from comandi import registra_comandi
         await registra_comandi(app.bot, forza=True)
+        try:                                          # v7.49.0: i job giornalieri saltati mentre il bot era giù
+            nomi = sentinella.recupera(app)
+            if nomi:
+                await _send_log(app.bot, sentinella.testo_recuperati(nomi))
+        except Exception as e:
+            logger.warning("Recupero dei job saltati: %s", e)
 
     from comandi import job_aggiorna_comandi
     app.job_queue.run_repeating(job_aggiorna_comandi, interval=300, first=300)

@@ -728,3 +728,7 @@ Niente cambia per chi usa il bot: codice spostato senza modifiche.
 ## v86 (2026-11-27, progettone v7.38.1)
 
 - **`/annulla_firma_asta ID [ore]`** (admin; Luca, 27/11): la firma di un'asta FA conclusa si annulla e l'asta torna aperta con l'offerta in testa di prima e una nuova scadenza (18 ore). Anteprima e conferma; via contratto e movimento su PostgreSQL, ruolo della firma tolto, contratto del bot aste tolto; canale principale e delle aste, GM, chi segue l'asta, registro, foglio. Non dopo altri movimenti del giocatore né per le RFA
+
+## v87 (2026-12-03, progettone v7.49.0)
+
+- Telegram giù col bot acceso (Luca, 03/12: «non dovevano averlo tutti?»): ogni 5 minuti il controllo come in loucabot (`shared/sentinella.py`), avviso sul canale di log quando torna con la durata vera; il controllo del cap stagionale saltato si rifà al ritorno e all'avvio
