@@ -37,6 +37,8 @@ def _token() -> str:
 async def post_init(app):
     from comandi import registra_comandi
     await registra_comandi(app.bot)
+    import handlers
+    await handlers.al_avvio(app.bot)                  # le sfide 1 contro 1 rimaste aperte: annullate
     if config.canale_log():
         try:
             await app.bot.send_message(chat_id=config.canale_log(),

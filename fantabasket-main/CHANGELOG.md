@@ -2536,3 +2536,11 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 - Primo gioco **Higher or lower**: attuale (fantamedia della stagione) e storica (picco e media in carriera, Basketball-Reference dal 1979-80, top N per epoca); serie, record, pari = giusto; una partita aperta per GM, anche nel gruppo coi bottoni solo suoi.
 - Soglie dei giochi cambiabili dal dev (`/dev_giochi`, `/dev_giochi_imposta`).
 - `docker-compose.yml`: servizio `giochi` e secret `bot_token_giochi`. Prova `giochi_hol`.
+
+## v8.0.1 (2026-12-06)
+
+- **/start nei gruppi** (Luca, 06/12): `/start` senza `@nomebot` nel gruppo della lega (e negli altri gruppi e canali, gruppo admin compreso) non lo prende più nessun bot, che prima rispondevano tutti insieme; `/start@nomebot` risponde solo quel bot, in privato tutto come prima (`shared/solo_gruppo_admin.py`, tutti i bot). Prova `solo_gruppo_admin` anche su QF Games.
+
+## v8.1.0 (2026-12-06)
+
+- **QF Games v2: 1 contro 1** (Luca, 06/12), solo nel gruppo, dalla scheda del gioco («⚔️ 1 contro 1» accanto alla modalità): sfida aperta (il primo GM che accetta, 10 minuti), una card sola in tempo reale con gli stessi giocatori, 60 secondi a round col conto alla rovescia, avanti quando hanno risposto tutti e due, uno solo giusto vince, tutti e due sbagliati pari; la serie conta per il record; vinte-perse-pari in `/classifica_giochi` (`fantabasket-giochi/sfide.py`, tabella `giochi_sfide`). Prova `giochi_sfide`.

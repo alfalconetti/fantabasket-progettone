@@ -14,20 +14,22 @@
 | `handlers.py` | menu, schede, classifiche, comandi e bottoni |
 | `comandi.py` | il menu «/» (GM e dev) |
 | `giochi/__init__.py` | `GIOCHI`: l'elenco dei giochi (un modulo per gioco) |
-| `giochi/hol.py`, `hol.typ` | Higher or lower: giocatori, partita, card |
+| `giochi/hol.py`, `hol.typ` | Higher or lower: giocatori, partita, card (anche della sfida) |
+| `sfide.py` | 1 contro 1: stato e regole della sfida, per ogni gioco |
 
 ## 2. Database
 
 - `giochi_partite`: una riga per partita (`gioco`, `modo`, `uid`, `team_id`, chat e messaggio, `seme`, `passo`, `serie`,
   i due giocatori `a`/`b`, `visti`, `fase` domanda/avanti/fine, `stato` aperta/finita/abbandonata).
 - `giochi_record`: record per (`uid`, `gioco`, `modo`).
+- `giochi_sfide` (v8.1.0): una riga per sfida: chat, messaggio della sfida aperta (`lobby_id`) e card (`card_id`), i due GM, seme, round, `stato_gioco` (JSON del gioco), risposte del round `r1`/`r2`, giuste `g1`/`g2`, `punti1`/`punti2` (la serie di ognuno), `fase` attesa → domanda ⇄ rivelata → finita (o scaduta, ritirata, annullata), `esito` 1/2/pari, `scadenza` (della sfida aperta o del round).
 - `giochi_impostazioni`: le soglie cambiate dal dev (chiave, valore JSON, chi, quando); le altre hanno il valore di partenza.
 
 ## 3. Aggiungere un gioco
 
 Un modulo in `giochi/` con `GIOCO`, `NOME`, `EMOJI`, `DESCRIZIONE`, `MODI`, `classifica(modo)` e `record(uid, modo)`,
 registrato in `giochi/__init__.py`; i suoi bottoni in `handlers.py` (prefisso suo) e le sue soglie in `impostazioni.DEFAULT`.
-Menu, scheda e classifiche lo prendono da `GIOCHI`.
+Menu, scheda e classifiche lo prendono da `GIOCHI`. Per il 1 contro 1 il gioco dà anche `segna_record`, `bottoni_risposta`, `sfida_inizio`, `sfida_giusto`, `sfida_avanti`, `sfida_risposta`, `sfida_carta` (vedi `hol.py`): `sfide.py` e i bottoni `sf:` sono gli stessi per tutti i giochi.
 
 ## 4. Higher or lower (`giochi/hol.py`)
 
@@ -41,6 +43,13 @@ Menu, scheda e classifiche lo prendono da `GIOCHI`.
 - Partita: seme casuale, scelta con `Random(f"{seme}:{passo}")` (stessa sequenza a parità di seme: servirà per l'1 contro 1),
   ultimi 40 giocatori esclusi. La risposta è un `UPDATE … RETURNING` sulla fase: due tocchi non contano due volte.
 
+## 4b. 1 contro 1 (`sfide.py`, v8.1.0)
+
+- Lancio dalla scheda nel gruppo (`qf:s:GIOCO:MODO`), messaggio con `sf:ok:ID` (accetta, il primo GM diverso da chi l'ha lanciata) e `sf:no:ID` (ritira). Poi la card con `sf:r:ID:ROUND:su|giu`.
+- Ogni passaggio è un UPDATE condizionato su fase e round (risposta una volta, round chiuso una volta sola anche se il tempo scade insieme all'ultima risposta).
+- Tempo: task asyncio del processo (`handlers._orologio`, `_scadenza_lobby`): 60 s a round (`sfide.SECONDI`), didascalia ogni 10 (`OGNI`), 10 minuti per accettare (`LOBBY`), 4 s con la risposta in vista (`PAUSA`). All'avvio `handlers.al_avvio` annulla le sfide rimaste aperte e lo scrive sul messaggio.
+- Stessa sequenza di una partita da solo con lo stesso seme (`Random(f"{seme}:{passo}")`).
+
 ## 5. Comandi dev
 
 - `/dev_giochi`: le impostazioni (cambiate o di partenza) e quanti giocatori ci sono in ogni modalità.
@@ -51,8 +60,8 @@ Menu, scheda e classifiche lo prendono da `GIOCHI`.
 
 ## 6. Prove
 
-`bash tests/run.sh giochi_hol` (gira dopo loucabot e il principale: usa le loro tabelle).
+`bash tests/run.sh giochi_hol giochi_sfide` (girano dopo loucabot e il principale: usa le loro tabelle).
 
 ## 7. Da fare
 
-- 1 contro 1: stessa sequenza (stesso seme), vince chi va più lontano.
+- Altri giochi.

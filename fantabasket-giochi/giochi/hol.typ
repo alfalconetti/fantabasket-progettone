@@ -15,6 +15,8 @@
 #set text(font: ("Liberation Sans", "Noto Color Emoji"), size: 9pt, fill: crema)
 
 #let esito = dati.at("esito", default: none)
+// 1 contro 1 (v8.1.0): i due GM sulla stessa card, in tempo reale; si va avanti quando hanno risposto tutti e due
+#let sfida = dati.at("sfida", default: none)
 #let pillola(t, pieno) = box(fill: if pieno { rosso } else { none }, stroke: if pieno { none } else { 1pt + grigio },
   radius: 20pt, inset: (x: 8pt, y: 4pt), text(8pt, weight: "bold", fill: if pieno { white } else { grigio }, tracking: 0.8pt)[#t])
 
@@ -23,7 +25,8 @@
   #grid(columns: (1fr, auto), align: (left + horizon, right + horizon),
     [#text(8pt, weight: "bold", fill: rosso, tracking: 2pt)[QF GAMES]#h(8pt)#text(13pt, weight: "bold", fill: white)[#upper(dati.gioco)] \
      #v(2pt) #text(8.5pt, fill: grigio)[#dati.modo]],
-    [#pillola("SERIE " + str(dati.serie), true) #h(4pt) #pillola("RECORD " + str(dati.record), false)])
+    if sfida == none [#pillola("SERIE " + str(dati.serie), true) #h(4pt) #pillola("RECORD " + str(dati.record), false)]
+    else [#pillola("SFIDA 1 VS 1", true) #h(4pt) #pillola("ROUND " + str(sfida.round), false)])
 ]
 
 #let foto(g, anello) = box(width: 84pt, height: 84pt, radius: 50%, clip: true, fill: white.transparentize(85%), stroke: 3pt + anello,
@@ -61,6 +64,24 @@
     align(center, text(12pt, weight: "bold", fill: verde)[✅ #dati.risposta])
   } else {
     align(center, text(12pt, weight: "bold", fill: rosa)[❌ #dati.risposta])
+  }
+  #if sfida != none {
+    let chip(g) = {
+      let (fondo, bordo, segno, t) = if g.stato == "attesa" { (none, grigio, "⏳", "deve rispondere") }
+        else if g.stato == "risposto" { (nero2, crema, "✔️", "ha risposto") }
+        else if g.stato == "giusto" { (verde, verde, "✅", g.at("testo", default: "giusto")) }
+        else { (rosso_scuro, rosa, "❌", g.at("testo", default: "sbagliato")) }
+      box(width: 100%, fill: fondo, stroke: 1.2pt + bordo, radius: 6pt, inset: (x: 10pt, y: 7pt),
+        grid(columns: (auto, 1fr, auto), column-gutter: 6pt, align: horizon,
+          text(11pt)[#segno], text(10pt, weight: "bold", fill: white)[#upper(g.nome)],
+          text(8.5pt, fill: if g.stato == "attesa" { grigio } else { crema })[#t]))
+    }
+    v(10pt)
+    grid(columns: (1fr, 1fr), column-gutter: 10pt, ..sfida.giocatori.map(chip))
+    if sfida.at("verdetto", default: none) != none {
+      v(10pt)
+      align(center, box(fill: rosso, radius: 6pt, inset: (x: 14pt, y: 7pt), text(12pt, weight: "bold", fill: white)[🏆 #sfida.verdetto]))
+    }
   }
   #v(8pt)
   #text(6.5pt, fill: grigio)[#dati.fonte]

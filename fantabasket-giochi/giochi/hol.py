@@ -13,8 +13,10 @@ Modalità:
   `hol.storica.min_stagioni` stagioni nella top N per fantamedia dell'anno, N secondo `hol.storica.fasce`.
 Le partite di una stagione sono quelle di chi ne ha giocate di più quell'anno (le partite di una squadra).
 
-Ogni partita ha un seme: la sequenza dei giocatori viene da lì (random.Random(seme:passo)), così il futuro 1 contro 1
-potrà dare a due GM gli stessi giocatori.
+Ogni partita ha un seme: la sequenza dei giocatori viene da lì (random.Random(seme:passo)).
+
+1 contro 1 (v8.1.0, sfide.py): le funzioni sfida_* danno a sfide.py lo stato del gioco (i due giocatori in campo e i
+già visti), dicono se una risposta è giusta, passano al round dopo con la stessa sequenza del seme e fanno la card.
 """
 import datetime
 import json
@@ -224,6 +226,9 @@ def _segna_record(uid: int, team_id: str | None, modo: str, serie: int) -> int:
     return int(r["record"])
 
 
+segna_record = _segna_record                  # per sfide.py
+
+
 def nuova(uid: int, team_id: str | None, modo: str, chat_id: int | None, seme: str | None = None) -> dict:
     """Una partita nuova (quella aperta di prima si chiude: una per GM). → la riga della partita."""
     if modo not in MODI:
@@ -294,6 +299,64 @@ def avanti(pid: int, uid: int) -> dict:
     if not q:
         raise Errore("Questa partita è già andata avanti.")
     return q
+
+
+# ── 1 contro 1 (sfide.py) ──────────────────────────────────────────────────────
+
+def sfida_inizio(modo: str, seme: str) -> dict:
+    """Lo stato del primo round: gli stessi due giocatori che darebbe nuova() con lo stesso seme."""
+    chiavi = sorted(giocatori(modo))
+    if len(chiavi) < 2:
+        raise Errore("Non ci sono abbastanza giocatori per questa modalità.")
+    rng = random.Random(f"{seme}:0")
+    a = rng.choice(chiavi)
+    return {"a": a, "b": _scegli(chiavi, rng, [a]), "visti": [a]}
+
+
+def _coppia(modo: str, st: dict) -> tuple[dict, dict]:
+    pool = giocatori(modo)
+    A, B = pool.get(st["a"]), pool.get(st["b"])
+    if not A or not B:
+        raise Errore("I giocatori in gioco sono cambiati (nuovo giorno o soglie nuove): sfida annullata.")
+    return A, B
+
+
+def sfida_giusto(modo: str, st: dict, verso: str | None) -> tuple[bool, bool]:
+    """(giusto, pari) per una risposta «su»/«giu»; None (tempo scaduto) è sbagliata, anche a pari valore."""
+    A, B = _coppia(modo, st)
+    pari = B["v"] == A["v"]
+    return (verso == "su" and B["v"] >= A["v"]) or (verso == "giu" and B["v"] <= A["v"]), pari
+
+
+def sfida_avanti(modo: str, st: dict, seme: str, passo: int) -> dict:
+    """Il round dopo (passo = quello appena giocato, da 0): come avanti() della partita da solo."""
+    chiavi = sorted(giocatori(modo))
+    visti = (list(st.get("visti") or []) + [st["b"]])[-VISTI:]
+    rng = random.Random(f"{seme}:{passo + 1}")
+    return {"a": st["b"], "b": _scegli(chiavi, rng, visti + [st["b"]]), "visti": visti}
+
+
+def sfida_risposta(modo: str, verso: str | None) -> str:
+    if verso is None:
+        return "tempo scaduto"
+    alto, basso = ("più alta", "più bassa") if FEMMINILE[modo] else ("più alto", "più basso")
+    return alto if verso == "su" else basso
+
+
+def sfida_carta(modo: str, st: dict, sfida: dict, nomi: tuple[str, str], rivelata: bool) -> dict:
+    """I dati della card della sfida. `sfida` per hol.typ: round, giocatori (nome, stato, testo), verdetto."""
+    A, B = _coppia(modo, st)
+    d = {"gioco": NOME, "modo": f"{etichetta(modo)} · {nomi[0]} contro {nomi[1]}", "serie": 0, "record": 0,
+         "a": _scheda(A), "b": _scheda(B), "fonte": fonte(modo), "sfida": sfida}
+    if not rivelata:
+        d["domanda"] = domanda(modo, B["nome"])
+        return d
+    alto, basso = ("più alta", "più bassa") if FEMMINILE[modo] else ("più alto", "più basso")
+    if B["v"] == A["v"]:
+        d.update(esito="giusto", risposta=f"Pari: {B['valore']} tutti e due")
+    else:
+        d.update(esito="giusto", risposta=f"Era {alto if B['v'] > A['v'] else basso}")
+    return d
 
 
 # ── la card ────────────────────────────────────────────────────────────────────

@@ -25,6 +25,7 @@ Progetto hobbistico, sviluppato con [Claude](https://claude.ai) (Anthropic).
 
 - `/giochi` (o `/start`): il menu dei giochi; ogni gioco ha la sua scheda con le modalità e i tuoi record.
 - `/hol [attuale|picco|media]`: Higher or lower subito.
-- `/classifica_giochi`: i record di tutti, per gioco e modalità.
+- `/classifica_giochi`: i record di tutti, per gioco e modalità, e le sfide 1 contro 1 (vinte-perse-pari).
+- ⚔️ **1 contro 1**, solo nel gruppo: dalla scheda del gioco, accanto alla modalità.
 
 Guide: `docs/guida_gm.md` (per i GM), `docs/guida_dev.md` (codice, tabelle, impostazioni).

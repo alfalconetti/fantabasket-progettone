@@ -18,6 +18,7 @@ BOT = {
     "fantabasket-loucabot": ({"classifica", "partita", "giornata", "calendario", "live_results", "player", "live"},
                              {"calcola", "ricalcola", "ricontrolla", "tanking", "fantapunti", "set_valid_status",
                               "congela", "storico_calcolo", "controllo_notte", "dev", "reboot", "update"}),
+    "fantabasket-giochi": ({"giochi", "hol", "classifica_giochi", "guida"}, {"dev_giochi", "dev_giochi_imposta", "dev_log", "reboot"}),
     "fantabasket-klra": ({"sistemi", "classifica", "partita", "giornata", "top", "confronta", "pdf_giornata", "calendario"},
                          {"klra_verifica"}),
 }
@@ -62,7 +63,11 @@ ok(prova("/calcola", "channel", -3003) == "fermo", "comando admin in un canale: 
 ok(prova("/calcola 3", "supergroup", ADMIN) == "passa", "nel gruppo admin passa")
 ok(prova("/calcola 3", "private", 7) == "passa", "in privato passa (il comando controlla da sé chi è admin)")
 ok(prova("/classifica", "supergroup", -2002) == "passa", "comando pubblico nel gruppo della lega: passa")
-ok(prova("/start", "supergroup", -2002) == "passa" and prova("/annulla", "supergroup", -2002) == "passa", "/start e /annulla sempre")
+ok(prova("/annulla", "supergroup", -2002) == "passa", "/annulla sempre")
+ok(prova("/start", "supergroup", -2002) == "fermo" and prova("/START", "group", -2002) == "fermo" and prova("/start", "supergroup", ADMIN) == "fermo"
+   and prova("/start", "channel", -3003) == "fermo", "v8.0.1: /start senza @nomebot nei gruppi (anche admin) e nei canali: nessun bot risponde")
+ok(prova("/start@loucabot", "supergroup", -2002) == "passa" and prova("/start", "private", 7) == "passa"
+   and prova("/start abc123", "private", 7) == "passa", "/start@nomebot nel gruppo passa (solo a quel bot); in privato sempre, anche coi deep link")
 ok(prova("ciao /calcola", "supergroup", -2002) == "passa", "un messaggio che non è un comando non si tocca")
 g2 = S.guardia({"classifica"}, lambda: None)
 try:

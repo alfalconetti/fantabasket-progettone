@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 def liste_comandi() -> dict:
     gm = [BotCommand("giochi", "I giochi della lega"),
           BotCommand("hol", "Higher or lower [attuale|picco|media]"),
-          BotCommand("classifica_giochi", "I record di tutti"),
+          BotCommand("classifica_giochi", "Record e sfide 1 contro 1"),
           BotCommand("guida", "Come si gioca")]
     dev = gm + [BotCommand("dev_giochi", "Impostazioni dei giochi e giocatori in gioco"),
                 BotCommand("dev_giochi_imposta", "Cambia un'impostazione: CHIAVE VALORE"),

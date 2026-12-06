@@ -8,7 +8,7 @@ Il bot dei giochi della lega. Ci giocano solo i 24 GM, in privato col bot e anch
 |---|---|
 | `/giochi` | il menu: scegli il gioco, poi la modalità |
 | `/hol [modalità]` | Higher or lower subito (`attuale`, `picco`, `media`; senza, `attuale`) |
-| `/classifica_giochi` | i record di tutti, per gioco e modalità |
+| `/classifica_giochi` | i record di tutti, per gioco e modalità, e le sfide 1 contro 1 |
 | `/guida` | questa guida in breve |
 
 ## ↕️ Higher or lower
@@ -33,3 +33,14 @@ Nella storica ci sono i giocatori di ieri e di oggi (dati Basketball-Reference d
 
 - Una partita aperta per GM: se ne inizi un'altra, quella di prima si chiude (il record resta).
 - Nel gruppo i bottoni li può toccare solo chi ha iniziato la partita.
+
+## ⚔️ 1 contro 1
+
+Solo nel gruppo della lega. Da `/giochi` → il gioco → **⚔️ 1 contro 1** accanto alla modalità.
+- È una **sfida aperta**: il primo GM che tocca **Accetto** gioca contro di te. Se nessuno accetta in 10 minuti scade; puoi ritirarla prima.
+- Una card sola nel gruppo, gli stessi giocatori per tutti e due. Ogni round ha **60 secondi** (il tempo che resta è sotto la card).
+- Si va avanti solo quando avete risposto **tutti e due**. Quello che ha scelto l'altro non si vede finché il round non è chiuso; chi non risponde in tempo sbaglia.
+- Tutti e due giusti: round dopo. Uno solo giusto: **vince lui**. Tutti e due sbagliati: ci si ferma, **pari**.
+- Le risposte giuste sono la tua serie: contano anche per il tuo record della modalità.
+- In `/classifica_giochi` le sfide vinte, perse e pari di ogni GM.
+- Una sfida alla volta; se il bot si riavvia, le sfide in corso si annullano.

@@ -90,3 +90,33 @@ def migra():
             valore  JSONB NOT NULL,
             da      BIGINT,
             quando  TIMESTAMPTZ NOT NULL DEFAULT NOW())""")
+    # 1 contro 1 (v8.1.0, sfide.py): la sfida aperta nel gruppo (lobby_id), poi la card (card_id); round, risposte del
+    # round (r1/r2 «su»/«giu», NULL = non ancora o tempo scaduto), giuste (g1/g2), punti = serie di ognuno;
+    # fase attesa → domanda ⇄ rivelata → finita (o scaduta, ritirata, annullata); esito «1», «2» o «pari»
+    q("""CREATE TABLE IF NOT EXISTS giochi_sfide (
+            id           SERIAL PRIMARY KEY,
+            gioco        TEXT NOT NULL,
+            modo         TEXT NOT NULL,
+            chat_id      BIGINT NOT NULL,
+            lobby_id     BIGINT,
+            card_id      BIGINT,
+            uid1         BIGINT NOT NULL,
+            team1        TEXT,
+            uid2         BIGINT,
+            team2        TEXT,
+            seme         TEXT NOT NULL,
+            round        INT NOT NULL DEFAULT 0,
+            stato_gioco  JSONB NOT NULL,
+            r1           TEXT,
+            r2           TEXT,
+            g1           BOOLEAN,
+            g2           BOOLEAN,
+            punti1       INT NOT NULL DEFAULT 0,
+            punti2       INT NOT NULL DEFAULT 0,
+            fase         TEXT NOT NULL DEFAULT 'attesa',
+            esito        TEXT,
+            scadenza     TIMESTAMPTZ,
+            creata       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            aggiornata   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            finita       TIMESTAMPTZ)""")
+    q("CREATE INDEX IF NOT EXISTS idx_giochi_sfide_fase ON giochi_sfide (fase)")
