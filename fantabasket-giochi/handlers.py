@@ -61,14 +61,15 @@ def _gruppo(msg) -> bool:
 def scheda(gid: str, uid: int, gruppo: bool = False) -> tuple[str, InlineKeyboardMarkup]:
     """Nel gruppo, accanto a ogni modalità, «⚔️ 1 contro 1» (la sfida si lancia solo nel gruppo)."""
     g = GIOCHI[gid]
-    rec = [f"• {e(lbl)}: record <b>{g.record(uid, m)}</b>" for m, lbl in g.MODI.items()]
+    nomi = {m: (g.etichetta_modo(m) if hasattr(g, "etichetta_modo") else lbl) for m, lbl in g.MODI.items()}
+    rec = [f"• {e(nomi[m])}: record <b>{g.record(uid, m)}</b>" for m in g.MODI]
     t = f"{g.EMOJI} <b>{e(g.NOME)}</b>\n{e(g.DESCRIZIONE)}\n\n<b>I tuoi record</b>\n" + "\n".join(rec)
     sfida = getattr(g, "SFIDA", False)                  # il 1 contro 1 solo nei giochi che lo hanno
     if sfida:
         t += ("\n\n⚔️ <b>1 contro 1</b>: sfida aperta, il primo GM che accetta gioca contro di te, in tempo reale."
               if gruppo else "\n\n<i>⚔️ Il 1 contro 1 si lancia dal gruppo della lega.</i>")
-    righe = [[B(lbl, callback_data=f"{gid}:n:{m}")] + ([B("⚔️ 1 contro 1", callback_data=f"qf:s:{gid}:{m}")] if gruppo and sfida else [])
-             for m, lbl in g.MODI.items()]
+    righe = [[B(nomi[m], callback_data=f"{gid}:n:{m}")] + ([B("⚔️ 1 contro 1", callback_data=f"qf:s:{gid}:{m}")] if gruppo and sfida else [])
+             for m in g.MODI]
     righe.append([B("🏆 Classifica", callback_data="qf:cls"), B("⬅️ Giochi", callback_data="qf:home")])
     return t, InlineKeyboardMarkup(righe)
 
@@ -78,6 +79,7 @@ def testo_classifiche() -> str:
     for gid, g in GIOCHI.items():
         out.append(f"\n{g.EMOJI} <b>{e(g.NOME)}</b>")
         for m, lbl in g.MODI.items():
+            lbl = g.etichetta_modo(m) if hasattr(g, "etichetta_modo") else lbl
             righe = g.classifica(m)
             out.append(f"\n<i>{e(lbl)}</i>")                # v8.3.0: una riga vuota tra una classifica e l'altra
             if not righe:
@@ -374,7 +376,7 @@ async def lancia_sfida(q, bot, gid: str, modo: str) -> None:
         await q.answer("Il 1 contro 1 si lancia dal gruppo della lega.", show_alert=True)
         return
     if gid == PL.GIOCO:                                  # Indovina il /player: la sua sfida (al meglio di)
-        await lancia_sfida_player(q, bot)
+        await lancia_sfida_player(q, bot, modo)
         return
     puo, team_id = chi_gioca(uid)
     if not puo:
@@ -567,7 +569,7 @@ def _kb_player(p: dict):
         return InlineKeyboardMarkup([[B("🏳️ Passo", callback_data=f"player:x:{p['id']}")]])
     if p["stato"] == "aperta":
         return None
-    return InlineKeyboardMarkup([[B("🔁 Rigioca", callback_data="player:n:attuale"), B("🎮 Giochi", callback_data="qf:home")]])
+    return InlineKeyboardMarkup([[B("🔁 Rigioca", callback_data=f"player:n:{p['modo']}"), B("🎮 Giochi", callback_data="qf:home")]])
 
 
 async def _manda_card(bot, chat_id: int, png: bytes, caption: str, kb):
@@ -581,12 +583,12 @@ async def _manda_card(bot, chat_id: int, png: bytes, caption: str, kb):
             await asyncio.sleep(_secondi(err) + 0.5)
 
 
-async def inizia_player(bot, chat_id: int, uid: int) -> str | None:
+async def inizia_player(bot, chat_id: int, uid: int, modo: str = PL.MODO_BASE) -> str | None:
     puo, team_id = chi_gioca(uid)
     if not puo:
         return "🔒 I giochi sono per i GM della lega."
     try:
-        p = await asyncio.to_thread(PL.nuova, uid, team_id, chat_id)
+        p = await asyncio.to_thread(PL.nuova, uid, team_id, chat_id, None, modo)
         png = await asyncio.to_thread(lambda: PL.immagine(PL.carta(p)))
     except PL.Errore as err:
         return f"⚠️ {err}"
@@ -623,8 +625,13 @@ async def _aggiorna_player(bot, pid: int) -> None:
         logger.info("Indovina il /player %s: card non aggiornata: %s", pid, err)
 
 
-def _chiusa(chat_id, uid) -> None:
-    _APERTE.pop((int(chat_id), int(uid)), None)
+def _chiusa(chat_id, uid, pid: int | None = None) -> None:
+    """La chat non legge più i messaggi di quel GM per la partita da solo pid: solo se è ancora quella (se nel
+    frattempo è in una sfida o in un'altra partita, quella resta)."""
+    k = (int(chat_id), int(uid))
+    v = _APERTE.get(k)
+    if v and v[0] == "p" and (pid is None or v[1] == int(pid)):
+        del _APERTE[k]
 
 
 async def _ritmo_player(bot, pid: int) -> None:
@@ -635,7 +642,7 @@ async def _ritmo_player(bot, pid: int) -> None:
         p = await asyncio.to_thread(PL.partita, pid)
         if not p or p["stato"] != "aperta":
             if p and p["stato"] == "abbandonata":            # ha iniziato un'altra partita: la card lo dice
-                _chiusa(p["chat_id"], p["uid"])
+                _chiusa(p["chat_id"], p["uid"], pid)
                 await _aggiorna_player(bot, pid)
             return
         await asyncio.to_thread(PL.battito, pid)
@@ -647,7 +654,7 @@ async def _ritmo_player(bot, pid: int) -> None:
             q = await asyncio.to_thread(PL.avanza, pid, int(p["passo"]))
             if q:
                 if q["stato"] != "aperta":
-                    _chiusa(q["chat_id"], q["uid"])
+                    _chiusa(q["chat_id"], q["uid"], pid)
                 await _aggiorna_player(bot, pid)
         elif p["fase"] == "pausa":
             q = await asyncio.to_thread(PL.prossima_card, pid)
@@ -659,7 +666,7 @@ async def _ritmo_player(bot, pid: int) -> None:
 
 async def _risultato_player(bot, pid: int, res: dict) -> None:
     if res.get("fine_card") and res["p"]["stato"] != "aperta":
-        _chiusa(res["p"]["chat_id"], res["p"]["uid"])
+        _chiusa(res["p"]["chat_id"], res["p"]["uid"], pid)
     await _aggiorna_player(bot, pid)
 
 
@@ -668,7 +675,8 @@ async def _risultato_player(bot, pid: int, res: dict) -> None:
 def _testo_lobby_player(s: dict) -> str:
     st = s["stato_gioco"]
     return (f"⚔️ <b>{e(sfide.nome(s['uid1'], s['team1']))}</b> lancia una sfida 1 contro 1\n"
-            f"{PL.EMOJI} {e(PL.NOME)} · <b>al meglio di {st['meglio_di']}</b>\n\n"
+            f"{PL.EMOJI} {e(PL.NOME)} · {e(PL.etichetta_modo(s['modo']) if s['modo'] in PL.MODI else s['modo'])} · "
+            f"<b>al meglio di {st['meglio_di']}</b>\n\n"
             f"Il primo GM che accetta gioca contro di lui, qui nel gruppo: stessa card per tutti e due, scrivete il nome "
             f"in chat; la card la vince chi lo indovina per primo ({IMP.get('player.sfida.tentativi')} tentativi a testa), "
             f"se nessuno la indovina non conta. Scade tra {max(1, round(sfide.lobby() / 60))} minuti.")
@@ -686,18 +694,18 @@ def _kb_sfida_player(s: dict):
     if s["fase"] == "domanda":
         return InlineKeyboardMarkup([[B("🏳️ Mi arrendo", callback_data=f"sp:x:{s['id']}")]])
     if s["fase"] == "finita":
-        return InlineKeyboardMarkup([[B("⚔️ Rivincita", callback_data="qf:s:player:attuale"), B("🎮 Giochi", callback_data="qf:home")]])
+        return InlineKeyboardMarkup([[B("⚔️ Rivincita", callback_data=f"qf:s:player:{s['modo']}"), B("🎮 Giochi", callback_data="qf:home")]])
     return None
 
 
-async def lancia_sfida_player(q, bot) -> None:
+async def lancia_sfida_player(q, bot, modo: str = PL.MODO_BASE) -> None:
     uid, chat = q.from_user.id, q.message.chat_id
     puo, team_id = chi_gioca(uid)
     if not puo:
         await q.answer("🔒 I giochi sono per i GM della lega.", show_alert=True)
         return
     try:
-        s = await asyncio.to_thread(PL.sfida_apri, uid, team_id, chat)
+        s = await asyncio.to_thread(PL.sfida_apri, uid, team_id, chat, modo)
     except PL.Errore as err:
         await q.answer(str(err), show_alert=True)
         return
@@ -824,7 +832,7 @@ async def msg_player(update, context):
         if tipo == "p":
             p = await asyncio.to_thread(PL.partita, ident)
             if not p or p["stato"] != "aperta":
-                _chiusa(msg.chat_id, u.id)
+                _chiusa(msg.chat_id, u.id, ident)
         return
     if "ambiguo" in res:
         altri = f" e altri {res['altri']}" if res["altri"] else ""
@@ -842,8 +850,14 @@ async def msg_player(update, context):
 
 
 async def cmd_indovina(update, context):
-    msg = update.effective_message
-    err = await inizia_player(context.bot, msg.chat_id, update.effective_user.id)
+    """/indovina [facile|medio|difficile|impossibile]: senza livello la scheda del gioco."""
+    msg, uid = update.effective_message, update.effective_user.id
+    modo = (context.args[0].lower() if context.args else "")
+    if modo not in PL.MODI:
+        t, kb = scheda(PL.GIOCO, uid, _gruppo(msg))
+        await msg.reply_text(t, parse_mode="HTML", reply_markup=kb)
+        return
+    err = await inizia_player(context.bot, msg.chat_id, uid, modo)
     if err:
         await msg.reply_text(err)
 
@@ -856,7 +870,8 @@ async def cb_player(update, context):
         if _in_gruppo(chat) and time.monotonic() < _PROSSIMO.get(int(chat), 0.0):
             await q.answer(f"⏳ Riprova tra {_attesa(chat)} secondi (limite di Telegram nel gruppo).")
             return
-        err = await inizia_player(context.bot, chat, uid)
+        modo = p[2] if len(p) > 2 and p[2] in PL.MODI else PL.MODO_BASE
+        err = await inizia_player(context.bot, chat, uid, modo)
         await q.answer(err.replace("⚠️ ", "") if err else None, show_alert=bool(err))
         return
     if p[1] == "x":
@@ -867,7 +882,7 @@ async def cb_player(update, context):
             return
         await q.answer()
         if r["stato"] != "aperta":
-            _chiusa(r["chat_id"], r["uid"])
+            _chiusa(r["chat_id"], r["uid"], r["id"])
         await _aggiorna_player(context.bot, r["id"])
         return
     await q.answer()
@@ -908,7 +923,8 @@ def testo_impostazioni() -> str:
         righe.append(f"\n<code>{e(k)}</code> = <b>{e(json.dumps(v))}</b> · {icona[dove]}\n<i>{e(desc)}</i>")
     try:
         conta = " · ".join(f"{e(lbl)}: {len(hol.giocatori(m))}" for m, lbl in hol.MODI.items())
-        righe.append(f"\n<b>Giocatori in gioco oggi</b>\n{conta}")
+        conta2 = " · ".join(f"{e(PL.etichetta_modo(m))}: {len(PL.giocatori(m))}" for m in PL.MODI)
+        righe.append(f"\n<b>Giocatori in gioco oggi</b>\nHigher or lower: {conta}\nIndovina il /player: {conta2}")
     except Exception as err:
         righe.append(f"\n⚠️ Giocatori non calcolati: {e(err)}")
     return "\n".join(righe)
@@ -956,7 +972,8 @@ async def cmd_guida(update, context):
          "GM che accetta gioca contro di te sulla stessa card: 60 secondi a round, si va avanti quando avete risposto "
          "tutti e due (chi non risponde sbaglia). Uno solo giusto: vince lui; tutti e due sbagliati: pari. La serie "
          "conta anche per il tuo record.\n\n"
-         "🕵️ <b>Indovina il /player</b>: la scheda di /player di un giocatore di quest'anno, coperta. Gli indizi escono da "
+         "🕵️ <b>Indovina il /player</b> (/indovina [facile|medio|difficile|impossibile]): livelli per fantamedia, facile 20+, "
+         "medio 14+, difficile 10+, impossibile tutti. La scheda di /player di un giocatore di quest'anno, coperta. Gli indizi escono da "
          "soli (minuti, punti, rimbalzi, assist, le altre categorie, stagione scorsa e carriera, fantamedia, ultime 5 ogni "
          "8 secondi; poi età e posizioni, contratto, ultime partite, squadra NBA, squadra del fantabasket ogni 15), quelli "
          "nuovi bordati di verde. Scrivi il nome in chat (basta il cognome): 40 punti al primo indizio, poi 32, 26, 21, 17, "

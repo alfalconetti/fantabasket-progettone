@@ -26,6 +26,8 @@ async def main():
     await TD.cmd_team_diff(upd, types.SimpleNamespace(args=["team01","01-09-26","01-10-26"]))
     await TD.cmd_team_diff(upd, types.SimpleNamespace(args=["team01","01-08-27","02-08-27"]))
     await TD.cmd_team_diff(upd, types.SimpleNamespace(args=["team01","15-09-26","01-08-27"]))
+    await TD.cmd_team_diff(upd, types.SimpleNamespace(args=["team01","01-01-26","01-10-26"]))   # v8.3.0: prima della nascita
+    await TD.cmd_team_diff(upd, types.SimpleNamespace(args=["25-07-26"]))
 asyncio.run(main()); print("\n=====\n".join(out))
 _ok = lambda c, m: print(("✅" if c else "❌ FAIL"), m)
 # v7.29.1 (Luca, 25/11): il computo complessivo prima → dopo
@@ -53,3 +55,7 @@ db._q("INSERT INTO transazioni (tipo,giocatore_id,team_id_da,team_id_a,stagione,
       "('cut',%s,'team01',NULL,'2026',%s,'2026-10-01',NULL), ('signed',%s,NULL,'team01','2026',%s,'2026-10-02',NULL),"
       "('traded',%s,'team01','team02','2026',%s,'2026-10-10','TRADE-2026-030')", (p7, c7) * 3)
 ok(TD._motivo_giocatore("team01", p7, _dt(2026, 9, 30), _dt(2026, 11, 5), "out") == "Trade", "più uscite nel periodo: conta l'ultima (trade, non il taglio)")
+_rif = [x for x in out if x.startswith("📅 Il bot è nato il 25/07/2026") and "dal 26/07/2026" in x]
+ok(len(_rif) == 2 and not any("01/01/2026 →" in x or "25/07/2026 →" in x for x in out),
+   "v8.3.1: /team_diff si rifiuta di dare intervalli prima del 26/07/2026 (il 25 c'è la migrazione dei roster), anche con una data sola")
+ok(TD.NASCITA_BOT.date() == __import__("handlers.carriera", fromlist=["x"]).DAL, "la nascita è la stessa di /carriera")

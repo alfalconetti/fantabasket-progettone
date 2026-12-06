@@ -89,7 +89,7 @@ Dalla v7.24.0 (Luca, 22/11) sotto ogni giocatore scambiato due righe di medie, p
   • Joel Embiid 40x2 → 30x2 (DPE, era 40)
 ```
 
-Funziona anche per un'altra squadra (`/team_diff team07`) o tra due date a scelta (`/team_diff team07 01-10-26 15-10-26`).
+Funziona anche per un'altra squadra (`/team_diff team07`) o tra due date a scelta (`/team_diff team07 01-10-26 15-10-26`). Le date vanno dal **26/07/2026**: il bot è nato il 25/07 con la migrazione dei roster, che non sono movimenti veri; prima il comando te lo dice.
 
 In fondo, dalla v7.29.1, il **computo complessivo** prima → dopo: il cap (i contratti che pesano alle due date, DPE compresa, senza tagli e spalmature), gli slot occupati sul massimo (niente 10-day, x0 e DPE che liberano lo slot; tra parentesi quanti sono a roster se il numero è diverso), le pick 1st e 2nd e i diritti, ognuno con la differenza.
 

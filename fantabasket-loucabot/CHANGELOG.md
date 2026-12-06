@@ -839,3 +839,7 @@ Il calcolo dei fantapunti.
 ## v176 (2026-12-06, progettone v7.52.0)
 
 - **`/giocatori`**: filtri `pick:` (la scelta al draft del fantabasket: `pick:1-15`, `pick:10-`, `pick:20+`) e `draft:` (l'anno: `draft:2025`, `draft:2024+`, `draft:2023-`), per rookie, diritti e chi ha già il contratto normale (Luca, 06/12); nell'immagine minuti a partita, ultime 5 sotto, draft sotto il contratto, 👁 per i giocatori della tua watchlist in privato (mockup approvato); nel .md Min e Draft; `/giocatori_build` con 🎯 Pick e 🗓 Anno del draft
+
+## v177 (2026-12-07, progettone v8.3.1)
+
+- `/team_diff` (dal bot principale, `vista.py`): niente intervalli prima del 26/07/2026 (il 25 c'è la migrazione dei roster), lo dice e non calcola niente.

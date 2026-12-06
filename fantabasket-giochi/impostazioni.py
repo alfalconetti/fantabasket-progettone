@@ -45,6 +45,10 @@ DEFAULT = {
                               "prima del tempo finito)"),
     "player.punti": ([40, 32, 26, 21, 17, 14, 11, 8, 6, 4, 3, 2, 1], "lista_punti",
                      "Indovina il /player: punti se indovini al 1°, 2°, … 13° indizio"),
+    "player.soglia_facile": (20, "numero0", "Indovina il /player, livello facile: fantamedia minima dei giocatori"),
+    "player.soglia_medio": (14, "numero0", "Indovina il /player, livello medio: fantamedia minima dei giocatori"),
+    "player.soglia_difficile": (10, "numero0", "Indovina il /player, livello difficile: fantamedia minima (impossibile: "
+                                               "tutti, sempre col 20% delle partite)"),
     "player.tentativi": (3, "intero1", "Indovina il /player: tentativi per ogni giocatore"),
     "player.giocatori": (3, "intero1", "Indovina il /player: giocatori (card) in una partita da solo; punti = la somma"),
     "player.pausa": (5, "secondi0", "Indovina il /player: secondi tra la soluzione di un giocatore e la card del successivo"),
@@ -159,6 +163,10 @@ def _valida(chiave: str, v):
     if tipo in ("secondi", "secondi0"):
         if not _num(v) or v < 0 or (tipo == "secondi" and v == 0):
             raise Errore("servono dei secondi " + ("maggiori di 0" if tipo == "secondi" else "da 0 in su"))
+        return v
+    if tipo == "numero0":
+        if not _num(v) or v < 0:
+            raise Errore("serve un numero da 0 in su")
         return v
     if tipo == "dispari":
         if not _int(v) or v < 1 or v % 2 == 0:

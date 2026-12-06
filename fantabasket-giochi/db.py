@@ -129,3 +129,6 @@ def migra():
     q("CREATE INDEX IF NOT EXISTS idx_giochi_partite_chat ON giochi_partite (gioco, chat_id, stato)")
     # v8.3.0, Indovina il /player a più card: {giocatori, punti, esiti} della partita
     q("ALTER TABLE giochi_partite ADD COLUMN IF NOT EXISTS stato_gioco JSONB")
+    # v8.3.0: Indovina il /player a livelli; le partite di prima («attuale», senza soglia) sono del livello impossibile
+    for t in ("giochi_partite", "giochi_record", "giochi_sfide"):
+        q(f"UPDATE {t} SET modo = 'impossibile' WHERE gioco = 'player' AND modo = 'attuale'")

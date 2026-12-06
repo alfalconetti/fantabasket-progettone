@@ -8,7 +8,7 @@ Il bot dei giochi della lega. Ci giocano solo i 24 GM, in privato col bot e anch
 |---|---|
 | `/giochi` | il menu: scegli il gioco, poi la modalità |
 | `/hol [modalità]` | Higher or lower subito (`attuale`, `picco`, `media`; senza, `attuale`) |
-| `/indovina` | Indovina il /player subito |
+| `/indovina [livello]` | Indovina il /player (`facile`, `medio`, `difficile`, `impossibile`; senza, la scheda coi livelli) |
 | `/classifica_giochi` | i record di tutti, per gioco e modalità, e le sfide 1 contro 1 |
 | `/guida` | questa guida in breve |
 
@@ -49,7 +49,16 @@ Solo nel gruppo della lega. Da `/giochi` → il gioco → **⚔️ 1 contro 1** 
 
 ## 🕵️ Indovina il /player
 
-Una partita sono **3 giocatori**, uno dopo l'altro, ognuno con la sua card: la scheda di `/player` di un giocatore di
+Si sceglie il **livello**, cioè fra quali giocatori di quest'anno si pesca (sempre chi ha giocato almeno il 20% delle partite):
+
+| Livello | Fantamedia |
+|---|---|
+| 🟢 Facile | almeno 20 |
+| 🟡 Medio | almeno 14 |
+| 🟠 Difficile | almeno 10 |
+| 🔴 Impossibile | tutti |
+
+Ogni livello ha i suoi record, la sua classifica e le sue sfide. Una partita sono **3 giocatori**, uno dopo l'altro, ognuno con la sua card: la scheda di `/player` di un giocatore di
 quest'anno, coperta (nome e foto nascosti, gli altri campi col lucchetto). Gli indizi escono **da soli**, uno alla
 volta, e quelli appena usciti sono **bordati di verde**. I punti dei 3 giocatori **si sommano**.
 
@@ -78,7 +87,7 @@ volta, e quelli appena usciti sono **bordati di verde**. I punti dei 3 giocatori
 
 ### ⚔️ Indovina il /player, 1 contro 1
 
-Nel gruppo, dalla scheda del gioco: «⚔️ 1 contro 1». Chi la lancia sceglie **al meglio di 1, 3 o 5**; il primo GM che
+Nel gruppo, dalla scheda del gioco: «⚔️ 1 contro 1» accanto al livello. Chi la lancia sceglie **al meglio di 1, 3 o 5**; il primo GM che
 accetta gioca. Stessa card per tutti e due: scrivete il nome in chat, **la card la vince chi lo indovina per primo**
 (3 tentativi a testa). Se nessuno la indovina (tentativi o tempo finiti) non conta e si gioca un giocatore in più.
 Vince chi arriva prima a 2 card su 3 (o 1 su 1, 3 su 5); 🏳️ chi si arrende perde. Sfide vinte e perse in classifica.

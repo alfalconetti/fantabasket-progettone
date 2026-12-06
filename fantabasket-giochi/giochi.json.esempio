@@ -57,6 +57,9 @@
     2,
     1
   ],
+  "player.soglia_facile": 20,
+  "player.soglia_medio": 14,
+  "player.soglia_difficile": 10,
   "player.tentativi": 3,
   "player.giocatori": 3,
   "player.pausa": 5,

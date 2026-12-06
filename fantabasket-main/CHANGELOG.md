@@ -2565,4 +2565,8 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 
 - **QF Games v7**: Higher or lower storica senza la stagione in corso; `/classifica_giochi` con una riga vuota tra le classifiche e divisa in più messaggi se troppo lunga.
 - **Tutto configurabile, in un file solo**: `config/giochi/giochi.json` (fuori dal repo; esempio `fantabasket-giochi/giochi.json.esempio`), a mano o con `/dev_giochi_imposta` che ci scrive. `docker-compose.yml`: `./config/giochi` montata in scrittura solo per `giochi`. `deploy.sh`: crea `config/giochi/` (col tuo utente), ci sposta un eventuale `config/giochi.json`, controlla anche quel JSON.
-- **Indovina il /player**: una partita sono 3 giocatori, una card ciascuno, punti sommati; **1 contro 1** al meglio di 1/3/5 (vince la card chi indovina per primo, le card che nessuno indovina non contano).
+- **Indovina il /player**: quattro livelli (facile fantamedia 20+, medio 14+, difficile 10+, impossibile tutti; soglie nel file); una partita sono 3 giocatori, una card ciascuno, punti sommati; **1 contro 1** al meglio di 1/3/5 (vince la card chi indovina per primo, le card che nessuno indovina non contano).
+
+## v8.3.1 (2026-12-07)
+
+- **`/team_diff` solo dal 26/07/2026** (Luca, 07/12: «dal 26 per evitare casini»; il 25/07 il bot nasce con la migrazione dei roster, che non sono movimenti veri): con una data prima il comando si rifiuta e lo dice; senza date l'ultima settimana non parte mai prima di quel giorno. Esempi nel codice con date del 2026. Anche su loucabot (v177). Prova `team_diff`.

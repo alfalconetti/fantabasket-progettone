@@ -102,11 +102,31 @@ ok(len(PL.riconosci("Gioco")) == 4, "una parola di più giocatori: tutti")
 ok(PL.riconosci("ok") == [] and PL.riconosci("no") == [] and PL.riconosci("ma dai che ridere oggi ahah") == []
    and PL.riconosci("/hol") == [] and PL.riconosci("x" * 50) == [], "i messaggi della chat che non sono nomi non contano")
 
+# ── i livelli (v8.3.0): facile 20+, medio 14+, difficile 10+, impossibile tutti ──
+ok(list(PL.MODI) == ["facile", "medio", "difficile", "impossibile"] and PL.etichetta_modo("facile") == "Facile · fantamedia 20+"
+   and PL.etichetta_modo("impossibile") == "Impossibile · tutti", "quattro livelli")
+ok({UNO, DUE, TRE, QUATTRO} <= set(PL.giocatori("facile")) and all(x["fm"] >= 20 for x in PL.giocatori("facile").values())
+   and all(x["fm"] >= 14 for x in PL.giocatori("medio").values()) and len(PL.giocatori("impossibile")) >= len(PL.giocatori("difficile")) >= len(PL.giocatori("medio")) >= len(PL.giocatori("facile")),
+   "i giocatori di ogni livello, per fantamedia")
+IMP.imposta("player.soglia_facile", "25", 900)
+ok(QUATTRO not in PL.giocatori("facile") and UNO in PL.giocatori("facile") and PL.etichetta_modo("facile") == "Facile · fantamedia 25+",
+   "la soglia dal file: Gioco Quattro (20) esce dal facile a 25")
+IMP.imposta("player.soglia_facile", "default", 900)
+pm = PL.nuova(GM, "team01", 5, None, "medio")
+ok(pm["modo"] == "medio" and all(g in PL.giocatori("medio") for g in pm["stato_gioco"]["giocatori"]) and "medio" in PL.didascalia(pm)
+   and PL.carta(pm)["card"].endswith("MEDIO"), "una partita media: giocatori del medio, il livello nella card")
+db.q("UPDATE giochi_partite SET stato = 'finita' WHERE id = %s", (pm["id"],))
+try:
+    PL.nuova(GM, "team01", 5, None, "boh"); _e = None
+except PL.Errore as err:
+    _e = str(err)
+ok(_e and "Livello" in _e, "livello sconosciuto")
+
 # ── la partita da solo, a più card ──
 p = PL.nuova(GM, "team01", GRUPPO, [UNO, DUE, TRE])
 d = PL.carta(p)
 ok(d["svelati"] == ["min"] and d["nuovo"] == "min" and d["indizio"] == 1 and d["punti"] == 40 and d["tentativi"] == "⬜ ⬜ ⬜"
-   and d["chi"] == "Alfa" and d["card"] == "1 / 3" and d["totale"] == 0 and "fine" not in d, "card 1 di 3, indizio 1: 40 punti, 3 tentativi")
+   and d["chi"] == "Alfa" and d["card"] == "1 / 3 · FACILE" and d["totale"] == 0 and "fine" not in d, "card 1 di 3, indizio 1: 40 punti, 3 tentativi")
 ok(PL.immagine(d)[:4] == b"\x89PNG", "l'immagine della card coperta")
 if _o := _os.environ.get("PLAYER_PNG"): open(_o, "wb").write(PL.immagine(d))
 try:
@@ -128,11 +148,11 @@ q = r["p"]
 ok(r["giusto"] and r["punti"] == 32 and q["stato"] == "aperta" and q["fase"] == "pausa" and q["serie"] == 32
    and q["stato_gioco"]["punti"] == [32] and q["stato_gioco"]["esiti"] == ["giusto"], "card 1 giusta al 2° indizio: 32, poi la pausa")
 dq = PL.carta(q)
-ok(dq["fine"]["testo"] == "✅ Era Gioco Uno · +32 punti al 2° indizio" and dq["card"] == "1 / 3" and dq["totale"] == 32
+ok(dq["fine"]["testo"] == "✅ Era Gioco Uno · +32 punti al 2° indizio" and dq["card"] == "1 / 3 · FACILE" and dq["totale"] == 32
    and PL.tentativi_txt(q) == "❌ ✅ ⬜" and "tra poco il giocatore 2 di 3" in PL.didascalia(q), "la card 1 finita: la soluzione")
 ok(PL.prova(p["id"], GM, "Gioco Due") is None and PL.prossima_card(p["id"])["a"] == str(DUE), "in pausa i nomi non contano; poi la card 2")
 q = PL.partita(p["id"])
-ok(q["passo"] == 1 and q["errori"] == 0 and q["visti"] == [] and q["message_id"] is None and PL.carta(q)["card"] == "2 / 3"
+ok(q["passo"] == 1 and q["errori"] == 0 and q["visti"] == [] and q["message_id"] is None and PL.carta(q)["card"] == "2 / 3 · FACILE"
    and PL.carta(q)["totale"] == 32, "card 2: si riparte dal primo indizio, tentativi nuovi, messaggio nuovo")
 for n in ("Gioco Uno", "Gioco Tre", "Gioco Quattro"):
     r = PL.prova(p["id"], GM, n)
@@ -155,18 +175,21 @@ ok([x[0] for x in PL.SEQUENZA] == ["min", "pts", "reb", "ast", "resto", "storico
    and IMP.get("player.punti") == [40, 32, 26, 21, 17, 14, 11, 8, 6, 4, 3, 2, 1] and IMP.get("player.indizi_secondi") == [8] * 7 + [15] * 6,
    "la sequenza, i punti e il ritmo decisi (8 secondi fino alla fantamedia, poi 15)")
 c = PL.classifica()
-ok(c and c[0]["team_id"] == "team01" and c[0]["record"] == 32 and c[0]["totale"] == 32, "classifica: record e totale")
+ok(c and c[0]["team_id"] == "team01" and c[0]["record"] == 32 and c[0]["totale"] == 32 and PL.classifica("medio") == [],
+   "classifica per livello: record e totale")
 t = H.testo_classifiche()
-ok("🕵️ <b>Indovina il /player</b>" in t and "Alfa · <b>32</b> · totale 32" in t and t.count("1 contro 1") == 2, "/classifica_giochi: il gioco nuovo, con le sfide")
+ok("🕵️ <b>Indovina il /player</b>" in t and "Alfa · <b>32</b> · totale 32" in t and t.count("1 contro 1") == 2
+   and "<i>Facile · fantamedia 20+</i>" in t and "<i>Impossibile · tutti</i>" in t, "/classifica_giochi: il gioco nuovo, i livelli, le sfide")
 t, kb = H.scheda("player", GM, True)
-ok(kb.inline_keyboard[0][0].callback_data == "player:n:attuale" and kb.inline_keyboard[0][1].callback_data == "qf:s:player:attuale",
-   "scheda nel gruppo: ⚔️ 1 contro 1 anche qui")
+ok(kb.inline_keyboard[0][0].callback_data == "player:n:facile" and kb.inline_keyboard[0][1].callback_data == "qf:s:player:facile"
+   and [r[0].callback_data for r in kb.inline_keyboard[:4]] == [f"player:n:{m}" for m in PL.MODI] and kb.inline_keyboard[0][0].text == "Facile · fantamedia 20+",
+   "scheda nel gruppo: i quattro livelli, ⚔️ 1 contro 1 per livello")
 ok("indovina" in {x.command for x in comandi.liste_comandi()["gm"]}, "il comando /indovina")
 # impostazioni che cambiano il gioco
 IMP.imposta("player.giocatori", "2", 900); IMP.imposta("player.tentativi", "1", 900); IMP.imposta("player.punti", "[50,1,1,1,1,1,1,1,1,1,1,1,1]", 900)
 p = PL.nuova(GM, "team01", GRUPPO)
 r = PL.prova(p["id"], GM, "Gioco Uno" if p["a"] != str(UNO) else "Gioco Due")
-ok(len(p["stato_gioco"]["giocatori"]) == 2 and r["fine_card"] and PL.carta(PL.partita(p["id"]))["card"] == "1 / 2", "dal bot: 2 giocatori, 1 tentativo")
+ok(len(p["stato_gioco"]["giocatori"]) == 2 and r["fine_card"] and PL.carta(PL.partita(p["id"]))["card"] == "1 / 2 · FACILE", "dal bot: 2 giocatori, 1 tentativo")
 PL.prossima_card(p["id"])
 q = PL.partita(p["id"])
 r = PL.prova(p["id"], GM, PL.scheda(int(q["a"]))["nome"])
@@ -230,7 +253,7 @@ async def flusso():
     IMP.imposta("player.giocatori", "2", 900)
     err = await H.inizia_player(bot, GRUPPO, GM)
     pid = H._APERTE.get((GRUPPO, GM), (None, None))[1]
-    ok(err is None and pid and bot.log[-1][0] == "foto" and "Gioca Alfa · giocatore 1 di 2" in bot.log[-1][2]
+    ok(err is None and pid and bot.log[-1][0] == "foto" and "Gioca Alfa · facile · giocatore 1 di 2" in bot.log[-1][2]
        and bot.log[-1][3].inline_keyboard[0][0].callback_data == f"player:x:{pid}", "la partita nel gruppo: card 1 di 2, «Passo»")
     db.q("UPDATE giochi_partite SET a = %s, stato_gioco = %s WHERE id = %s", (str(UNO), json.dumps({"giocatori": [UNO, DUE], "punti": [], "esiti": []}), pid))
     err = await H.inizia_player(bot, GRUPPO, GM2)
@@ -251,7 +274,7 @@ async def flusso():
     ok(await aspetta(lambda: PL.partita(pid)["stato"] == "finita") and (GRUPPO, GM) not in H._APERTE, "card 2 indovinata: partita finita")
     ok(await aspetta(lambda: any(x[0] == "media" and "Partita finita" in (x[2] or "") for x in bot.log)), "la card finale con la somma")
     fin = [x for x in bot.log if x[0] == "media" and "Partita finita" in (x[2] or "")][-1]
-    ok(fin[3].inline_keyboard[0][0].callback_data == "player:n:attuale", "a fine partita: rigioca")
+    ok(fin[3].inline_keyboard[0][0].callback_data == "player:n:facile", "a fine partita: rigioca")
     # tempo finito su tutte le card
     IMP.imposta("player.giocatori", "1", 900)
     await H.inizia_player(bot, GRUPPO, GM)
@@ -271,7 +294,7 @@ async def flusso():
     # ── 1 contro 1 ──
     sfide.LOBBY = 600
     PL.PAUSA_PROVA = 1.0
-    q = await tocca("qf:s:player:attuale", GM, H.cb_menu)
+    q = await tocca("qf:s:player:facile", GM, H.cb_menu)
     s = db.q("SELECT * FROM giochi_sfide WHERE uid1 = %s AND gioco = 'player'", (GM,), one=True)
     ok(s and s["fase"] == "attesa" and s["stato_gioco"]["meglio_di"] == 3 and bot.log[-1][0] == "msg" and "al meglio di 3" in bot.log[-1][2],
        "la sfida aperta, al meglio di 3")
@@ -292,13 +315,21 @@ async def flusso():
        and s["card_id"] == bot.log[-1][4] and H._APERTE.get((GRUPPO, GM)) == ("s", sid) and H._APERTE.get((GRUPPO, GM2)) == ("s", sid),
        "accettata: la card 1 nel gruppo, tutti e due leggono")
     d = PL.carta_sfida(s)
-    ok(d["sfida"]["punteggio"] == "Alfa 0 – 0 Beta" and d["sfida"]["meglio_di"] == "AL MEGLIO DI 3" and d["sfida"]["card"] == "GIOCATORE 1"
+    ok(d["sfida"]["punteggio"] == "Alfa 0 – 0 Beta" and d["sfida"]["meglio_di"] == "FACILE · AL MEGLIO DI 3" and d["sfida"]["card"] == "GIOCATORE 1"
        and PL.immagine(d)[:4] == b"\x89PNG", "la card della sfida")
     def gid(): return int(PL.sfida(sid)["stato_gioco"]["gid"])
     def nome_giusto(): return PL.scheda(gid())["nome"]
     def nome_sbagliato(): return next(PL.scheda(g)["nome"] for g in (UNO, DUE, TRE, QUATTRO) if g != gid())
     await scrivi(nome_sbagliato(), GM)
-    ok(PL.sfida(sid)["stato_gioco"]["errori"] == {"1": 1, "2": 0}, "un errore di Alfa")
+    _st = PL.sfida(sid)["stato_gioco"]
+    ok(_st["errori"] == {"1": 1, "2": 0}, "un errore di Alfa")
+    # v8.3.0: un indizio che esce mentre arriva un tentativo non lo cancella (prima riscriveva tutto lo stato)
+    _s0 = PL.sfida(sid)
+    db.q("UPDATE giochi_sfide SET stato_gioco = jsonb_set(stato_gioco, '{errori,2}', '\"1\"') WHERE id = %s", (sid,))
+    PL.sfida_avanza(sid, int(_s0["round"]), int(_s0["stato_gioco"]["passo"]))
+    _st = PL.sfida(sid)["stato_gioco"]
+    ok(int(_st["errori"]["2"]) == 1 and _st["passo"] == _s0["stato_gioco"]["passo"] + 1, "l'indizio nuovo tiene i tentativi arrivati nel frattempo")
+    db.q("UPDATE giochi_sfide SET stato_gioco = jsonb_set(stato_gioco, '{errori,2}', '0') WHERE id = %s", (sid,))
     await scrivi(nome_giusto(), GM2)
     s = PL.sfida(sid)
     ok((s["punti1"], s["punti2"]) == (0, 1) and s["stato_gioco"]["esiti"][:1] == ["2"], "Beta lo indovina per primo: 0-1")
@@ -331,7 +362,7 @@ async def flusso():
     b = {r["team_id"]: (r["v"], r["p"], r["n"]) for r in sfide.bilancio("player")}
     ok(b == {"team01": (1, 0, 0), "team02": (0, 1, 0)}, "vinte-perse in classifica")
     # resa
-    await tocca("qf:s:player:attuale", GM2, H.cb_menu)
+    await tocca("qf:s:player:facile", GM2, H.cb_menu)
     sid2 = db.q("SELECT id FROM giochi_sfide WHERE uid1 = %s AND fase = 'attesa'", (GM2,), one=True)["id"]
     await tocca(f"sp:m:{sid2}:1", GM2, H.cb_sfida_player)
     await tocca(f"sp:ok:{sid2}", GM3, H.cb_sfida_player)
@@ -344,7 +375,7 @@ async def flusso():
     for t in list(H._TASK):
         t.cancel()
     PL.SECONDI_PROVA = None
-    await tocca("qf:s:player:attuale", GM, H.cb_menu)
+    await tocca("qf:s:player:facile", GM, H.cb_menu)
     sid3 = db.q("SELECT id FROM giochi_sfide WHERE uid1 = %s AND fase = 'attesa'", (GM,), one=True)["id"]
     await tocca(f"sp:ok:{sid3}", GM2, H.cb_sfida_player)
     for t in list(H._TASK):

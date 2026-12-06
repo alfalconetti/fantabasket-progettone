@@ -16,7 +16,10 @@ indizi si scoprono da soli a tempo; si scrive il nome in chat, prima lo indovini
   di partenza player.sfida.meglio_di). Stessa card per tutti e due: vince la card chi indovina per primo
   (player.sfida.tentativi a testa); se nessuno la indovina non conta e si gioca un giocatore in più; vince chi
   arriva prima a meglio_di//2+1 card, o l'altro se uno si arrende. Stato in giochi_sfide (gioco «player»).
-- Giocatori: quelli della modalità attuale di Higher or lower (anagrafica con ESPN, almeno il 20% delle partite).
+- Giocatori: quelli della modalità attuale di Higher or lower (anagrafica con ESPN, almeno il 20% delle partite),
+  filtrati per livello (v8.3.0, Luca 06/12: «è troppo difficile, vanno messe delle modalità»): facile fantamedia almeno
+  player.soglia_facile (20), medio almeno player.soglia_medio (14), difficile almeno player.soglia_difficile (10),
+  impossibile tutti. Ogni livello ha record, classifica e sfide sue.
 - Nel gruppo **una partita alla volta** di questo gioco (da solo o sfida): le card si aggiornano ogni pochi secondi e
   Telegram ha un limite per gruppo.
 
@@ -44,7 +47,20 @@ NOME = "Indovina il /player"
 EMOJI = "🕵️"
 DESCRIZIONE = ("La scheda di /player di un giocatore, coperta: gli indizi escono da soli, uno alla volta. Scrivi il "
                "nome in chat: prima lo indovini, più punti prendi. Una partita sono più giocatori, i punti si sommano.")
-MODI = {"attuale": "Giocatori di quest'anno"}
+MODI = {"facile": "Facile", "medio": "Medio", "difficile": "Difficile", "impossibile": "Impossibile"}
+SOGLIE = {"facile": "player.soglia_facile", "medio": "player.soglia_medio", "difficile": "player.soglia_difficile"}
+MODO_BASE = "facile"
+
+
+def soglia(modo: str) -> float | None:
+    """La fantamedia minima del livello (None: impossibile, nessun limite)."""
+    return float(IMP.get(SOGLIE[modo])) if modo in SOGLIE else None
+
+
+def etichetta_modo(modo: str) -> str:
+    """«Facile · fantamedia 20+», «Impossibile · tutti»: per schede e classifiche (le soglie sono nelle impostazioni)."""
+    v = soglia(modo)
+    return f"{MODI[modo]} · " + (f"fantamedia {v:g}+" if v is not None else "tutti")
 TPL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "player.typ")
 
 # (chiave nella card, nome dell'indizio); i secondi e i punti sono nelle impostazioni
@@ -83,8 +99,9 @@ def svuota() -> None:
 IMP.alla_modifica(svuota)
 
 
-def giocatori() -> dict[int, dict]:
-    """{id anagrafica: {id, nome, atleta}}: i giocatori della modalità attuale di Higher or lower."""
+def giocatori(modo: str = "impossibile") -> dict[int, dict]:
+    """{id anagrafica: {id, nome, atleta, fm}}: i giocatori della modalità attuale di Higher or lower, con la
+    fantamedia almeno la soglia del livello (impossibile: tutti)."""
     from datetime import date
     k = ("giocatori", date.today().isoformat())
     if k not in _CACHE:
@@ -93,8 +110,11 @@ def giocatori() -> dict[int, dict]:
         righe = db.q("SELECT id, nome_common, espn_id FROM giocatori WHERE espn_id = ANY(%s)", (list(pool),), many=True) or []
         for x in [x for x in _CACHE if x[0] == "giocatori"]:
             del _CACHE[x]
-        _CACHE[k] = {int(r["id"]): {"id": int(r["id"]), "nome": r["nome_common"], "atleta": r["espn_id"]} for r in righe}
-    return _CACHE[k]
+        _CACHE[k] = {int(r["id"]): {"id": int(r["id"]), "nome": r["nome_common"], "atleta": r["espn_id"],
+                                    "fm": float(pool[r["espn_id"]]["v"])} for r in righe}
+    tutti = _CACHE[k]
+    v = soglia(modo) if modo in MODI else None
+    return tutti if v is None else {g: x for g, x in tutti.items() if x["fm"] >= v}
 
 
 def _anagrafica() -> list[dict]:
@@ -132,10 +152,10 @@ def riconosci(testo: str) -> list[dict]:
     return trovati
 
 
-def _pesca(n: int, escludi: set, rng: random.Random) -> list[int]:
-    pool = sorted(giocatori())
+def _pesca(n: int, escludi: set, rng: random.Random, modo: str = "impossibile") -> list[int]:
+    pool = sorted(giocatori(modo))
     if not pool:
-        raise Errore("Non ci sono giocatori per il gioco.")
+        raise Errore("Non ci sono giocatori per questo livello.")
     scelta = [g for g in pool if g not in escludi]
     if len(scelta) < n:
         scelta = pool
@@ -144,7 +164,7 @@ def _pesca(n: int, escludi: set, rng: random.Random) -> list[int]:
 
 # ── la partita da solo ────────────────────────────────────────────────────────
 
-def record(uid: int, modo: str = "attuale") -> int:
+def record(uid: int, modo: str = MODO_BASE) -> int:
     r = db.q("SELECT record FROM giochi_record WHERE uid = %s AND gioco = %s AND modo = %s", (uid, GIOCO, modo), one=True)
     return int(r["record"]) if r else 0
 
@@ -158,11 +178,11 @@ def segna_record(uid: int, team_id: str | None, modo: str, totale: int) -> int:
     return int(r["record"])
 
 
-def classifica(modo: str = "attuale", quanti: int = 10) -> list[dict]:
-    """Record (la partita migliore) e totale dei punti di ogni GM, per record."""
+def classifica(modo: str = MODO_BASE, quanti: int = 10) -> list[dict]:
+    """Record (la partita migliore) e totale dei punti di ogni GM nel livello, per record."""
     return db.q("""SELECT r.uid, r.team_id, r.record, r.quando,
                           COALESCE((SELECT SUM(p.serie) FROM giochi_partite p WHERE p.gioco = r.gioco AND p.uid = r.uid
-                                     AND p.stato = 'finita'), 0) AS totale
+                                     AND p.modo = r.modo AND p.stato = 'finita'), 0) AS totale
                    FROM giochi_record r WHERE r.gioco = %s AND r.modo = %s AND r.record > 0
                    ORDER BY r.record DESC, totale DESC, r.quando ASC LIMIT %s""", (GIOCO, modo, quanti), many=True) or []
 
@@ -193,20 +213,23 @@ def _ultimi(uid: int) -> set[int]:
     return set(out[:n])
 
 
-def nuova(uid: int, team_id: str | None, chat_id: int, gids: list[int] | None = None) -> dict:
-    """Una partita nuova di player.giocatori card (quella aperta di prima del GM si chiude). Nel gruppo una alla volta."""
+def nuova(uid: int, team_id: str | None, chat_id: int, gids: list[int] | None = None, modo: str = MODO_BASE) -> dict:
+    """Una partita nuova di player.giocatori card nel livello (quella aperta di prima del GM si chiude). Nel gruppo
+    una alla volta."""
+    if modo not in MODI:
+        raise Errore("Livello sconosciuto.")
     chi_c = occupato(chat_id, uid)
     if chi_c:
         raise Errore(f"Nel gruppo c'è già una partita di {chi_c}: aspetta che finisca (o gioca in privato col bot).")
     n = int(IMP.get("player.giocatori"))
-    gids = gids or _pesca(n, _ultimi(uid), random.Random(secrets.token_hex(4)))
+    gids = gids or _pesca(n, _ultimi(uid), random.Random(secrets.token_hex(4)), modo)
     st = {"giocatori": gids, "punti": [], "esiti": []}
     db.q("UPDATE giochi_partite SET stato = 'abbandonata', finita = NOW() WHERE uid = %s AND stato = 'aperta'", (uid,))
     return db.q("""INSERT INTO giochi_partite (gioco, modo, uid, team_id, chat_id, seme, a, b, visti, passo, fase,
                                                errori, scadenza, battito, stato_gioco)
-                   VALUES (%s, 'attuale', %s, %s, %s, '', %s, '', '[]', 1, 'domanda', 0,
+                   VALUES (%s, %s, %s, %s, %s, '', %s, '', '[]', 1, 'domanda', 0,
                            NOW() + make_interval(secs => %s), NOW(), %s) RETURNING *""",
-                (GIOCO, uid, team_id, chat_id, str(gids[0]), secondi(0), json.dumps(st)), one=True)
+                (GIOCO, modo, uid, team_id, chat_id, str(gids[0]), secondi(0), json.dumps(st)), one=True)
 
 
 def partita(pid: int) -> dict | None:
@@ -241,7 +264,7 @@ def _chiudi_card(p: dict, esito: str, pt: int, cond: str = "", params: tuple = (
                  WHERE id = %s AND stato = 'aperta' AND fase = 'domanda' AND passo = %s{cond} RETURNING *""",
              (json.dumps(st), tot, "fine" if ultima else "pausa", ultima, ultima, pausa(), p["id"], p["passo"]) + params, one=True)
     if q and ultima:
-        q["record"] = segna_record(q["uid"], q["team_id"], "attuale", tot)
+        q["record"] = segna_record(q["uid"], q["team_id"], q["modo"], tot)
     return q
 
 
@@ -345,8 +368,10 @@ def sfida(sid: int) -> dict | None:
     return db.q("SELECT * FROM giochi_sfide WHERE id = %s", (sid,), one=True)
 
 
-def sfida_apri(uid: int, team_id: str | None, chat_id: int) -> dict:
+def sfida_apri(uid: int, team_id: str | None, chat_id: int, modo: str = MODO_BASE) -> dict:
     import sfide
+    if modo not in MODI:
+        raise Errore("Livello sconosciuto.")
     if int(chat_id) >= 0:
         raise Errore("Il 1 contro 1 si lancia dal gruppo della lega.")
     if sfide.in_corso(uid):
@@ -357,8 +382,8 @@ def sfida_apri(uid: int, team_id: str | None, chat_id: int) -> dict:
     st = {"meglio_di": int(IMP.get("player.sfida.meglio_di")), "passo": 0, "errori": {"1": 0, "2": 0},
           "tentati": {"1": [], "2": []}, "visti": [], "gid": None, "esiti": []}
     return db.q("""INSERT INTO giochi_sfide (gioco, modo, chat_id, uid1, team1, seme, stato_gioco, scadenza)
-                   VALUES (%s, 'attuale', %s, %s, %s, %s, %s, NOW() + make_interval(secs => %s)) RETURNING *""",
-                (GIOCO, chat_id, uid, team_id, secrets.token_hex(4), json.dumps(st), sfide.lobby()), one=True)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, NOW() + make_interval(secs => %s)) RETURNING *""",
+                (GIOCO, modo, chat_id, uid, team_id, secrets.token_hex(4), json.dumps(st), sfide.lobby()), one=True)
 
 
 def sfida_meglio_di(sid: int, uid: int, n: int) -> dict:
@@ -377,7 +402,7 @@ def sfida_meglio_di(sid: int, uid: int, n: int) -> dict:
 def _nuova_card_sfida(s: dict) -> dict:
     st = dict(s["stato_gioco"])
     rng = random.Random(f"{s['seme']}:{len(st.get('esiti', []))}")
-    gid = _pesca(1, set(st.get("visti", [])), rng)[0]
+    gid = _pesca(1, set(st.get("visti", [])), rng, s["modo"] if s["modo"] in MODI else "impossibile")[0]
     st.update(gid=gid, passo=1, errori={"1": 0, "2": 0}, tentati={"1": [], "2": []}, visti=list(st.get("visti", [])) + [gid])
     return st
 
@@ -441,10 +466,11 @@ def sfida_avanza(sid: int, rnd: int, passo: int) -> dict | None:
         return None
     if passo >= len(SEQUENZA):
         return _chiudi_card_sfida(s, None)
-    st = dict(s["stato_gioco"]); st["passo"] = passo + 1
-    return db.q("""UPDATE giochi_sfide SET stato_gioco = %s, scadenza = NOW() + make_interval(secs => %s), battito = NOW()
+    # solo il passo (jsonb_set): riscrivere tutto lo stato letto prima cancellava un tentativo arrivato nel frattempo
+    return db.q("""UPDATE giochi_sfide SET stato_gioco = jsonb_set(stato_gioco, '{passo}', to_jsonb(%s::int)),
+                     scadenza = NOW() + make_interval(secs => %s), battito = NOW()
                    WHERE id = %s AND fase = 'domanda' AND round = %s AND (stato_gioco->>'passo')::int = %s RETURNING *""",
-                (json.dumps(st), secondi(passo), sid, rnd, passo), one=True)
+                (passo + 1, secondi(passo), sid, rnd, passo), one=True)
 
 
 def sfida_prossima(sid: int, rnd: int) -> dict | None:
@@ -585,7 +611,8 @@ def carta(p: dict) -> dict:
     i, tot = n_card(p)
     if p["fase"] != "domanda":
         i = len((p.get("stato_gioco") or {}).get("esiti", []))
-    d.update(tentativi=tentativi_txt(p), chi=chi(p), card=f"{max(i, 1)} / {tot}", totale=int(p["serie"] or 0))
+    d.update(tentativi=tentativi_txt(p), chi=chi(p), card=f"{max(i, 1)} / {tot} · {MODI.get(p['modo'], p['modo']).upper()}",
+             totale=int(p["serie"] or 0))
     f = fine_card_txt(p)
     if f:
         d["fine"] = f
@@ -598,7 +625,7 @@ def didascalia(p: dict) -> str:
         n = int(p["passo"])
         dopo = f" · poi: {SEQUENZA[n][1].lower()}" if n < len(SEQUENZA) else ""
         resti = int(IMP.get("player.tentativi")) - int(p["errori"] or 0)
-        return (f"🕵️ Gioca {chi(p)} · giocatore {i} di {tot} · scrivi il nome in chat · {resti} "
+        return (f"🕵️ Gioca {chi(p)} · {MODI.get(p['modo'], p['modo']).lower()} · giocatore {i} di {tot} · scrivi il nome in chat · {resti} "
                 f"{'tentativo' if resti == 1 else 'tentativi'} · indizio {n}: {SEQUENZA[n - 1][1].lower()}{dopo}")
     f = fine_card_txt(p)
     testo = f["testo"] if f else "partita chiusa"
@@ -621,7 +648,8 @@ def carta_sfida(s: dict) -> dict:
     d.update(chi=None, sfida={"punteggio": f"{n1} {s['punti1']} – {s['punti2']} {n2}",
                               "tentativi": f"{n1} {_quadratini(st['errori']['1'], ult == '1', tent)}   ·   "
                                            f"{n2} {_quadratini(st['errori']['2'], ult == '2', tent)}",
-                              "card": f"GIOCATORE {s['round']}", "meglio_di": f"AL MEGLIO DI {st.get('meglio_di', 3)}"})
+                              "card": f"GIOCATORE {s['round']}",
+                              "meglio_di": f"{MODI.get(s['modo'], s['modo']).upper()} · AL MEGLIO DI {st.get('meglio_di', 3)}"})
     if rivelata or s["fase"] in ("annullata",):
         nome_g = scheda(int(st["gid"]))["nome"]
         if st.get("resa"):
@@ -642,7 +670,8 @@ def didascalia_sfida(s: dict) -> str:
     from sfide import nome
     st = s["stato_gioco"]
     n1, n2 = nome(s["uid1"], s["team1"]), nome(s["uid2"], s["team2"])
-    testa = f"⚔️ {n1} {s['punti1']} – {s['punti2']} {n2} · al meglio di {st.get('meglio_di', 3)} · giocatore {s['round']}"
+    testa = (f"⚔️ {n1} {s['punti1']} – {s['punti2']} {n2} · {MODI.get(s['modo'], s['modo']).lower()} · al meglio di "
+             f"{st.get('meglio_di', 3)} · giocatore {s['round']}")
     if s["fase"] == "domanda":
         n = int(st["passo"])
         return f"{testa} · scrivete il nome in chat, vince la card chi lo indovina per primo · indizio {n}: {SEQUENZA[n - 1][1].lower()}"

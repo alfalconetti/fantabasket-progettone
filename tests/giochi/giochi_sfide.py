@@ -184,7 +184,7 @@ async def prova():
     await premi("qf:s:hol:media", GM, H.cb_menu)
     sid4 = db.q("SELECT id FROM giochi_sfide WHERE uid1 = %s AND fase = 'attesa'", (GM,), one=True)["id"]
     ok(await aspetta(lambda: sfide.sfida(sid4)["fase"] == "scaduta", 5), "nessuno accetta: scaduta")
-    ok(any(x[0] == "testo" and "scaduta" in x[2] for x in bot.log), "il messaggio della sfida dice che è scaduta")
+    ok(await aspetta(lambda: any(x[0] == "testo" and "scaduta" in x[2] for x in bot.log)), "il messaggio della sfida dice che è scaduta")
     # ritirata
     await premi("qf:s:hol:attuale", GM, H.cb_menu)
     sid5 = db.q("SELECT id FROM giochi_sfide WHERE uid1 = %s AND fase = 'attesa'", (GM,), one=True)["id"]

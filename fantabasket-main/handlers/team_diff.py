@@ -6,14 +6,17 @@ Solo il confronto tra i due snapshot — nessun tracciamento degli eventi interm
 Contratti (v3.8.1): IN col contratto alla data finale, OUT con quello alla data
 iniziale, e i giocatori rimasti con un contratto diverso tra le due date.
 Se un giocatore è entrato e uscito nel periodo non appare in nessuna lista.
+Niente date prima del 26/07/2026 (Luca 07/12: il bot nasce il 25/07 con la migrazione dei roster, che non sono
+movimenti veri; «dal 26 per evitare casini»): il comando si rifiuta e lo dice; senza date l'ultima settimana, mai
+prima di quel giorno.
 
 Esempi:
   /team_diff                       → tua squadra, ultima settimana
-  /team_diff bulls                 → bulls, ultima settimana
-  /team_diff 01-01-25              → tua squadra, da 01/01/25 ad oggi
-  /team_diff bulls 01-01-25        → bulls, da 01/01/25 ad oggi
-  /team_diff 01-01-25 01-06-25     → tua squadra, tra le due date
-  /team_diff bulls 01-01-25 01-06-25
+  /team_diff team07                → team07, ultima settimana
+  /team_diff 01-10-26              → tua squadra, da 01/10/26 ad oggi
+  /team_diff team07 01-10-26       → team07, da 01/10/26 ad oggi
+  /team_diff 01-10-26 15-10-26     → tua squadra, tra le due date
+  /team_diff team07 01-10-26 15-10-26
 """
 import html
 import logging
@@ -27,6 +30,9 @@ import settings
 import teams as tm
 
 logger = logging.getLogger(__name__)
+
+NASCITA_BOT = datetime(2026, 7, 25, tzinfo=timezone.utc)     # il bot nasce con la migrazione dei roster (carriera.DAL)
+DAL = datetime(2026, 7, 26, tzinfo=timezone.utc)             # /team_diff dal giorno dopo: la migrazione non è un movimento
 
 # ── snapshot roster a una certa data ─────────────────────────────────────────
 
@@ -212,9 +218,15 @@ async def cmd_team_diff(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
 
     now = datetime.now(timezone.utc)
+    if any(d < DAL for d in dates):
+        await update.effective_message.reply_text(
+            f"📅 Il bot è nato il {NASCITA_BOT:%d/%m/%Y} con la migrazione dei roster: /team_diff funziona dal "
+            f"{DAL:%d/%m/%Y} in poi (es. /team_diff {DAL:%d-%m-%y} 15-10-26)."
+        )
+        return
     if len(dates) == 0:
         data_a   = now
-        data_da  = now - timedelta(days=7)
+        data_da  = max(now - timedelta(days=7), DAL)
     elif len(dates) == 1:
         data_da  = dates[0]
         data_a   = now
