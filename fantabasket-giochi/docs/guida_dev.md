@@ -50,6 +50,8 @@ Menu, scheda e classifiche lo prendono da `GIOCHI`. Per il 1 contro 1 il gioco d
 - Tempo: task asyncio del processo (`handlers._orologio`, `_scadenza_lobby`): 60 s a round (`sfide.SECONDI`), didascalia ogni 10 (`OGNI`), 10 minuti per accettare (`LOBBY`), 4 s con la risposta in vista (`PAUSA`). All'avvio `handlers.al_avvio` annulla le sfide rimaste aperte e lo scrive sul messaggio.
 - Stessa sequenza di una partita da solo con lo stesso seme (`Random(f"{seme}:{passo}")`).
 
+- **Flood control** (v8.1.1): nei gruppi Telegram accetta circa 20 modifiche al minuto. **Cooldown per gruppo** `COOLDOWN` = 4 s: ogni aggiornamento prenota il turno con `_prenota` (senza await in mezzo). Tocco della partita da solo col gruppo occupato: rifiutato prima di salvare (`_libera` restituisce il turno se il tocco finisce in errore); aggiornamenti automatici (sfide, sfida aperta e scaduta, card nuova): `_nel_turno` aspetta, in ordine; conto alla rovescia: salta. In privato nessun limite. Poi `_modifica` (RetryAfter: avvisa, aspetta, riprova fino a 3 volte); anche `inizia` riprova l'invio.
+
 ## 5. Comandi dev
 
 - `/dev_giochi`: le impostazioni (cambiate o di partenza) e quanti giocatori ci sono in ogni modalità.
@@ -64,4 +66,4 @@ Menu, scheda e classifiche lo prendono da `GIOCHI`. Per il 1 contro 1 il gioco d
 
 ## 7. Da fare
 
-- Altri giochi.
+- Altri giochi. Idea: indovina il giocatore dalla scheda di `/player` (nome e foto coperti).

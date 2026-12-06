@@ -16,6 +16,8 @@ import asyncio
 import html
 import io
 import logging
+import math
+import time
 
 from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup, InputMediaPhoto
 from telegram.error import RetryAfter
@@ -117,6 +119,54 @@ async def cb_menu(update, context):
         await q.edit_message_text(t, parse_mode="HTML", reply_markup=kb)
 
 
+# ── il ritmo nei gruppi (v8.1.1, Luca 06/12: «l'importante è non fare bloccare») ──────────────────────────────
+# Telegram accetta circa 20 modifiche al minuto per gruppo, poi blocca (RetryAfter): nel gruppo un aggiornamento della
+# card (o un messaggio nuovo dei giochi) ogni COOLDOWN secondi, per gruppo e non per GM. Ogni aggiornamento prenota il
+# suo turno (_prenota, senza await in mezzo: due tocchi insieme non passano tutti e due):
+# - tocco nella partita da solo: se il gruppo è occupato il tocco non conta («⏳ aspetta N secondi»), niente salvato;
+# - aggiornamenti automatici (sfide: risposta dell'altro, round chiuso, round dopo; sfida aperta, scaduta): aspettano
+#   il loro turno, in ordine, e non si perdono;
+# - conto alla rovescia della sfida: se il gruppo è occupato quell'aggiornamento si salta (il prossimo dice il tempo giusto).
+# In privato niente limite. Se Telegram frena lo stesso, _modifica aspetta e riprova.
+COOLDOWN = 4.0
+_PROSSIMO: dict[int, float] = {}
+
+
+def _in_gruppo(chat_id) -> bool:
+    try:
+        return int(chat_id) < 0
+    except (TypeError, ValueError):
+        return False
+
+
+def _prenota(chat_id, aspetta: bool = True) -> float | None:
+    """→ i secondi da aspettare prima di aggiornare (0 = subito), o None se il gruppo è occupato e non si aspetta."""
+    if not _in_gruppo(chat_id):
+        return 0.0
+    ora, libero = time.monotonic(), _PROSSIMO.get(int(chat_id), 0.0)
+    if ora < libero and not aspetta:
+        return None
+    turno = max(ora, libero)
+    _PROSSIMO[int(chat_id)] = turno + COOLDOWN
+    return turno - ora
+
+
+def _attesa(chat_id) -> int:
+    return max(1, math.ceil(_PROSSIMO.get(int(chat_id), 0.0) - time.monotonic()))
+
+
+def _libera(chat_id, prima: float) -> None:
+    """Il tocco prenotato non ha cambiato niente (errore): il turno torna libero."""
+    if _in_gruppo(chat_id):
+        _PROSSIMO[int(chat_id)] = prima
+
+
+async def _nel_turno(chat_id) -> None:
+    d = _prenota(chat_id)
+    if d:
+        await asyncio.sleep(d)
+
+
 # ── higher or lower ────────────────────────────────────────────────────────────
 
 def tastiera(p: dict, esito: dict | None = None) -> InlineKeyboardMarkup:
@@ -142,7 +192,16 @@ async def inizia(bot, chat_id: int, uid: int, modo: str) -> str | None:
         d = await asyncio.to_thread(hol.carta, p)
     except hol.Errore as err:
         return f"⚠️ {err}"
-    m = await bot.send_photo(chat_id, io.BytesIO(await _png(d)), reply_markup=tastiera(p))
+    png = await _png(d)
+    await _nel_turno(chat_id)
+    for prova in range(3):
+        try:
+            m = await bot.send_photo(chat_id, io.BytesIO(png), reply_markup=tastiera(p))
+            break
+        except RetryAfter as err:                       # nel gruppo Telegram frena: si aspetta e si riprova
+            if prova == 2:
+                raise
+            await asyncio.sleep(_secondi(err) + 0.5)
     hol.segna_messaggio(p["id"], chat_id, m.message_id)
     return None
 
@@ -164,10 +223,17 @@ async def cb_hol(update, context):
     q = update.callback_query
     p = q.data.split(":")
     uid = q.from_user.id
+    chat = q.message.chat_id
+    prima = _PROSSIMO.get(int(chat), 0.0) if _in_gruppo(chat) else 0.0
+    if p[1] in ("n", "r", "a") and _prenota(chat, aspetta=False) is None:
+        await q.answer(f"⏳ Nel gruppo un tocco ogni {COOLDOWN:g} secondi (limite di Telegram): riprova tra {_attesa(chat)}. "
+                       "In privato col bot si gioca senza attese.", show_alert=False)
+        return
     try:
         if p[1] == "n":
             await q.answer()
-            err = await inizia(context.bot, q.message.chat_id, uid, p[2])
+            _libera(chat, prima)                         # inizia prenota da sé il suo turno
+            err = await inizia(context.bot, chat, uid, p[2])
             if err:
                 await q.message.reply_text(err)
             return
@@ -183,10 +249,36 @@ async def cb_hol(update, context):
             await q.answer()
             return
     except hol.Errore as err:
+        _libera(chat, prima)
         await q.answer(str(err), show_alert=True)
         return
-    await q.answer()
-    await q.edit_message_media(InputMediaPhoto(io.BytesIO(await _png(d))), reply_markup=tastiera(partita, esito))
+    png = await _png(d)
+    await _modifica(lambda: q.edit_message_media(InputMediaPhoto(io.BytesIO(png)), reply_markup=tastiera(partita, esito)), q)
+
+
+def _secondi(err) -> float:
+    r = getattr(err, "retry_after", 3)
+    return float(r.total_seconds() if hasattr(r, "total_seconds") else r)
+
+
+async def _modifica(fare, q=None) -> None:
+    """Modifica la card; se Telegram frena (RetryAfter: nei gruppi circa 20 modifiche al minuto, v8.1.1) aspetta e
+    riprova, e a chi ha toccato lo dice. La risposta è già salvata: senza riprovare la partita restava ferma."""
+    for prova in range(3):
+        try:
+            await fare()
+            if q is not None:
+                await q.answer()
+            return
+        except RetryAfter as err:
+            sec = _secondi(err)
+            if q is not None:
+                await q.answer(f"⏳ Troppe mosse nel gruppo: Telegram ci fa aspettare {round(sec)} secondi, poi la card "
+                               "si aggiorna da sola. Per giocare veloce, gioca in privato col bot.", show_alert=True)
+                q = None
+            if prova == 2:
+                raise
+            await asyncio.sleep(sec + 0.5)
 
 
 # ── 1 contro 1 ─────────────────────────────────────────────────────────────────
@@ -244,6 +336,7 @@ async def lancia_sfida(q, bot, gid: str, modo: str) -> None:
         await q.answer(str(err), show_alert=True)
         return
     await q.answer()
+    await _nel_turno(q.message.chat_id)
     m = await bot.send_message(q.message.chat_id, _testo_lobby(s), parse_mode="HTML", reply_markup=InlineKeyboardMarkup(
         [[B("⚔️ Accetto", callback_data=f"sf:ok:{s['id']}"), B("✖️ Ritira", callback_data=f"sf:no:{s['id']}")]]))
     sfide.segna_lobby(s["id"], m.message_id)
@@ -254,6 +347,7 @@ async def _scadenza_lobby(bot, sid: int) -> None:
     await asyncio.sleep(sfide.LOBBY + 1)
     s = await asyncio.to_thread(sfide.scadi, sid)
     if s and s["lobby_id"]:
+        await _nel_turno(s["chat_id"])
         try:
             await bot.edit_message_text(f"⌛ La sfida di {e(sfide.nome(s['uid1'], s['team1']))} è scaduta: nessuno ha accettato.",
                                         chat_id=s["chat_id"], message_id=s["lobby_id"], parse_mode="HTML")
@@ -263,20 +357,14 @@ async def _scadenza_lobby(bot, sid: int) -> None:
 
 async def _card(bot, s: dict, caption: str, kb, nuova: bool = False) -> None:
     png = await asyncio.to_thread(lambda: hol.immagine(sfide.carta(s)))
+    await _nel_turno(s["chat_id"])                  # in ordine: la risposta, il round chiuso, il round dopo
     if nuova:
         m = await bot.send_photo(s["chat_id"], io.BytesIO(png), caption=caption, reply_markup=kb)
         sfide.segna_card(s["id"], m.message_id)
         return
-    for prova in range(3):                     # nel gruppo Telegram limita le modifiche: si aspetta e si riprova
-        try:
-            await bot.edit_message_media(chat_id=s["chat_id"], message_id=s["card_id"],
-                                         media=InputMediaPhoto(io.BytesIO(png), caption=caption), reply_markup=kb)
-            return
-        except RetryAfter as err:
-            if prova == 2:
-                raise
-            await asyncio.sleep(float(getattr(err, "retry_after", 3) if not hasattr(err.retry_after, "total_seconds")
-                                      else err.retry_after.total_seconds()) + 0.5)
+    # nel gruppo Telegram limita le modifiche: si aspetta e si riprova
+    await _modifica(lambda: bot.edit_message_media(chat_id=s["chat_id"], message_id=s["card_id"],
+                                                   media=InputMediaPhoto(io.BytesIO(png), caption=caption), reply_markup=kb))
 
 
 async def _orologio(bot, sid: int, rnd: int) -> None:
@@ -294,7 +382,7 @@ async def _orologio(bot, sid: int, rnd: int) -> None:
         s = await asyncio.to_thread(sfide.sfida, sid)
         if not s or s["fase"] != "domanda" or int(s["round"]) != rnd:
             return
-        if _rimasti(s) > 0 and s["card_id"]:
+        if _rimasti(s) > 0 and s["card_id"] and _prenota(s["chat_id"], aspetta=False) is not None:
             try:
                 await bot.edit_message_caption(chat_id=s["chat_id"], message_id=s["card_id"], caption=_didascalia(s),
                                                reply_markup=_kb_round(s))
@@ -350,6 +438,7 @@ async def cb_sfida(update, context):
             await q.answer("Si gioca!")
             n1, n2 = sfide.nomi(s)
             g = GIOCHI[s["gioco"]]
+            await _nel_turno(s["chat_id"])
             await q.edit_message_text(f"⚔️ <b>{e(n1)}</b> contro <b>{e(n2)}</b> · {g.EMOJI} {e(g.NOME)} · "
                                       f"{e(g.MODI[s['modo']])}\nSi gioca qui sotto!", parse_mode="HTML")
             await _card(bot, s, _didascalia(s), _kb_round(s), nuova=True)
@@ -357,6 +446,7 @@ async def cb_sfida(update, context):
         elif p[1] == "no":
             s = await asyncio.to_thread(sfide.ritira, sid, uid)
             await q.answer()
+            await _nel_turno(s["chat_id"])
             await q.edit_message_text(f"✖️ {e(sfide.nome(s['uid1'], s['team1']))} ha ritirato la sfida.", parse_mode="HTML")
         elif p[1] == "r":
             rnd, verso = int(p[3]), p[4]

@@ -12,6 +12,7 @@ import impostazioni as IMP
 from giochi import GIOCHI, hol
 import handlers as H
 import comandi
+H.COOLDOWN = 0                                    # il ritmo nei gruppi ha la sua prova in fondo
 
 ok = lambda c, m: print(("✅" if c else "❌ FAIL"), m)
 S = config.stagione()
@@ -178,6 +179,59 @@ ok(q.risposte and q.risposte[0][1] is True and "Alfa" in q.risposte[0][0] and q.
 q = Q(f"hol:r:{pb['id']}:giu", GM)
 asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q), types.SimpleNamespace(bot=None)))
 ok(q.media and q.media[1].inline_keyboard[0][0].callback_data == f"hol:a:{pb['id']}", "risposta coi bottoni: la card cambia, sotto ➡️ Avanti")
+
+
+class Lenta(Q):                                   # Telegram che frena una volta (v8.1.1)
+    def __init__(s, *a):
+        super().__init__(*a); s.volte = 0
+    async def edit_message_media(s, media, reply_markup=None):
+        s.volte += 1
+        if s.volte == 1:
+            from telegram.error import RetryAfter
+            raise RetryAfter(1)
+        s.media = (media, reply_markup)
+
+
+H._PROSSIMO.clear()
+pl = nostra(hol.nuova(GM, "team01", "attuale", -1))
+q = Lenta(f"hol:r:{pl['id']}:giu", GM)
+asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q), types.SimpleNamespace(bot=None)))
+ok(q.volte == 2 and q.media and q.media[1].inline_keyboard[0][0].callback_data == f"hol:a:{pl['id']}"
+   and len(q.risposte) == 1 and q.risposte[0][1] is True and "aspettare 1 secondi" in q.risposte[0][0],
+   "v8.1.1: Telegram frena (flood control): avviso a chi ha toccato, si aspetta, la card si aggiorna lo stesso")
+
+
+# v8.1.1: nel gruppo un tocco ogni COOLDOWN secondi, per gruppo; il tocco di troppo non conta e non salva niente
+H.COOLDOWN = 4.0; H._PROSSIMO.clear()
+pc = nostra(hol.nuova(GM, "team01", "attuale", -1))
+q1 = Q(f"hol:r:{pc['id']}:giu", GM)
+asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q1), types.SimpleNamespace(bot=None)))
+pd = nostra(hol.nuova(GM2, "team02", "attuale", -1))
+q2 = Q(f"hol:r:{pd['id']}:giu", GM2)
+asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q2), types.SimpleNamespace(bot=None)))
+ok(q1.media and not q2.media and "⏳" in q2.risposte[0][0] and q2.risposte[0][1] is False
+   and hol.partita(pd["id"])["fase"] == "domanda", "cooldown nel gruppo: il secondo tocco (anche di un altro GM) non conta, niente salvato")
+q3 = Q(f"hol:a:{pc['id']}", GM)
+asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q3), types.SimpleNamespace(bot=None)))
+ok(not q3.media and hol.partita(pc["id"])["fase"] == "avanti", "anche ➡️ Avanti aspetta il suo turno")
+H._PROSSIMO[-1] = 0
+q3 = Q(f"hol:a:{pc['id']}", GM)
+asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q3), types.SimpleNamespace(bot=None)))
+ok(q3.media and hol.partita(pc["id"])["fase"] == "domanda", "passato il cooldown si va avanti: la partita non resta bloccata")
+H._PROSSIMO[-1] = 0
+q4 = Q(f"hol:r:{pc['id']}:su", GM2)                 # tocco sbagliato (non è sua): il turno non si consuma
+asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q4), types.SimpleNamespace(bot=None)))
+q5 = Q(f"hol:r:{pd['id']}:giu", GM2)
+asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q5), types.SimpleNamespace(bot=None)))
+ok(q4.risposte[0][1] is True and q5.media, "il tocco rifiutato per errore non occupa il turno")
+H._PROSSIMO.clear()
+q6 = Q(f"hol:r:{nostra(hol.nuova(GM, 'team01', 'attuale', 5))['id']}:giu", GM)
+q6.message.chat_id = 5
+asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q6), types.SimpleNamespace(bot=None)))
+pe = nostra(hol.nuova(GM2, "team02", "attuale", 6))
+q7 = Q(f"hol:a:0", GM2); q7.message.chat_id = 6
+ok(q6.media and H._prenota(5, aspetta=False) == 0.0, "in privato nessun limite")
+H.COOLDOWN = 0; H._PROSSIMO.clear()
 
 
 class Bot:

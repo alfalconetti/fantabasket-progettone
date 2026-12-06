@@ -32,7 +32,7 @@ Nella storica ci sono i giocatori di ieri e di oggi (dati Basketball-Reference d
 ### Regole
 
 - Una partita aperta per GM: se ne inizi un'altra, quella di prima si chiude (il record resta).
-- Nel gruppo i bottoni li può toccare solo chi ha iniziato la partita.
+- Nel gruppo i bottoni li può toccare solo chi ha iniziato la partita. Nel gruppo si può toccare un bottone ogni **4 secondi** (per tutto il gruppo, è un limite di Telegram): se tocchi prima il bot te lo dice e il tocco non conta, riprova subito dopo. In privato col bot niente attese.
 
 ## ⚔️ 1 contro 1
 
@@ -43,4 +43,5 @@ Solo nel gruppo della lega. Da `/giochi` → il gioco → **⚔️ 1 contro 1** 
 - Tutti e due giusti: round dopo. Uno solo giusto: **vince lui**. Tutti e due sbagliati: ci si ferma, **pari**.
 - Le risposte giuste sono la tua serie: contano anche per il tuo record della modalità.
 - In `/classifica_giochi` le sfide vinte, perse e pari di ogni GM.
+- Nel gruppo la card si aggiorna al massimo ogni 4 secondi: le risposte contano sempre, al massimo la card arriva un attimo dopo.
 - Una sfida alla volta; se il bot si riavvia, le sfide in corso si annullano.

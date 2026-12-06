@@ -2544,3 +2544,7 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v8.1.0 (2026-12-06)
 
 - **QF Games v2: 1 contro 1** (Luca, 06/12), solo nel gruppo, dalla scheda del gioco («⚔️ 1 contro 1» accanto alla modalità): sfida aperta (il primo GM che accetta, 10 minuti), una card sola in tempo reale con gli stessi giocatori, 60 secondi a round col conto alla rovescia, avanti quando hanno risposto tutti e due, uno solo giusto vince, tutti e due sbagliati pari; la serie conta per il record; vinte-perse-pari in `/classifica_giochi` (`fantabasket-giochi/sfide.py`, tabella `giochi_sfide`). Prova `giochi_sfide`.
+
+## v8.1.1 (2026-12-06)
+
+- **QF Games v3**: nel gruppo Telegram frena oltre circa 20 modifiche al minuto (RetryAfter): la partita di un GM restava ferma con la risposta salvata e la card no. Ora cooldown di 4 secondi per gruppo (da solo il tocco di troppo non conta, nelle sfide gli aggiornamenti aspettano il turno, il conto alla rovescia salta un giro), in privato nessun limite; e se Telegram frena lo stesso si aspetta e si riprova.

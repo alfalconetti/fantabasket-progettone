@@ -16,6 +16,7 @@ ok = lambda c, m: print(("✅" if c else "❌ FAIL"), m)
 S = config.stagione()
 GM, GM2, GM3, GRUPPO = 101, 102, 103, -500
 sfide.SECONDI, sfide.OGNI, sfide.LOBBY, sfide.PAUSA = 2, 1, 1, 0
+H.COOLDOWN = 0.2                                  # il ritmo del gruppo, accorciato: gli aggiornamenti aspettano il turno
 
 
 def pulizia():
@@ -142,7 +143,7 @@ async def prova():
     ok(await aspetta(lambda: sfide.sfida(sid)["fase"] == "finita"), "il tempo finisce: il round si chiude da solo")
     s = sfide.sfida(sid)
     ok(s["esito"] == "1" and (s["punti1"], s["punti2"]) == (2, 1) and s["g2"] is False, "chi non risponde sbaglia: vince Alfa 2 a 1")
-    ok(any(x[0] == "didascalia" and "⏱ 1 s" in (x[2] or "") for x in bot.log), "il conto alla rovescia nella didascalia")
+    ok(any(x[0] == "didascalia" and "⏱" in (x[2] or "") and "⏱ 2 s" not in x[2] for x in bot.log), "il conto alla rovescia nella didascalia")
     await aspetta(lambda: any(x[0] == "media" and "Vince" in (x[2] or "") for x in bot.log))
     fine = [x for x in bot.log if x[0] == "media" and "Vince" in (x[2] or "")][-1:] or [("", "", "", None)]
     fine = fine[0]
@@ -195,6 +196,17 @@ async def prova():
     sid6 = db.q("SELECT id FROM giochi_sfide WHERE uid1 = %s AND fase = 'attesa'", (GM,), one=True)["id"]
     await H.al_avvio(bot)
     ok(sfide.sfida(sid6)["fase"] == "annullata" and "riavviato" in bot.log[-1][2], "al riavvio le sfide aperte si annullano, lo si dice")
+    # v8.1.1: col gruppo occupato gli aggiornamenti automatici aspettano il turno, in ordine, e la sfida arriva in fondo
+    H.COOLDOWN = 1.0; H._PROSSIMO.clear(); sfide.SECONDI = 4
+    await premi("qf:s:hol:attuale", GM2, H.cb_menu)
+    sid7 = db.q("SELECT id FROM giochi_sfide WHERE uid1 = %s AND fase = 'attesa'", (GM2,), one=True)["id"]
+    await premi(f"sf:ok:{sid7}", GM3, H.cb_sfida)
+    forza(sid7, "gq1", "gq2")
+    t0 = asyncio.get_running_loop().time()
+    await premi(f"sf:r:{sid7}:1:giu", GM2, H.cb_sfida)
+    await premi(f"sf:r:{sid7}:1:giu", GM3, H.cb_sfida)
+    ok(asyncio.get_running_loop().time() - t0 >= 0.9 and sfide.sfida(sid7)["round"] >= 1, "le risposte si salvano sempre; la card aspetta il turno")
+    ok(await aspetta(lambda: sfide.sfida(sid7)["fase"] == "finita", 15), "col cooldown la sfida non si blocca: arriva in fondo")
     for t in list(H._TASK):
         t.cancel()
 
