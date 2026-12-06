@@ -22,6 +22,9 @@ GM, GM2 = 101, 102                       # team01 e team02 della config delle pr
 def pulizia():
     db.q("DELETE FROM giochi_partite WHERE uid IN (101, 102, 900)"); db.q("DELETE FROM giochi_record WHERE uid IN (101, 102, 900)")
     db.q("DELETE FROM giochi_impostazioni")
+    if _os.path.exists(IMP.percorso_json()):
+        _os.remove(IMP.percorso_json())
+    IMP.svuota()
     db.q("DELETE FROM nba_tabellini WHERE atleta LIKE 'gq%%'"); db.q("DELETE FROM nba_partite WHERE espn_id LIKE 'gq%%'")
     db.q("DELETE FROM nba_atleti WHERE atleta LIKE 'gq%%'"); db.q("DELETE FROM bref_stats WHERE nome_bref LIKE 'Gioco %%'")
     db.q("DELETE FROM giocatori WHERE nome_common LIKE 'Gioco %%'")
@@ -41,7 +44,9 @@ for nome, righe in (("Gioco Alfa", [(1990, 80, 100), (1991, 82, 104)]), ("Gioco 
     for s, g, p in righe:
         bref(nome, s, g, p)
 db.q("INSERT INTO giocatori (nome_bref, nome_common, nome_norm, espn_id) VALUES ('Gioco Alfa', 'Gioco Alfa Vero', 'gioco alfa', 'gq9')")
+bref("Gioco Alfa", int(S) + 1, 20, 400)              # la stagione in corso: 200 di fantamedia, non deve contare
 st = hol.stagioni_bref()
+ok((int(S) + 1, "gioco alfa") not in st and (1991, "gioco alfa") in st, "v8.3.0: la storica senza la stagione in corso")
 ok(st[(1991, "gioco alfa")]["fm"] == 52.0 and st[(1991, "gioco gamma")]["g"] == 10, "stagioni di Basketball-Reference: fantamedia e partite")
 IMP.imposta("hol.storica.fasce", "[[2005, 2], [9999, 3]]", 900)
 amm, maxg = hol.ammessi_storica(st)
@@ -69,8 +74,8 @@ for k, v in (("hol.attuale.soglia_partite", "2"), ("hol.storica.min_stagioni", "
         _e = str(err)
     ok(_e is not None, f"impostazioni: {k}={v} rifiutato ({_e})")
 IMP.imposta("hol.storica.min_stagioni", "default", 900)
-ok(IMP.get("hol.storica.min_stagioni") == 2 and IMP.get("hol.attuale.soglia_partite") == 0.2 and any(c for _k, _v, c, _d in IMP.tutte()),
-   "impostazioni: «default» torna al valore di partenza; tutte() dice cosa ha cambiato il dev")
+ok(IMP.get("hol.storica.min_stagioni") == 2 and IMP.get("hol.attuale.soglia_partite") == 0.2 and any(c == "json" for _k, _v, c, _d in IMP.tutte()),
+   "impostazioni: «default» toglie la chiave dal file; tutte() dice cosa sta nel file")
 
 # ── attuale: la stagione in corso dai tabellini ESPN ──
 ora = datetime.now(timezone.utc)
@@ -102,6 +107,7 @@ p2 = hol.nuova(GM, "team01", "attuale", -1, seme="prova")
 ok(hol.partita(p["id"])["stato"] == "abbandonata" and p2["stato"] == "aperta", "una partita aperta per GM: la nuova chiude la vecchia")
 p = nostra(p2)
 d = hol.carta(p)
+ok(d["chi"] == "Alfa" and hol.didascalia(p) == "🎮 Gioca Alfa · serie 0", "v8.1.2: si vede chi gioca, nella card e nella didascalia")
 ok(d["a"]["valore"] == "40,00" and d["b"]["valore"] == "30,00" and d["domanda"].startswith("Gioco Due ha la fantamedia")
    and d["serie"] == 0 and d["record"] == 0, "la card della domanda")
 for f, m in ((lambda: hol.rispondi(p["id"], GM2, "su"), "È la partita di Alfa"), (lambda: hol.avanti(p["id"], GM), "già andata avanti")):
@@ -125,6 +131,7 @@ ok(p3["a"] == "gq2" and p3["b"] not in ("gq2",) and p3["passo"] == 1 and p3["fas
 db.q("UPDATE giochi_partite SET b = 'gq1' WHERE id = %s", (p["id"],))    # 40 contro 30: più alta
 es = hol.rispondi(p["id"], GM, "giu")
 dr = hol.carta(es["p"], es)
+ok(hol.didascalia(es["p"], es) == "🎮 Alfa · serie finita a 1", "didascalia a partita finita")
 ok(not es["giusto"] and es["p"]["stato"] == "finita" and dr["esito"] == "sbagliato"
    and dr["risposta"] == "Sbagliato, era più alta · serie finita a 1 (record 1)", f"risposta sbagliata: la partita finisce ({dr['risposta']})")
 # pari: vanno bene tutte e due
@@ -156,10 +163,16 @@ t, kb = H.scheda("hol", GM)
 ok("record <b>1</b>" in t and [r[0].callback_data for r in kb.inline_keyboard[:3]] == ["hol:n:attuale", "hol:n:picco", "hol:n:media"],
    "scheda di higher or lower: le modalità e i tuoi record")
 ok("Alfa · <b>1</b>" in H.testo_classifiche(), "le classifiche coi nomi delle squadre")
+ok("\n\n<i>Attuale" in H.testo_classifiche() and "\n\n<i>⚔️ 1 contro 1" in H.testo_classifiche(), "v8.3.0: una riga vuota tra le classifiche")
+_lungo = "\n\n".join(f"<b>Gioco {i}</b>\n" + "\n".join(f"{j}. Squadra · <b>{j}</b>" for j in range(30)) for i in range(12))
+_pz = H.pezzi(_lungo)
+ok(len(_pz) > 1 and all(len(x) <= H.LIMITE for x in _pz) and "\n\n".join(_pz) == _lungo and all(x.startswith("<b>Gioco") for x in _pz),
+   f"v8.3.0: la classifica lunga in più messaggi, tagliata tra un gioco e l'altro ({len(_pz)} pezzi)")
+ok(H.pezzi("corto") == ["corto"] and all(len(x) <= 50 for x in H.pezzi("\n".join(["riga lunga venti car"] * 10), 50)), "un blocco solo troppo lungo: a righe")
 ok(H.chi_gioca(GM) == (True, "team01") and H.chi_gioca(900) == (True, None) and H.chi_gioca(555) == (False, None),
    "giocano i GM e il dev; gli altri no")
 c = comandi.liste_comandi()
-ok({x.command for x in c["gm"]} == {"giochi", "hol", "classifica_giochi", "guida"} and "dev_giochi_imposta" in {x.command for x in c["dev"]},
+ok({x.command for x in c["gm"]} == {"giochi", "hol", "indovina", "classifica_giochi", "guida"} and "dev_giochi_imposta" in {x.command for x in c["dev"]},
    "i comandi dei GM e del dev")
 
 
@@ -178,7 +191,7 @@ asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q), types.SimpleNamesp
 ok(q.risposte and q.risposte[0][1] is True and "Alfa" in q.risposte[0][0] and q.media is None, "bottone di un altro GM: avviso, niente cambia")
 q = Q(f"hol:r:{pb['id']}:giu", GM)
 asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q), types.SimpleNamespace(bot=None)))
-ok(q.media and q.media[1].inline_keyboard[0][0].callback_data == f"hol:a:{pb['id']}", "risposta coi bottoni: la card cambia, sotto ➡️ Avanti")
+ok(q.media and q.media[0].caption == "🎮 Gioca Alfa · serie 1" and q.media[1].inline_keyboard[0][0].callback_data == f"hol:a:{pb['id']}", "risposta coi bottoni: la card cambia, sotto ➡️ Avanti")
 
 
 class Lenta(Q):                                   # Telegram che frena una volta (v8.1.1)
@@ -236,8 +249,8 @@ H.COOLDOWN = 0; H._PROSSIMO.clear()
 
 class Bot:
     def __init__(s): s.foto = []
-    async def send_photo(s, chat_id, photo, reply_markup=None):
-        s.foto.append((chat_id, reply_markup)); return types.SimpleNamespace(message_id=77)
+    async def send_photo(s, chat_id, photo, caption=None, reply_markup=None):
+        s.foto.append((chat_id, reply_markup, caption)); return types.SimpleNamespace(message_id=77)
 
 
 bot = Bot()
@@ -245,5 +258,6 @@ err = asyncio.run(H.inizia(bot, -5, 555, "attuale"))
 ok(err and "GM" in err and not bot.foto, "chi non è GM non gioca")
 err = asyncio.run(H.inizia(bot, -5, GM, "attuale"))
 _pa = db.q("SELECT * FROM giochi_partite WHERE uid = %s AND stato = 'aperta'", (GM,), one=True)
+ok(bot.foto and bot.foto[0][2] == "🎮 Gioca Alfa · serie 0", "la card nuova con la didascalia di chi gioca")
 ok(err is None and bot.foto and bot.foto[0][0] == -5 and _pa["message_id"] == 77 and _pa["chat_id"] == -5, "una partita nuova: la card nella chat, il messaggio segnato")
 pulizia()

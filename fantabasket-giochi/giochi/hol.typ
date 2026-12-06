@@ -17,6 +17,7 @@
 #let esito = dati.at("esito", default: none)
 // 1 contro 1 (v8.1.0): i due GM sulla stessa card, in tempo reale; si va avanti quando hanno risposto tutti e due
 #let sfida = dati.at("sfida", default: none)
+// v8.1.2: nella partita da solo chi sta giocando (la squadra), da vedere subito nel gruppo
 #let pillola(t, pieno) = box(fill: if pieno { rosso } else { none }, stroke: if pieno { none } else { 1pt + grigio },
   radius: 20pt, inset: (x: 8pt, y: 4pt), text(8pt, weight: "bold", fill: if pieno { white } else { grigio }, tracking: 0.8pt)[#t])
 
@@ -25,7 +26,16 @@
   #grid(columns: (1fr, auto), align: (left + horizon, right + horizon),
     [#text(8pt, weight: "bold", fill: rosso, tracking: 2pt)[QF GAMES]#h(8pt)#text(13pt, weight: "bold", fill: white)[#upper(dati.gioco)] \
      #v(2pt) #text(8.5pt, fill: grigio)[#dati.modo]],
-    if sfida == none [#pillola("SERIE " + str(dati.serie), true) #h(4pt) #pillola("RECORD " + str(dati.record), false)]
+    if sfida == none {
+      let pillole = [#pillola("SERIE " + str(dati.serie), true) #h(4pt) #pillola("RECORD " + str(dati.record), false)]
+      if dati.at("chi", default: none) == none { pillole } else {
+        // chi gioca (v8.1.2, più grande dalla v8.1.3): riga sua sopra serie e record, così un nome lungo non schiaccia il titolo
+        stack(dir: ttb, spacing: 6pt,
+          align(right, box(fill: crema, radius: 20pt, inset: (x: 12pt, y: 6pt),
+            text(15pt, weight: "bold", fill: nero, tracking: 0.5pt)[🎮 #upper(dati.chi)])),
+          align(right, pillole))
+      }
+    }
     else [#pillola("SFIDA 1 VS 1", true) #h(4pt) #pillola("ROUND " + str(sfida.round), false)])
 ]
 

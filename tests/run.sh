@@ -15,7 +15,7 @@ LOUCA=(louca_calendario louca_vista louca_calcolo louca_foglio louca_risultati l
 IPA=(ipa_panchine ipa_controllo_quintetto ipa_errori ipa_injury ipa_playoff)
 KLRA=(klra_motore)
 CONDIVISI=(lega_comandi lega_giocatori bref_vigilia watchlist quasi_cup quale_pagine)     # codice di loucabot (shared/) nel bot principale: dopo le prove di loucabot, che creano le tabelle
-GIOCHI=(giochi_hol giochi_sfide)                                                  # QF Games (v8.0.0): dopo loucabot e il principale (le loro tabelle)
+GIOCHI=(giochi_hol giochi_sfide giochi_player)                                                  # QF Games (v8.0.0): dopo loucabot e il principale (le loro tabelle)
 DOCS=(migrazioni_vuoto esempi_squadre controllo_bot ordine_comandi guide_e_menu letture_transazioni nomi_importati router_health gas_node solo_gruppo_admin solo_lega)
 scelti=("$@"); [ ${#scelti[@]} -eq 0 ] && scelti=("${MAIN[@]}" "${ASTE_PG[@]}" "${ASTE_ISOLATO[@]}" "${LOUCA[@]}" "${IPA[@]}" "${KLRA[@]}" "${CONDIVISI[@]}" "${GIOCHI[@]}" "${DOCS[@]}")
 in_lista() { local x=$1; shift; for y in "$@"; do [ "$x" = "$y" ] && return 0; done; return 1; }
@@ -32,6 +32,7 @@ for t in "${scelti[@]}"; do
   elif in_lista "$t" "${KLRA[@]}"; then dir=fantabasket-klra; file=tests/klra/$t.py; export PG_URL=$PGURL
   elif in_lista "$t" "${CONDIVISI[@]}"; then dir=fantabasket-main; file=tests/main/$t.py; export PG_URL=$PGURL
   elif in_lista "$t" "${GIOCHI[@]}"; then dir=fantabasket-giochi; file=tests/giochi/$t.py; export PG_URL=$PGURL
+    export GIOCHI_CONFIG_PATH="$(mktemp -d)/giochi/giochi.json"           # v8.3.0: le impostazioni, mai in config/
   elif in_lista "$t" "${DOCS[@]}"; then dir=.; file=tests/docs/$t.py
   else echo "?? prova sconosciuta: $t"; continue; fi
   echo "═══ $t"

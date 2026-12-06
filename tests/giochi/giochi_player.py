@@ -1,0 +1,366 @@
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))); import guardia  # noqa: E402,F401  — blocca le prove sul server (TRUNCATE)
+# v8.2.0 (Luca, 06/12): Indovina il /player (giochi/player.py, player.typ, handlers.py); v8.3.0: più card per partita,
+# 1 contro 1 al meglio di, tutto configurabile (impostazioni: config/giochi/giochi.json, a mano o dal bot). Giocatori «Gioco *»,
+# atleti «gq*», squadra «GQA»; i tempi accorciati per le prove col Telegram finto.
+import asyncio, json, tempfile, types
+from datetime import datetime, timedelta, timezone
+import config
+import db
+db.init_db()
+from shared import lettura as L
+L.usa(lambda sql, params=None, one=False, many=False: db.q(sql, params, one=one, many=many))
+import impostazioni as IMP
+from giochi import hol, player as PL
+import handlers as H
+import sfide
+import comandi
+
+ok = lambda c, m: print(("✅" if c else "❌ FAIL"), m)
+S = config.stagione()
+GM, GM2, GM3, GRUPPO = 101, 102, 103, -700
+H.COOLDOWN = 0
+_os.environ.setdefault("GIOCHI_CONFIG_PATH", _os.path.join(tempfile.mkdtemp(), "giochi", "giochi.json"))
+_JSON = _os.environ["GIOCHI_CONFIG_PATH"]
+
+
+def pulizia():
+    db.q("DELETE FROM giochi_partite WHERE uid IN (101, 102, 103, 900)"); db.q("DELETE FROM giochi_record WHERE uid IN (101, 102, 103, 900)")
+    db.q("DELETE FROM giochi_sfide"); db.q("DELETE FROM giochi_impostazioni")
+    db.q("DELETE FROM nba_tabellini WHERE atleta LIKE 'gq%%'"); db.q("DELETE FROM nba_partite WHERE espn_id LIKE 'gq%%'")
+    db.q("DELETE FROM nba_atleti WHERE atleta LIKE 'gq%%'"); db.q("DELETE FROM giocatori WHERE nome_common LIKE 'Gioco %%'")
+    if _os.path.exists(_JSON):
+        _os.remove(_JSON)
+    IMP.svuota(); hol.svuota(); PL.svuota()
+
+
+pulizia()
+ora = datetime.now(timezone.utc)
+for i in range(10):
+    db.q("""INSERT INTO nba_partite (espn_id, stagione, tipo, data_et, inizio, casa, trasferta, stato)
+            VALUES (%s, %s, 2, %s, %s, 'GQA', 'GQB', 'STATUS_FINAL')""", (f"gq_p{i}", S, (ora - timedelta(days=20 - i)).date(), ora - timedelta(days=20 - i)))
+for nome, atl, fp in (("Gioco Uno", "gq1", 40), ("Gioco Due", "gq2", 30), ("Gioco Tre", "gq3", 30), ("Gioco Quattro", "gq4", 20)):
+    db.q("INSERT INTO giocatori (nome_bref, nome_common, nome_norm, espn_id, data_nascita) VALUES (%s, %s, %s, %s, '2000-03-14')",
+         (nome, nome, nome.lower(), atl))
+    db.q("INSERT INTO nba_atleti (atleta, nome, squadra) VALUES (%s, %s, 'GQA')", (atl, nome))
+    for i in range(10):
+        db.q("""INSERT INTO nba_tabellini (partita, atleta, nome, squadra, giocato, minuti, pts, fp, oreb, dreb, ast)
+                VALUES (%s, %s, %s, 'GQA', TRUE, 30, 20, %s, 1, 4, 5)""", (f"gq_p{i}", atl, nome, fp))
+ID = {r["nome_common"]: int(r["id"]) for r in db.q("SELECT id, nome_common FROM giocatori WHERE nome_common LIKE 'Gioco %%'", many=True)}
+UNO, DUE, TRE, QUATTRO = ID["Gioco Uno"], ID["Gioco Due"], ID["Gioco Tre"], ID["Gioco Quattro"]
+
+# ── le impostazioni: un posto solo, config/giochi/giochi.json (a mano o dal bot), se no il codice ──
+ok(IMP.get("player.tentativi") == 3 and IMP.da_dove("player.tentativi") == "codice" and IMP.get("player.giocatori") == 3,
+   "di partenza: 3 tentativi, 3 giocatori a partita")
+_os.makedirs(_os.path.dirname(_JSON), exist_ok=True)
+json.dump({"_commento": "prova", "player.tentativi": 4, "player.punti": [9] * 13, "sfide.secondi": "tanti", "chiave.strana": 1},
+          open(_JSON, "w"))
+IMP.svuota()
+ok(IMP.get("player.tentativi") == 4 and IMP.da_dove("player.tentativi") == "json" and IMP.get("player.punti") == [9] * 13
+   and IMP.get("sfide.secondi") == 60, "il file vince sul codice; un valore sbagliato scritto a mano si ignora")
+IMP.imposta("player.tentativi", "2", 900)
+f = json.load(open(_JSON))
+ok(IMP.get("player.tentativi") == 2 and f["player.tentativi"] == 2 and f["_commento"] == "prova" and f["chiave.strana"] == 1
+   and f["sfide.secondi"] == "tanti" and IMP.da_dove("player.tentativi") == "json",
+   "/dev_giochi_imposta scrive nel file e tiene tutto il resto")
+ok(IMP.imposta("player.tentativi", "default", 900) == 3 and "player.tentativi" not in json.load(open(_JSON)), "«default»: la chiave esce dal file")
+json.dump({"player.giocatori": 5}, open(_JSON, "w")); IMP.svuota()
+ok(IMP.get("player.giocatori") == 5, "una modifica a mano vale (entro 5 secondi)")
+open(_JSON, "w").write("{ rotto")
+IMP.svuota()
+try:
+    IMP.imposta("player.giocatori", "2", 900); _e = None
+except IMP.Errore as err:
+    _e = str(err)
+ok(_e and "non lo sovrascrivo" in _e and open(_JSON).read() == "{ rotto" and IMP.get("player.giocatori") == 3,
+   "file rotto: il bot non lo sovrascrive e si usano i valori di partenza")
+_os.remove(_JSON)
+db.q("INSERT INTO giochi_impostazioni (chiave, valore, da) VALUES ('player.tentativi', '5', 900), ('hol.visti', '7', 900)")
+json.dump({"hol.visti": 9}, open(_JSON, "w"))
+ok(IMP.migra_dal_database() == ["player.tentativi"] and json.load(open(_JSON)) == {"hol.visti": 9, "player.tentativi": 5}
+   and not db.q("SELECT 1 FROM giochi_impostazioni", one=True), "all'avvio i valori nel database di prima passano nel file (quelli già nel file restano)")
+_os.remove(_JSON); IMP.svuota()
+for k, v in (("player.punti", "[1,2,3]"), ("player.indizi_secondi", "[8,8]"), ("player.sfida.meglio_di", "2"),
+             ("player.sfida.scelte", "[1,2]"), ("gruppo.cooldown", "-1"), ("sfide.lobby", "0"), ("player.giocatori", "0")):
+    try:
+        IMP.imposta(k, v, 900); _e = None
+    except IMP.Errore as err:
+        _e = str(err)
+    ok(_e is not None, f"impostazioni: {k}={v} rifiutato ({_e})")
+ok(IMP.imposta("player.sfida.scelte", "[5,1,3,3]", 900) == [1, 3, 5] and IMP.imposta("gruppo.cooldown", "0", 900) == 0,
+   "le scelte in ordine e senza doppioni; cooldown 0 = nessun limite")
+t = H.testo_impostazioni()
+ok("📄 giochi.json" in t and "💻 codice" in t and all(k in t for k in IMP.DEFAULT) and _JSON in t, "/dev_giochi: tutte le chiavi, da dove arrivano, il file")
+_os.remove(_JSON); IMP.svuota()
+
+# ── i giocatori, i nomi ──
+pool = PL.giocatori()
+ok(UNO in pool and DUE in pool and pool[UNO]["atleta"] == "gq1", "i giocatori di Higher or lower attuale, con l'id dell'anagrafica")
+ok([g["id"] for g in PL.riconosci("Gioco Uno")] == [UNO] and [g["id"] for g in PL.riconosci("uno gioco")] == [UNO]
+   and [g["id"] for g in PL.riconosci("'Gioco Uno'")] == [UNO], "il nome, anche in un altro ordine o tra apici")
+ok([g["id"] for g in PL.riconosci("Gioco Unoo")] == [UNO], "un errore di battitura nel nome intero")
+ok(len(PL.riconosci("Gioco")) == 4, "una parola di più giocatori: tutti")
+ok(PL.riconosci("ok") == [] and PL.riconosci("no") == [] and PL.riconosci("ma dai che ridere oggi ahah") == []
+   and PL.riconosci("/hol") == [] and PL.riconosci("x" * 50) == [], "i messaggi della chat che non sono nomi non contano")
+
+# ── la partita da solo, a più card ──
+p = PL.nuova(GM, "team01", GRUPPO, [UNO, DUE, TRE])
+d = PL.carta(p)
+ok(d["svelati"] == ["min"] and d["nuovo"] == "min" and d["indizio"] == 1 and d["punti"] == 40 and d["tentativi"] == "⬜ ⬜ ⬜"
+   and d["chi"] == "Alfa" and d["card"] == "1 / 3" and d["totale"] == 0 and "fine" not in d, "card 1 di 3, indizio 1: 40 punti, 3 tentativi")
+ok(PL.immagine(d)[:4] == b"\x89PNG", "l'immagine della card coperta")
+if _o := _os.environ.get("PLAYER_PNG"): open(_o, "wb").write(PL.immagine(d))
+try:
+    PL.nuova(GM2, "team02", GRUPPO); _e = None
+except PL.Errore as err:
+    _e = str(err)
+ok(_e and "Alfa" in _e, f"nel gruppo una partita alla volta ({_e})")
+ok(PL.nuova(GM2, "team02", 5)["stato"] == "aperta", "in privato sì")
+p2 = PL.avanza(p["id"], 1)
+ok(p2["passo"] == 2 and PL.avanza(p["id"], 1) is None and PL.carta(p2)["punti"] == 32, "l'indizio dopo, una volta sola")
+ok(PL.prova(p["id"], GM, "ciao a tutti") is None and PL.prova(p["id"], GM2, "Gioco Uno") is None, "chat e messaggi degli altri: niente")
+r = PL.prova(p["id"], GM, "Gioco")
+ok(r and r["ambiguo"] and PL.partita(p["id"])["errori"] == 0, "più giocatori: lo si dice, il tentativo non conta")
+r = PL.prova(p["id"], GM, "Gioco Due")
+ok(not r["giusto"] and r["p"]["errori"] == 1 and PL.tentativi_txt(r["p"]) == "❌ ⬜ ⬜" and not r["fine_card"], "nome sbagliato: un tentativo")
+ok(PL.prova(p["id"], GM, "gioco due").get("gia") and PL.partita(p["id"])["errori"] == 1, "lo stesso nome sbagliato due volte non conta")
+r = PL.prova(p["id"], GM, "Gioco Uno")
+q = r["p"]
+ok(r["giusto"] and r["punti"] == 32 and q["stato"] == "aperta" and q["fase"] == "pausa" and q["serie"] == 32
+   and q["stato_gioco"]["punti"] == [32] and q["stato_gioco"]["esiti"] == ["giusto"], "card 1 giusta al 2° indizio: 32, poi la pausa")
+dq = PL.carta(q)
+ok(dq["fine"]["testo"] == "✅ Era Gioco Uno · +32 punti al 2° indizio" and dq["card"] == "1 / 3" and dq["totale"] == 32
+   and PL.tentativi_txt(q) == "❌ ✅ ⬜" and "tra poco il giocatore 2 di 3" in PL.didascalia(q), "la card 1 finita: la soluzione")
+ok(PL.prova(p["id"], GM, "Gioco Due") is None and PL.prossima_card(p["id"])["a"] == str(DUE), "in pausa i nomi non contano; poi la card 2")
+q = PL.partita(p["id"])
+ok(q["passo"] == 1 and q["errori"] == 0 and q["visti"] == [] and q["message_id"] is None and PL.carta(q)["card"] == "2 / 3"
+   and PL.carta(q)["totale"] == 32, "card 2: si riparte dal primo indizio, tentativi nuovi, messaggio nuovo")
+for n in ("Gioco Uno", "Gioco Tre", "Gioco Quattro"):
+    r = PL.prova(p["id"], GM, n)
+ok(r["fine_card"] and r["p"]["fase"] == "pausa" and r["p"]["stato_gioco"]["esiti"] == ["giusto", "tentativi"]
+   and PL.fine_card_txt(r["p"])["testo"] == "❌ Tentativi finiti · era Gioco Due", "card 2: tre errori, 0 punti, si va avanti")
+PL.prossima_card(p["id"])
+q = PL.passo_card(p["id"], GM)
+ok(q["stato"] == "finita" and q["fase"] == "fine" and q["serie"] == 32 and q["stato_gioco"]["esiti"] == ["giusto", "tentativi", "passo"]
+   and PL.record(GM) == 32 and "32 + 0 + 0 = 32 punti" in PL.didascalia(q), "card 3: passo; la partita finisce, 32 + 0 + 0, record")
+ok(PL.fine_card_txt(q)["testo"] == "🏳️ Passo · era Gioco Tre", "la fascia del passo")
+# tempo finito
+p = PL.nuova(GM, "team01", GRUPPO, [UNO])
+for k in range(1, 13):
+    PL.avanza(p["id"], k)
+q = PL.partita(p["id"])
+ok(q["passo"] == 13 and PL.carta(q)["svelati"][-1] == "fanta" and PL.carta(q)["punti"] == 1, "ultimo indizio: la squadra del fantabasket, 1 punto")
+q = PL.avanza(p["id"], 13)
+ok(q["stato"] == "finita" and q["stato_gioco"]["esiti"] == ["tempo"] and "Tempo finito" in PL.fine_card_txt(q)["testo"], "dopo l'ultimo: tempo finito")
+ok([x[0] for x in PL.SEQUENZA] == ["min", "pts", "reb", "ast", "resto", "storico", "fm", "forma", "eta", "contratto", "ultime", "nba", "fanta"]
+   and IMP.get("player.punti") == [40, 32, 26, 21, 17, 14, 11, 8, 6, 4, 3, 2, 1] and IMP.get("player.indizi_secondi") == [8] * 7 + [15] * 6,
+   "la sequenza, i punti e il ritmo decisi (8 secondi fino alla fantamedia, poi 15)")
+c = PL.classifica()
+ok(c and c[0]["team_id"] == "team01" and c[0]["record"] == 32 and c[0]["totale"] == 32, "classifica: record e totale")
+t = H.testo_classifiche()
+ok("🕵️ <b>Indovina il /player</b>" in t and "Alfa · <b>32</b> · totale 32" in t and t.count("1 contro 1") == 2, "/classifica_giochi: il gioco nuovo, con le sfide")
+t, kb = H.scheda("player", GM, True)
+ok(kb.inline_keyboard[0][0].callback_data == "player:n:attuale" and kb.inline_keyboard[0][1].callback_data == "qf:s:player:attuale",
+   "scheda nel gruppo: ⚔️ 1 contro 1 anche qui")
+ok("indovina" in {x.command for x in comandi.liste_comandi()["gm"]}, "il comando /indovina")
+# impostazioni che cambiano il gioco
+IMP.imposta("player.giocatori", "2", 900); IMP.imposta("player.tentativi", "1", 900); IMP.imposta("player.punti", "[50,1,1,1,1,1,1,1,1,1,1,1,1]", 900)
+p = PL.nuova(GM, "team01", GRUPPO)
+r = PL.prova(p["id"], GM, "Gioco Uno" if p["a"] != str(UNO) else "Gioco Due")
+ok(len(p["stato_gioco"]["giocatori"]) == 2 and r["fine_card"] and PL.carta(PL.partita(p["id"]))["card"] == "1 / 2", "dal bot: 2 giocatori, 1 tentativo")
+PL.prossima_card(p["id"])
+q = PL.partita(p["id"])
+r = PL.prova(p["id"], GM, PL.scheda(int(q["a"]))["nome"])
+ok(r["punti"] == 50 and r["p"]["serie"] == 50 and r["p"]["stato"] == "finita", "dal bot: i punti")
+_os.path.exists(_JSON) and _os.remove(_JSON); IMP.svuota()
+
+
+# ── col Telegram finto ──
+class Bot:
+    def __init__(s): s.log, s.n = [], 300
+    async def send_photo(s, chat_id, photo, caption=None, reply_markup=None):
+        s.n += 1; s.log.append(("foto", chat_id, caption, reply_markup, s.n)); return types.SimpleNamespace(message_id=s.n)
+    async def send_message(s, chat_id, text, parse_mode=None, reply_markup=None):
+        s.n += 1; s.log.append(("msg", chat_id, text, reply_markup, s.n)); return types.SimpleNamespace(message_id=s.n)
+    async def edit_message_media(s, chat_id, message_id, media, reply_markup=None):
+        s.log.append(("media", message_id, media.caption, reply_markup))
+    async def edit_message_text(s, text, chat_id=None, message_id=None, parse_mode=None, reply_markup=None):
+        s.log.append(("testo", message_id, text, reply_markup))
+
+
+class Msg:
+    def __init__(s, testo, chat, uid):
+        s.text, s.chat_id, s.risposte, s.uid = testo, chat, [], uid
+    async def reply_text(s, t, **k): s.risposte.append(t)
+
+
+class Q:
+    def __init__(s, data, uid, chat=GRUPPO):
+        s.data, s.from_user, s.risposte, s.testi = data, types.SimpleNamespace(id=uid), [], []
+        s.message = types.SimpleNamespace(chat_id=chat, chat=types.SimpleNamespace(type="supergroup", id=chat), photo=None)
+    async def answer(s, t=None, show_alert=False): s.risposte.append((t, show_alert))
+    async def edit_message_text(s, t, parse_mode=None, reply_markup=None): s.testi.append((t, reply_markup))
+
+
+bot = Bot()
+ctx = types.SimpleNamespace(bot=bot)
+scrivi = lambda testo, uid, chat=GRUPPO: H.msg_player(types.SimpleNamespace(effective_message=Msg(testo, chat, uid),
+                                                                          effective_user=types.SimpleNamespace(id=uid)), ctx)
+premi = lambda data, uid, cb, chat=GRUPPO: (lambda q: (cb(types.SimpleNamespace(callback_query=q), ctx), q))(Q(data, uid, chat))
+
+
+async def tocca(data, uid, cb, chat=GRUPPO):
+    q = Q(data, uid, chat)
+    await cb(types.SimpleNamespace(callback_query=q), ctx)
+    return q
+
+
+async def aspetta(cond, secondi=10.0):
+    for _ in range(int(secondi * 20)):
+        if cond():
+            return True
+        await asyncio.sleep(0.05)
+    return False
+
+
+async def flusso():
+    PL.SECONDI_PROVA, PL.PAUSA_PROVA = 0.3, 0.5
+    db.q("UPDATE giochi_partite SET stato = 'finita' WHERE uid IN (101, 102) AND stato = 'aperta'")
+    err = await H.inizia_player(bot, GRUPPO, 555)
+    ok(err and "GM" in err, "chi non è GM non gioca")
+    IMP.imposta("player.giocatori", "2", 900)
+    err = await H.inizia_player(bot, GRUPPO, GM)
+    pid = H._APERTE.get((GRUPPO, GM), (None, None))[1]
+    ok(err is None and pid and bot.log[-1][0] == "foto" and "Gioca Alfa · giocatore 1 di 2" in bot.log[-1][2]
+       and bot.log[-1][3].inline_keyboard[0][0].callback_data == f"player:x:{pid}", "la partita nel gruppo: card 1 di 2, «Passo»")
+    db.q("UPDATE giochi_partite SET a = %s, stato_gioco = %s WHERE id = %s", (str(UNO), json.dumps({"giocatori": [UNO, DUE], "punti": [], "esiti": []}), pid))
+    err = await H.inizia_player(bot, GRUPPO, GM2)
+    ok(err and "Alfa" in err, "un altro GM nel gruppo: aspetta")
+    ok(await aspetta(lambda: PL.partita(pid)["passo"] >= 3), "gli indizi escono da soli")
+    ok(any(x[0] == "media" and "indizio 2" in (x[2] or "") for x in bot.log), "la card si aggiorna a ogni indizio")
+    await scrivi("ma che dici", GM2)
+    await scrivi("Gioco Due", GM)
+    ok(PL.partita(pid)["errori"] == 1, "il nome sbagliato scritto in chat è un tentativo")
+    await scrivi("Gioco Uno", GM)
+    p = PL.partita(pid)
+    ok(p["stato_gioco"]["esiti"] == ["giusto"] and p["serie"] > 0, f"il nome giusto: card 1 indovinata ({p['serie']} punti)")
+    foto = sum(1 for x in bot.log if x[0] == "foto")
+    ok(await aspetta(lambda: sum(1 for x in bot.log if x[0] == "foto") == foto + 1), "dopo la pausa la card 2: un messaggio nuovo")
+    p = PL.partita(pid)
+    ok(p["a"] == str(DUE) and p["message_id"] == bot.log[-1][4] and "giocatore 2 di 2" in bot.log[-1][2], "la card 2 è un altro giocatore")
+    await scrivi("Gioco Due", GM)
+    ok(await aspetta(lambda: PL.partita(pid)["stato"] == "finita") and (GRUPPO, GM) not in H._APERTE, "card 2 indovinata: partita finita")
+    ok(await aspetta(lambda: any(x[0] == "media" and "Partita finita" in (x[2] or "") for x in bot.log)), "la card finale con la somma")
+    fin = [x for x in bot.log if x[0] == "media" and "Partita finita" in (x[2] or "")][-1]
+    ok(fin[3].inline_keyboard[0][0].callback_data == "player:n:attuale", "a fine partita: rigioca")
+    # tempo finito su tutte le card
+    IMP.imposta("player.giocatori", "1", 900)
+    await H.inizia_player(bot, GRUPPO, GM)
+    pid2 = H._APERTE[(GRUPPO, GM)][1]
+    _fin = await aspetta(lambda: PL.partita(pid2)["stato"] == "finita" and (GRUPPO, GM) not in H._APERTE, 15)
+    _p2 = PL.partita(pid2)
+    ok(_fin and _p2["stato_gioco"]["esiti"] == ["tempo"] and (GRUPPO, GM) not in H._APERTE,
+       f"nessuno l'indovina: dopo l'ultimo indizio, tempo finito ({_p2['stato']}, {_p2['fase']}, {_p2['stato_gioco']}, {H._APERTE.get((GRUPPO, GM))})")
+    await H.inizia_player(bot, GRUPPO, GM2)
+    pid3 = H._APERTE[(GRUPPO, GM2)][1]
+    q = await tocca(f"player:x:{pid3}", GM, H.cb_player)
+    ok(q.risposte[0][1] and PL.partita(pid3)["stato"] == "aperta", "passo: solo chi gioca")
+    q = await tocca(f"player:x:{pid3}", GM2, H.cb_player)
+    ok(PL.partita(pid3)["stato"] == "finita" and (GRUPPO, GM2) not in H._APERTE, "chi gioca passa (era l'ultima card)")
+    _os.path.exists(_JSON) and _os.remove(_JSON); IMP.svuota()
+
+    # ── 1 contro 1 ──
+    sfide.LOBBY = 600
+    PL.PAUSA_PROVA = 1.0
+    q = await tocca("qf:s:player:attuale", GM, H.cb_menu)
+    s = db.q("SELECT * FROM giochi_sfide WHERE uid1 = %s AND gioco = 'player'", (GM,), one=True)
+    ok(s and s["fase"] == "attesa" and s["stato_gioco"]["meglio_di"] == 3 and bot.log[-1][0] == "msg" and "al meglio di 3" in bot.log[-1][2],
+       "la sfida aperta, al meglio di 3")
+    kb = bot.log[-1][3].inline_keyboard
+    ok([b.callback_data for b in kb[0][1:]] == [f"sp:m:{s['id']}:{n}" for n in (1, 3, 5)] and "• 3 •" in [b.text for b in kb[0]],
+       "chi la lancia sceglie: 1, 3, 5")
+    sid = s["id"]
+    q = await tocca(f"sp:m:{sid}:5", GM2, H.cb_sfida_player)
+    ok(q.risposte[0][1] and PL.sfida(sid)["stato_gioco"]["meglio_di"] == 3, "la scelta è solo di chi la lancia")
+    q = await tocca(f"sp:m:{sid}:5", GM, H.cb_sfida_player)
+    ok(PL.sfida(sid)["stato_gioco"]["meglio_di"] == 5 and "al meglio di 5" in q.testi[0][0], "al meglio di 5")
+    await tocca(f"sp:m:{sid}:3", GM, H.cb_sfida_player)
+    err = await H.inizia_player(bot, GRUPPO, GM3)
+    ok(err and "sfida" in err, "con una sfida nel gruppo non si gioca da soli")
+    q = await tocca(f"sp:ok:{sid}", GM2, H.cb_sfida_player)
+    s = PL.sfida(sid)
+    ok(s["fase"] == "domanda" and s["round"] == 1 and bot.log[-1][0] == "foto" and "Alfa 0 – 0 Beta" in bot.log[-1][2]
+       and s["card_id"] == bot.log[-1][4] and H._APERTE.get((GRUPPO, GM)) == ("s", sid) and H._APERTE.get((GRUPPO, GM2)) == ("s", sid),
+       "accettata: la card 1 nel gruppo, tutti e due leggono")
+    d = PL.carta_sfida(s)
+    ok(d["sfida"]["punteggio"] == "Alfa 0 – 0 Beta" and d["sfida"]["meglio_di"] == "AL MEGLIO DI 3" and d["sfida"]["card"] == "GIOCATORE 1"
+       and PL.immagine(d)[:4] == b"\x89PNG", "la card della sfida")
+    def gid(): return int(PL.sfida(sid)["stato_gioco"]["gid"])
+    def nome_giusto(): return PL.scheda(gid())["nome"]
+    def nome_sbagliato(): return next(PL.scheda(g)["nome"] for g in (UNO, DUE, TRE, QUATTRO) if g != gid())
+    await scrivi(nome_sbagliato(), GM)
+    ok(PL.sfida(sid)["stato_gioco"]["errori"] == {"1": 1, "2": 0}, "un errore di Alfa")
+    await scrivi(nome_giusto(), GM2)
+    s = PL.sfida(sid)
+    ok((s["punti1"], s["punti2"]) == (0, 1) and s["stato_gioco"]["esiti"][:1] == ["2"], "Beta lo indovina per primo: 0-1")
+    ok(await aspetta(lambda: any(x[0] == "media" and "Alfa 0 – 1 Beta" in (x[2] or "") for x in bot.log)), "la card dice chi l'ha indovinato")
+    ok(await aspetta(lambda: PL.sfida(sid)["round"] == 2), "dopo la pausa il giocatore 2")
+    ok(gid() not in PL.sfida(sid)["stato_gioco"]["visti"][:1], "un altro giocatore")
+    # nessuno: card nulla
+    sbagliati = [PL.scheda(g)["nome"] for g in (UNO, DUE, TRE, QUATTRO) if g != gid()]
+    for n in sbagliati:
+        await scrivi(n, GM)
+    s = PL.sfida(sid)
+    ok(s["stato_gioco"]["errori"]["1"] == 3, "Alfa finisce i tentativi")
+    ok(PL.sfida_prova(sid, GM, nome_giusto()) is None, "finiti i tentativi non si risponde più")
+    for n in sbagliati:
+        await scrivi(n, GM2)
+    s = PL.sfida(sid)
+    ok(s["stato_gioco"]["esiti"] == ["2", "nessuno"] and (s["punti1"], s["punti2"]) == (0, 1),
+       "tutti e due senza tentativi: la card non conta")
+    ok(await aspetta(lambda: PL.sfida(sid)["round"] == 3), "si gioca un giocatore in più")
+    ok(await aspetta(lambda: PL.sfida(sid)["round"] == 4, 15) and PL.sfida(sid)["stato_gioco"]["esiti"][2] == "nessuno",
+       "nessuno risponde: tempo finito, non conta")
+    await scrivi(nome_giusto(), GM)
+    ok(await aspetta(lambda: PL.sfida(sid)["round"] == 5) and (PL.sfida(sid)["punti1"], PL.sfida(sid)["punti2"]) == (1, 1), "1-1")
+    await scrivi(nome_giusto(), GM)
+    s = PL.sfida(sid)
+    ok(s["fase"] == "finita" and s["esito"] == "1" and (s["punti1"], s["punti2"]) == (2, 1) and (GRUPPO, GM) not in H._APERTE,
+       "Alfa arriva a 2: vince al meglio di 3")
+    ok(await aspetta(lambda: any(x[0] == "media" and "Vince Alfa" in (x[2] or "") for x in bot.log)), "la card finale: vince Alfa " + str([x[2] for x in bot.log if x[0] in ("media", "foto")][-3:]))
+    ok(PL.carta_sfida(s)["sfida"]["verdetto"] == "🏆 Vince Alfa · 2 a 1", "il verdetto nella card")
+    b = {r["team_id"]: (r["v"], r["p"], r["n"]) for r in sfide.bilancio("player")}
+    ok(b == {"team01": (1, 0, 0), "team02": (0, 1, 0)}, "vinte-perse in classifica")
+    # resa
+    await tocca("qf:s:player:attuale", GM2, H.cb_menu)
+    sid2 = db.q("SELECT id FROM giochi_sfide WHERE uid1 = %s AND fase = 'attesa'", (GM2,), one=True)["id"]
+    await tocca(f"sp:m:{sid2}:1", GM2, H.cb_sfida_player)
+    await tocca(f"sp:ok:{sid2}", GM3, H.cb_sfida_player)
+    q = await tocca(f"sp:x:{sid2}", GM, H.cb_sfida_player)
+    ok(q.risposte[0][1] and PL.sfida(sid2)["fase"] == "domanda", "arrendersi: solo chi gioca")
+    await tocca(f"sp:x:{sid2}", GM3, H.cb_sfida_player)
+    s = PL.sfida(sid2)
+    ok(s["fase"] == "finita" and s["esito"] == "1" and "si arrende" in PL.carta_sfida(s)["fine"]["testo"], "chi si arrende perde")
+    # riavvio
+    for t in list(H._TASK):
+        t.cancel()
+    PL.SECONDI_PROVA = None
+    await tocca("qf:s:player:attuale", GM, H.cb_menu)
+    sid3 = db.q("SELECT id FROM giochi_sfide WHERE uid1 = %s AND fase = 'attesa'", (GM,), one=True)["id"]
+    await tocca(f"sp:ok:{sid3}", GM2, H.cb_sfida_player)
+    for t in list(H._TASK):
+        t.cancel()
+    db.q("UPDATE giochi_sfide SET battito = NOW() - INTERVAL '30 seconds', scadenza = NOW() - INTERVAL '24 seconds' WHERE id = %s", (sid3,))
+    p = PL.nuova(GM3, "team03", 77, [UNO, DUE])
+    PL.segna_messaggio(p["id"], 999)
+    db.q("UPDATE giochi_partite SET battito = NOW() - INTERVAL '30 seconds', scadenza = NOW() - INTERVAL '24 seconds' WHERE id = %s", (p["id"],))
+    H._APERTE.clear()
+    await H.riprendi_player(bot)
+    r = (PL.partita(p["id"])["scadenza"] - datetime.now(timezone.utc)).total_seconds()
+    r2 = (PL.sfida(sid3)["scadenza"] - datetime.now(timezone.utc)).total_seconds()
+    ok(H._APERTE.get((77, GM3)) == ("p", p["id"]) and 5 <= r <= 7, f"al riavvio la partita riprende col tempo che mancava ({r:.0f} s)")
+    ok(H._APERTE.get((GRUPPO, GM)) == ("s", sid3) and 5 <= r2 <= 7, f"e la sfida ({r2:.0f} s)")
+    for t in list(H._TASK):
+        t.cancel()
+
+asyncio.run(flusso())
+pulizia()

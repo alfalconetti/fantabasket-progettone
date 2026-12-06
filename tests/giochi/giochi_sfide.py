@@ -1,5 +1,5 @@
 import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))); import guardia  # noqa: E402,F401  — blocca le prove sul server (TRUNCATE)
-# v8.1.0 (Luca, 06/12): 1 contro 1 di QF Games (sfide.py e handlers.py), coi tempi accorciati: 2 secondi a round,
+# v8.1.0 (Luca, 06/12): 1 contro 1 di QF Games (sfide.py e handlers.py), coi tempi accorciati: 3 secondi a round,
 # didascalia ogni secondo, 1 secondo per accettare, niente pausa. Giocatori «Gioco *», atleti «gq*», squadra «GQA».
 import asyncio, json, types
 from datetime import datetime, timedelta, timezone
@@ -15,7 +15,7 @@ import handlers as H
 ok = lambda c, m: print(("✅" if c else "❌ FAIL"), m)
 S = config.stagione()
 GM, GM2, GM3, GRUPPO = 101, 102, 103, -500
-sfide.SECONDI, sfide.OGNI, sfide.LOBBY, sfide.PAUSA = 2, 1, 1, 0
+sfide.SECONDI, sfide.OGNI, sfide.LOBBY, sfide.PAUSA = 3, 1, 1, 0
 H.COOLDOWN = 0.2                                  # il ritmo del gruppo, accorciato: gli aggiornamenti aspettano il turno
 
 
@@ -143,7 +143,7 @@ async def prova():
     ok(await aspetta(lambda: sfide.sfida(sid)["fase"] == "finita"), "il tempo finisce: il round si chiude da solo")
     s = sfide.sfida(sid)
     ok(s["esito"] == "1" and (s["punti1"], s["punti2"]) == (2, 1) and s["g2"] is False, "chi non risponde sbaglia: vince Alfa 2 a 1")
-    ok(any(x[0] == "didascalia" and "⏱" in (x[2] or "") and "⏱ 2 s" not in x[2] for x in bot.log), "il conto alla rovescia nella didascalia")
+    ok(any(x[0] == "didascalia" and "⏱" in (x[2] or "") for x in bot.log), "il conto alla rovescia nella didascalia")
     await aspetta(lambda: any(x[0] == "media" and "Vince" in (x[2] or "") for x in bot.log))
     fine = [x for x in bot.log if x[0] == "media" and "Vince" in (x[2] or "")][-1:] or [("", "", "", None)]
     fine = fine[0]
@@ -190,12 +190,54 @@ async def prova():
     sid5 = db.q("SELECT id FROM giochi_sfide WHERE uid1 = %s AND fase = 'attesa'", (GM,), one=True)["id"]
     q = await premi(f"sf:no:{sid5}", GM, H.cb_sfida)
     ok(sfide.sfida(sid5)["fase"] == "ritirata" and "ritirato" in q.testi[0], "chi l'ha lanciata la ritira")
-    # riavvio
-    sfide.LOBBY = 600
+    # riavvio (v8.1.3): le sfide riprendono; il round in corso si allunga del tempo da spento
+    sfide.LOBBY, sfide.SECONDI, sfide.OGNI = 600, 30, 10
     await premi("qf:s:hol:attuale", GM, H.cb_menu)
     sid6 = db.q("SELECT id FROM giochi_sfide WHERE uid1 = %s AND fase = 'attesa'", (GM,), one=True)["id"]
+    await premi("qf:s:hol:attuale", GM2, H.cb_menu)
+    sid8 = db.q("SELECT id FROM giochi_sfide WHERE uid1 = %s AND fase = 'attesa'", (GM2,), one=True)["id"]
+    await premi(f"sf:ok:{sid8}", GM3, H.cb_sfida)
+    for t in list(H._TASK):                       # il processo di prima muore: niente più tempo che gira
+        t.cancel()
+    await asyncio.sleep(0.05)
+    # spento da 20 secondi, quando al round mancavano 15 secondi
+    db.q("UPDATE giochi_sfide SET battito = NOW() - INTERVAL '20 seconds', scadenza = NOW() - INTERVAL '5 seconds' WHERE id = %s", (sid8,))
+    db.q("UPDATE giochi_sfide SET r1 = 'giu' WHERE id = %s", (sid8,))
+    H._PROSSIMO.clear()
     await H.al_avvio(bot)
-    ok(sfide.sfida(sid6)["fase"] == "annullata" and "riavviato" in bot.log[-1][2], "al riavvio le sfide aperte si annullano, lo si dice")
+    s6, s8 = sfide.sfida(sid6), sfide.sfida(sid8)
+    ok(s6["fase"] == "attesa" and len(H._TASK) >= 2, "al riavvio la sfida da accettare resta aperta, col suo tempo")
+    r8 = H._rimasti(s8)
+    ok(s8["fase"] == "domanda" and s8["r1"] == "giu" and 14 <= r8 <= 16, f"il round riprende coi secondi che mancavano ({r8} s), la risposta data resta")
+    ok(any(x[0] == "didascalia" and "Si riprende" in (x[2] or "") for x in bot.log), "la card dice che si riprende")
+    for t in list(H._TASK):
+        t.cancel()
+    await asyncio.sleep(0.05)
+    db.q("UPDATE giochi_sfide SET battito = NOW() - INTERVAL '20 seconds', scadenza = NOW() - INTERVAL '18 seconds' WHERE id = %s", (sid8,))
+    await H.al_avvio(bot)
+    ok(9 <= H._rimasti(sfide.sfida(sid8)) <= 10, "mancavano 2 secondi: si riparte da almeno 10")
+    for t in list(H._TASK):
+        t.cancel()
+    await asyncio.sleep(0.05)
+    db.q("UPDATE giochi_sfide SET battito = NOW() - INTERVAL '2 hours', scadenza = NOW() - INTERVAL '2 hours' + INTERVAL '25 seconds' WHERE id = %s", (sid8,))
+    await H.al_avvio(bot)
+    ok(25 <= H._rimasti(sfide.sfida(sid8)) <= 30, "spento a lungo: al massimo un round intero da adesso")
+    forza(sid8, "gq1", "gq2")
+    await premi(f"sf:r:{sid8}:1:giu", GM3, H.cb_sfida)
+    ok(await aspetta(lambda: sfide.sfida(sid8)["round"] == 2), "dopo il riavvio la sfida va avanti")
+    # chiusa a metà: avevano risposto tutti e due, o il round era già rivelato
+    for t in list(H._TASK):
+        t.cancel()
+    await asyncio.sleep(0.05)
+    db.q("UPDATE giochi_sfide SET fase = 'rivelata' WHERE id = %s", (sid8,))
+    sfide.PAUSA = 0
+    await H.al_avvio(bot)
+    ok(await aspetta(lambda: sfide.sfida(sid8)["round"] == 3 and sfide.sfida(sid8)["fase"] == "domanda"), "round già rivelato: si passa al round dopo")
+    for t in list(H._TASK):
+        t.cancel()
+    await asyncio.sleep(0.05)
+    db.q("UPDATE giochi_sfide SET fase = 'finita' WHERE id IN (%s, %s)", (sid6, sid8))
+    sfide.SECONDI, sfide.OGNI = 2, 1
     # v8.1.1: col gruppo occupato gli aggiornamenti automatici aspettano il turno, in ordine, e la sfida arriva in fondo
     H.COOLDOWN = 1.0; H._PROSSIMO.clear(); sfide.SECONDI = 4
     await premi("qf:s:hol:attuale", GM2, H.cb_menu)

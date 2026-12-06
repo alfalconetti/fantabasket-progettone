@@ -120,3 +120,12 @@ def migra():
             aggiornata   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             finita       TIMESTAMPTZ)""")
     q("CREATE INDEX IF NOT EXISTS idx_giochi_sfide_fase ON giochi_sfide (fase)")
+    # v8.1.3: l'ultimo «battito» del conto alla rovescia: dopo un riavvio il round si allunga del tempo da spento
+    q("ALTER TABLE giochi_sfide ADD COLUMN IF NOT EXISTS battito TIMESTAMPTZ")
+    # v8.2.0, Indovina il /player: i tentativi sbagliati, quando esce il prossimo indizio, l'ultimo battito del tempo
+    q("ALTER TABLE giochi_partite ADD COLUMN IF NOT EXISTS errori INT NOT NULL DEFAULT 0")
+    q("ALTER TABLE giochi_partite ADD COLUMN IF NOT EXISTS scadenza TIMESTAMPTZ")
+    q("ALTER TABLE giochi_partite ADD COLUMN IF NOT EXISTS battito TIMESTAMPTZ")
+    q("CREATE INDEX IF NOT EXISTS idx_giochi_partite_chat ON giochi_partite (gioco, chat_id, stato)")
+    # v8.3.0, Indovina il /player a più card: {giocatori, punti, esiti} della partita
+    q("ALTER TABLE giochi_partite ADD COLUMN IF NOT EXISTS stato_gioco JSONB")

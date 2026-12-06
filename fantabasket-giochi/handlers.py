@@ -10,9 +10,10 @@ Bottoni: qf:home (menu), qf:g:GIOCO (scheda), qf:cls (classifiche); hol:n:MODO (
 1 contro 1 (v8.1.0, sfide.py): nel gruppo la scheda di ogni gioco ha «⚔️ 1 contro 1» accanto a ogni modalità
 (qf:s:GIOCO:MODO, sfida aperta); sf:ok:ID accetta, sf:no:ID la ritira, sf:r:ID:ROUND:su|giu risponde. Il tempo
 (60 secondi a round, la didascalia ogni 10, 10 minuti per accettare) sono task asyncio di questo processo: al
-riavvio le sfide aperte si annullano (al_avvio).
+riavvio le sfide aperte riprendono da dove erano (al_avvio, v8.1.3).
 """
 import asyncio
+import json
 import html
 import io
 import logging
@@ -21,13 +22,14 @@ import time
 
 from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup, InputMediaPhoto
 from telegram.error import RetryAfter
-from telegram.ext import CallbackQueryHandler, CommandHandler
+from telegram.ext import CallbackQueryHandler, CommandHandler, MessageHandler, filters
 
 import config
 import impostazioni as IMP
 import sfide
 from giochi import GIOCHI
 from giochi import hol
+from giochi import player as PL
 
 logger = logging.getLogger(__name__)
 e = lambda x: html.escape(str(x), quote=False)
@@ -61,9 +63,11 @@ def scheda(gid: str, uid: int, gruppo: bool = False) -> tuple[str, InlineKeyboar
     g = GIOCHI[gid]
     rec = [f"• {e(lbl)}: record <b>{g.record(uid, m)}</b>" for m, lbl in g.MODI.items()]
     t = f"{g.EMOJI} <b>{e(g.NOME)}</b>\n{e(g.DESCRIZIONE)}\n\n<b>I tuoi record</b>\n" + "\n".join(rec)
-    t += ("\n\n⚔️ <b>1 contro 1</b>: sfida aperta, il primo GM che accetta gioca contro di te, in tempo reale."
-          if gruppo else "\n\n<i>⚔️ Il 1 contro 1 si lancia dal gruppo della lega.</i>")
-    righe = [[B(lbl, callback_data=f"{gid}:n:{m}")] + ([B("⚔️ 1 contro 1", callback_data=f"qf:s:{gid}:{m}")] if gruppo else [])
+    sfida = getattr(g, "SFIDA", False)                  # il 1 contro 1 solo nei giochi che lo hanno
+    if sfida:
+        t += ("\n\n⚔️ <b>1 contro 1</b>: sfida aperta, il primo GM che accetta gioca contro di te, in tempo reale."
+              if gruppo else "\n\n<i>⚔️ Il 1 contro 1 si lancia dal gruppo della lega.</i>")
+    righe = [[B(lbl, callback_data=f"{gid}:n:{m}")] + ([B("⚔️ 1 contro 1", callback_data=f"qf:s:{gid}:{m}")] if gruppo and sfida else [])
              for m, lbl in g.MODI.items()]
     righe.append([B("🏆 Classifica", callback_data="qf:cls"), B("⬅️ Giochi", callback_data="qf:home")])
     return t, InlineKeyboardMarkup(righe)
@@ -75,13 +79,16 @@ def testo_classifiche() -> str:
         out.append(f"\n{g.EMOJI} <b>{e(g.NOME)}</b>")
         for m, lbl in g.MODI.items():
             righe = g.classifica(m)
-            out.append(f"<i>{e(lbl)}</i>")
+            out.append(f"\n<i>{e(lbl)}</i>")                # v8.3.0: una riga vuota tra una classifica e l'altra
             if not righe:
                 out.append("nessuno ancora")
             for i, r in enumerate(righe, 1):
-                out.append(f"{i}. {e(config.nome(r['team_id']))} · <b>{r['record']}</b>")
+                tot = f" · totale {r['totale']}" if r.get("totale") is not None else ""
+                out.append(f"{i}. {e(config.nome(r['team_id']))} · <b>{r['record']}</b>{tot}")
+        if not getattr(g, "SFIDA", False):
+            continue
         b = sfide.bilancio(gid)
-        out.append("<i>⚔️ 1 contro 1 · vinte-perse-pari</i>")
+        out.append("\n<i>⚔️ 1 contro 1 · vinte-perse-pari</i>")
         if not b:
             out.append("nessuna sfida ancora")
         for i, r in enumerate(b[:12], 1):
@@ -94,8 +101,34 @@ async def cmd_giochi(update, context):
     await update.effective_message.reply_text(t, parse_mode="HTML", reply_markup=kb)
 
 
+LIMITE = 3800                                            # Telegram: 4096 caratteri a messaggio, con margine
+
+
+def pezzi(t: str, limite: int = LIMITE) -> list[str]:
+    """Un testo lungo in più messaggi (v8.3.0), tagliato tra un blocco e l'altro (righe vuote), mai a metà riga."""
+    out, cur = [], ""
+    for blocco in t.split("\n\n"):
+        cand = blocco if not cur else cur + "\n\n" + blocco
+        if len(cand) <= limite:
+            cur = cand
+            continue
+        if cur:
+            out.append(cur)
+        cur = ""
+        for riga in blocco.split("\n"):                 # un blocco solo troppo lungo: a righe
+            cand = riga if not cur else cur + "\n" + riga
+            if len(cand) > limite and cur:
+                out.append(cur)
+                cand = riga
+            cur = cand
+    if cur:
+        out.append(cur)
+    return out or [""]
+
+
 async def cmd_classifica(update, context):
-    await update.effective_message.reply_text(testo_classifiche(), parse_mode="HTML")
+    for t in pezzi(testo_classifiche()):
+        await update.effective_message.reply_text(t, parse_mode="HTML")
 
 
 async def cb_menu(update, context):
@@ -110,7 +143,16 @@ async def cb_menu(update, context):
     elif p[1] == "g" and len(p) > 2 and p[2] in GIOCHI:
         t, kb = scheda(p[2], q.from_user.id, _gruppo(q.message))
     elif p[1] == "cls":
-        t, kb = testo_classifiche(), InlineKeyboardMarkup([[B("⬅️ Giochi", callback_data="qf:home")]])
+        tt = pezzi(testo_classifiche())                 # lunga: il primo pezzo al posto del menu, gli altri sotto
+        kb = InlineKeyboardMarkup([[B("⬅️ Giochi", callback_data="qf:home")]])
+        if q.message and q.message.photo:
+            for i, t in enumerate(tt):
+                await q.message.reply_text(t, parse_mode="HTML", reply_markup=kb if i == len(tt) - 1 else None)
+            return
+        await q.edit_message_text(tt[0], parse_mode="HTML", reply_markup=kb if len(tt) == 1 else None)
+        for i, t in enumerate(tt[1:], 1):
+            await q.message.reply_text(t, parse_mode="HTML", reply_markup=kb if i == len(tt) - 1 else None)
+        return
     else:
         return
     if q.message and q.message.photo:                     # dal bottone sotto una card: un messaggio nuovo
@@ -128,7 +170,11 @@ async def cb_menu(update, context):
 #   il loro turno, in ordine, e non si perdono;
 # - conto alla rovescia della sfida: se il gruppo è occupato quell'aggiornamento si salta (il prossimo dice il tempo giusto).
 # In privato niente limite. Se Telegram frena lo stesso, _modifica aspetta e riprova.
-COOLDOWN = 4.0
+COOLDOWN = None                                          # le prove lo forzano; se no l'impostazione gruppo.cooldown
+
+
+def _cd() -> float:
+    return float(COOLDOWN if COOLDOWN is not None else IMP.get("gruppo.cooldown"))
 _PROSSIMO: dict[int, float] = {}
 
 
@@ -147,7 +193,7 @@ def _prenota(chat_id, aspetta: bool = True) -> float | None:
     if ora < libero and not aspetta:
         return None
     turno = max(ora, libero)
-    _PROSSIMO[int(chat_id)] = turno + COOLDOWN
+    _PROSSIMO[int(chat_id)] = turno + _cd()
     return turno - ora
 
 
@@ -196,7 +242,7 @@ async def inizia(bot, chat_id: int, uid: int, modo: str) -> str | None:
     await _nel_turno(chat_id)
     for prova in range(3):
         try:
-            m = await bot.send_photo(chat_id, io.BytesIO(png), reply_markup=tastiera(p))
+            m = await bot.send_photo(chat_id, io.BytesIO(png), caption=hol.didascalia(p), reply_markup=tastiera(p))
             break
         except RetryAfter as err:                       # nel gruppo Telegram frena: si aspetta e si riprova
             if prova == 2:
@@ -226,7 +272,7 @@ async def cb_hol(update, context):
     chat = q.message.chat_id
     prima = _PROSSIMO.get(int(chat), 0.0) if _in_gruppo(chat) else 0.0
     if p[1] in ("n", "r", "a") and _prenota(chat, aspetta=False) is None:
-        await q.answer(f"⏳ Nel gruppo un tocco ogni {COOLDOWN:g} secondi (limite di Telegram): riprova tra {_attesa(chat)}. "
+        await q.answer(f"⏳ Nel gruppo un tocco ogni {_cd():g} secondi (limite di Telegram): riprova tra {_attesa(chat)}. "
                        "In privato col bot si gioca senza attese.", show_alert=False)
         return
     try:
@@ -253,7 +299,8 @@ async def cb_hol(update, context):
         await q.answer(str(err), show_alert=True)
         return
     png = await _png(d)
-    await _modifica(lambda: q.edit_message_media(InputMediaPhoto(io.BytesIO(png)), reply_markup=tastiera(partita, esito)), q)
+    await _modifica(lambda: q.edit_message_media(InputMediaPhoto(io.BytesIO(png), caption=hol.didascalia(partita, esito)),
+                                              reply_markup=tastiera(partita, esito)), q)
 
 
 def _secondi(err) -> float:
@@ -296,8 +343,8 @@ def _testo_lobby(s: dict) -> str:
     g = GIOCHI[s["gioco"]]
     return (f"⚔️ <b>{e(sfide.nome(s['uid1'], s['team1']))}</b> lancia una sfida 1 contro 1\n"
             f"{g.EMOJI} {e(g.NOME)} · {e(g.MODI[s['modo']])}\n\n"
-            f"Il primo GM che accetta gioca contro di lui, qui nel gruppo: stessi giocatori, {sfide.SECONDI} secondi "
-            f"a round, si va avanti quando avete risposto tutti e due. Scade tra {sfide.LOBBY // 60} minuti.")
+            f"Il primo GM che accetta gioca contro di lui, qui nel gruppo: stessi giocatori, {sfide.secondi():g} secondi "
+            f"a round, si va avanti quando avete risposto tutti e due. Scade tra {max(1, round(sfide.lobby() / 60))} minuti.")
 
 
 def _kb_round(s: dict) -> InlineKeyboardMarkup:
@@ -326,6 +373,9 @@ async def lancia_sfida(q, bot, gid: str, modo: str) -> None:
     if not _gruppo(q.message):
         await q.answer("Il 1 contro 1 si lancia dal gruppo della lega.", show_alert=True)
         return
+    if gid == PL.GIOCO:                                  # Indovina il /player: la sua sfida (al meglio di)
+        await lancia_sfida_player(q, bot)
+        return
     puo, team_id = chi_gioca(uid)
     if not puo:
         await q.answer("🔒 I giochi sono per i GM della lega.", show_alert=True)
@@ -344,7 +394,10 @@ async def lancia_sfida(q, bot, gid: str, modo: str) -> None:
 
 
 async def _scadenza_lobby(bot, sid: int) -> None:
-    await asyncio.sleep(sfide.LOBBY + 1)
+    s = await asyncio.to_thread(sfide.sfida, sid)
+    if not s or s["fase"] != "attesa":
+        return
+    await asyncio.sleep(_rimasti(s) + 1)            # fino alla scadenza salvata (anche dopo un riavvio)
     s = await asyncio.to_thread(sfide.scadi, sid)
     if s and s["lobby_id"]:
         await _nel_turno(s["chat_id"])
@@ -373,11 +426,13 @@ async def _orologio(bot, sid: int, rnd: int) -> None:
         s = await asyncio.to_thread(sfide.sfida, sid)
         if not s or s["fase"] != "domanda" or int(s["round"]) != rnd:
             return
+        await asyncio.to_thread(sfide.battito, sid)
         r = _rimasti(s)
         if r <= 0:
             await _chiudi(bot, sid, rnd, tempo=True)
             return
-        attesa = r % sfide.OGNI or sfide.OGNI
+        o = sfide.ogni()
+        attesa = r % o or o
         await asyncio.sleep(attesa)
         s = await asyncio.to_thread(sfide.sfida, sid)
         if not s or s["fase"] != "domanda" or int(s["round"]) != rnd:
@@ -411,7 +466,11 @@ async def _chiudi(bot, sid: int, rnd: int, tempo: bool = False) -> None:
         await _card(bot, s, cap, _kb_fine(s))
         return
     await _card(bot, s, f"✅ Giusto tutti e due: il round {rnd + 1} tra un attimo", None)
-    await asyncio.sleep(sfide.PAUSA)
+    await asyncio.sleep(sfide.pausa())
+    await _round_dopo(bot, sid, rnd)
+
+
+async def _round_dopo(bot, sid: int, rnd: int) -> None:
     s2 = await asyncio.to_thread(sfide.prossimo_round, sid, rnd)
     if not s2:
         return
@@ -466,25 +525,387 @@ async def cb_sfida(update, context):
 
 
 async def al_avvio(bot) -> None:
-    """Le sfide rimaste aperte dal processo di prima (il tempo era lì): annullate, e si dice nel gruppo."""
-    for s in await asyncio.to_thread(sfide.annulla_al_riavvio):
+    """Le sfide rimaste aperte dal processo di prima riprendono (v8.1.3; prima si annullavano): la sfida da accettare
+    riparte col tempo che le restava, il round in corso col conto alla rovescia allungato del tempo da spento (sfide.riprendi;
+    se avevano già risposto tutti e due si chiude subito), il round già chiuso passa al round dopo."""
+    await riprendi_player(bot)
+    for s in await asyncio.to_thread(sfide.riprendi):
+        sid, rnd = s["id"], int(s["round"])
+        logger.info("Sfida %s ripresa dopo il riavvio (fase %s, round %s)", sid, s["fase"], rnd)
+        if s["fase"] == "attesa":
+            _lancia(_scadenza_lobby(bot, sid))
+        elif s["fase"] == "domanda" and s["r1"] and s["r2"]:
+            _lancia(_chiudi(bot, sid, rnd))
+        elif s["fase"] == "domanda" and not s["card_id"]:     # spento tra «Accetto» e la card: la card adesso
+            try:
+                await _card(bot, s, _didascalia(s), _kb_round(s), nuova=True)
+            except Exception as err:
+                logger.info("Sfida %s ripresa, card non mandata: %s", sid, err)
+            _lancia(_orologio(bot, sid, rnd))
+        elif s["fase"] == "domanda":
+            if s["card_id"] and _prenota(s["chat_id"], aspetta=False) is not None:
+                try:
+                    await bot.edit_message_caption(chat_id=s["chat_id"], message_id=s["card_id"],
+                                                   caption="▶️ Si riprende · " + _didascalia(s), reply_markup=_kb_round(s))
+                except Exception as err:
+                    logger.info("Sfida %s ripresa, didascalia non aggiornata: %s", sid, err)
+            _lancia(_orologio(bot, sid, rnd))
+        elif s["fase"] == "rivelata":
+            _lancia(_round_dopo(bot, sid, rnd))
+
+
+# ── Indovina il /player (v8.2.0; v8.3.0 più card per partita e 1 contro 1) ───────────────────────────────────
+# Il tempo è un task per partita (_ritmo_player) o sfida (_ritmo_sfida_player); i messaggi di chi gioca arrivano a
+# msg_player (nel gruppo il bot deve vedere i messaggi: privacy di BotFather disattivata, o bot amministratore).
+# _APERTE: (chat, uid) → ("p", id partita) o ("s", id sfida), per scartare subito gli altri messaggi senza database.
+
+_APERTE: dict[tuple[int, int], tuple[str, int]] = {}
+
+
+def _kb_player(p: dict):
+    if p["stato"] == "aperta" and p["fase"] == "domanda":
+        return InlineKeyboardMarkup([[B("🏳️ Passo", callback_data=f"player:x:{p['id']}")]])
+    if p["stato"] == "aperta":
+        return None
+    return InlineKeyboardMarkup([[B("🔁 Rigioca", callback_data="player:n:attuale"), B("🎮 Giochi", callback_data="qf:home")]])
+
+
+async def _manda_card(bot, chat_id: int, png: bytes, caption: str, kb):
+    await _nel_turno(chat_id)
+    for prova in range(3):
         try:
-            if s["card_id"]:
-                await bot.edit_message_caption(chat_id=s["chat_id"], message_id=s["card_id"],
-                                               caption="⚠️ Sfida annullata: il bot si è riavviato.")
-            elif s["lobby_id"]:
-                await bot.edit_message_text("⚠️ Sfida annullata: il bot si è riavviato.", chat_id=s["chat_id"],
-                                            message_id=s["lobby_id"])
-        except Exception as err:
-            logger.info("Sfida %s annullata al riavvio: %s", s["id"], err)
+            return await bot.send_photo(chat_id, io.BytesIO(png), caption=caption, reply_markup=kb)
+        except RetryAfter as err:
+            if prova == 2:
+                raise
+            await asyncio.sleep(_secondi(err) + 0.5)
+
+
+async def inizia_player(bot, chat_id: int, uid: int) -> str | None:
+    puo, team_id = chi_gioca(uid)
+    if not puo:
+        return "🔒 I giochi sono per i GM della lega."
+    try:
+        p = await asyncio.to_thread(PL.nuova, uid, team_id, chat_id)
+        png = await asyncio.to_thread(lambda: PL.immagine(PL.carta(p)))
+    except PL.Errore as err:
+        return f"⚠️ {err}"
+    m = await _manda_card(bot, chat_id, png, PL.didascalia(p), _kb_player(p))
+    PL.segna_messaggio(p["id"], m.message_id)
+    for k, v in list(_APERTE.items()):                    # la partita di prima del GM (chiusa da nuova)
+        if k[1] == int(uid) and v[0] == "p":
+            del _APERTE[k]
+    _APERTE[(int(chat_id), int(uid))] = ("p", p["id"])
+    _lancia(_ritmo_player(bot, p["id"]))
+    return None
+
+
+async def _aggiorna_player(bot, pid: int) -> None:
+    """La card in corso com'è adesso: prima il turno nel gruppo, poi si rilegge e si disegna (l'ultima è sempre giusta)."""
+    p = await asyncio.to_thread(PL.partita, pid)
+    for _ in range(25):                                # la card appena partita sta arrivando: la si aspetta
+        if not p or p["message_id"]:
+            break
+        await asyncio.sleep(0.2)
+        p = await asyncio.to_thread(PL.partita, pid)
+    if not p or not p["message_id"]:
+        return
+    await _nel_turno(p["chat_id"])
+    p = await asyncio.to_thread(PL.partita, pid)
+    if not p or not p["message_id"]:
+        return
+    png = await asyncio.to_thread(lambda: PL.immagine(PL.carta(p)))
+    try:
+        await _modifica(lambda: bot.edit_message_media(chat_id=p["chat_id"], message_id=p["message_id"],
+                                                       media=InputMediaPhoto(io.BytesIO(png), caption=PL.didascalia(p)),
+                                                       reply_markup=_kb_player(p)))
+    except Exception as err:
+        logger.info("Indovina il /player %s: card non aggiornata: %s", pid, err)
+
+
+def _chiusa(chat_id, uid) -> None:
+    _APERTE.pop((int(chat_id), int(uid)), None)
+
+
+async def _ritmo_player(bot, pid: int) -> None:
+    """Il tempo della partita: gli indizi (una volta sola per indizio), la card persa a tempo, la pausa con la
+    soluzione e la card dopo (un messaggio nuovo), fino all'ultima."""
+    import datetime
+    while True:
+        p = await asyncio.to_thread(PL.partita, pid)
+        if not p or p["stato"] != "aperta":
+            if p and p["stato"] == "abbandonata":            # ha iniziato un'altra partita: la card lo dice
+                _chiusa(p["chat_id"], p["uid"])
+                await _aggiorna_player(bot, pid)
+            return
+        await asyncio.to_thread(PL.battito, pid)
+        r = (p["scadenza"] - datetime.datetime.now(datetime.timezone.utc)).total_seconds()
+        if r > 0:
+            await asyncio.sleep(min(r, 5))
+            continue
+        if p["fase"] == "domanda":
+            q = await asyncio.to_thread(PL.avanza, pid, int(p["passo"]))
+            if q:
+                if q["stato"] != "aperta":
+                    _chiusa(q["chat_id"], q["uid"])
+                await _aggiorna_player(bot, pid)
+        elif p["fase"] == "pausa":
+            q = await asyncio.to_thread(PL.prossima_card, pid)
+            if q:
+                png = await asyncio.to_thread(lambda: PL.immagine(PL.carta(q)))
+                m = await _manda_card(bot, q["chat_id"], png, PL.didascalia(q), _kb_player(q))
+                PL.segna_messaggio(pid, m.message_id)
+
+
+async def _risultato_player(bot, pid: int, res: dict) -> None:
+    if res.get("fine_card") and res["p"]["stato"] != "aperta":
+        _chiusa(res["p"]["chat_id"], res["p"]["uid"])
+    await _aggiorna_player(bot, pid)
+
+
+# 1 contro 1
+
+def _testo_lobby_player(s: dict) -> str:
+    st = s["stato_gioco"]
+    return (f"⚔️ <b>{e(sfide.nome(s['uid1'], s['team1']))}</b> lancia una sfida 1 contro 1\n"
+            f"{PL.EMOJI} {e(PL.NOME)} · <b>al meglio di {st['meglio_di']}</b>\n\n"
+            f"Il primo GM che accetta gioca contro di lui, qui nel gruppo: stessa card per tutti e due, scrivete il nome "
+            f"in chat; la card la vince chi lo indovina per primo ({IMP.get('player.sfida.tentativi')} tentativi a testa), "
+            f"se nessuno la indovina non conta. Scade tra {max(1, round(sfide.lobby() / 60))} minuti.")
+
+
+def _kb_lobby_player(s: dict) -> InlineKeyboardMarkup:
+    st = s["stato_gioco"]
+    scelte = [B(("• " if n == st["meglio_di"] else "") + f"{n}" + (" •" if n == st["meglio_di"] else ""),
+                callback_data=f"sp:m:{s['id']}:{n}") for n in IMP.get("player.sfida.scelte")]
+    return InlineKeyboardMarkup([[B("Al meglio di:", callback_data=f"sp:i:{s['id']}")] + scelte,
+                                 [B("⚔️ Accetto", callback_data=f"sp:ok:{s['id']}"), B("✖️ Ritira", callback_data=f"sp:no:{s['id']}")]])
+
+
+def _kb_sfida_player(s: dict):
+    if s["fase"] == "domanda":
+        return InlineKeyboardMarkup([[B("🏳️ Mi arrendo", callback_data=f"sp:x:{s['id']}")]])
+    if s["fase"] == "finita":
+        return InlineKeyboardMarkup([[B("⚔️ Rivincita", callback_data="qf:s:player:attuale"), B("🎮 Giochi", callback_data="qf:home")]])
+    return None
+
+
+async def lancia_sfida_player(q, bot) -> None:
+    uid, chat = q.from_user.id, q.message.chat_id
+    puo, team_id = chi_gioca(uid)
+    if not puo:
+        await q.answer("🔒 I giochi sono per i GM della lega.", show_alert=True)
+        return
+    try:
+        s = await asyncio.to_thread(PL.sfida_apri, uid, team_id, chat)
+    except PL.Errore as err:
+        await q.answer(str(err), show_alert=True)
+        return
+    await q.answer()
+    await _nel_turno(chat)
+    m = await bot.send_message(chat, _testo_lobby_player(s), parse_mode="HTML", reply_markup=_kb_lobby_player(s))
+    sfide.segna_lobby(s["id"], m.message_id)
+    _lancia(_scadenza_lobby(bot, s["id"]))
+
+
+async def _aggiorna_sfida_player(bot, sid: int) -> None:
+    s = await asyncio.to_thread(PL.sfida, sid)
+    for _ in range(25):                                # la card del giocatore appena partito sta arrivando: la si aspetta
+        if not s or s["card_id"]:
+            break
+        await asyncio.sleep(0.2)
+        s = await asyncio.to_thread(PL.sfida, sid)
+    if not s or not s["card_id"]:
+        return
+    await _nel_turno(s["chat_id"])
+    s = await asyncio.to_thread(PL.sfida, sid)
+    if not s or not s["card_id"]:
+        return
+    png = await asyncio.to_thread(lambda: PL.immagine(PL.carta_sfida(s)))
+    try:
+        await _modifica(lambda: bot.edit_message_media(chat_id=s["chat_id"], message_id=s["card_id"],
+                                                       media=InputMediaPhoto(io.BytesIO(png), caption=PL.didascalia_sfida(s)),
+                                                       reply_markup=_kb_sfida_player(s)))
+    except Exception as err:
+        logger.info("Sfida %s (Indovina il /player): card non aggiornata: %s", sid, err)
+
+
+async def _card_sfida_nuova(bot, s: dict) -> None:
+    png = await asyncio.to_thread(lambda: PL.immagine(PL.carta_sfida(s)))
+    m = await _manda_card(bot, s["chat_id"], png, PL.didascalia_sfida(s), _kb_sfida_player(s))
+    sfide.segna_card(s["id"], m.message_id)
+
+
+def _apri_sfida_chat(s: dict) -> None:
+    for u in (s["uid1"], s["uid2"]):
+        if u:
+            _APERTE[(int(s["chat_id"]), int(u))] = ("s", s["id"])
+
+
+def _chiudi_sfida_chat(s: dict) -> None:
+    for u in (s["uid1"], s["uid2"]):
+        if u and _APERTE.get((int(s["chat_id"]), int(u))) == ("s", s["id"]):
+            del _APERTE[(int(s["chat_id"]), int(u))]
+
+
+async def _ritmo_sfida_player(bot, sid: int) -> None:
+    import datetime
+    while True:
+        s = await asyncio.to_thread(PL.sfida, sid)
+        if not s or s["fase"] not in ("domanda", "rivelata"):
+            if s:
+                _chiudi_sfida_chat(s)
+            return
+        await asyncio.to_thread(sfide.battito, sid)
+        r = (s["scadenza"] - datetime.datetime.now(datetime.timezone.utc)).total_seconds()
+        if r > 0:
+            await asyncio.sleep(min(r, 5))
+            continue
+        if s["fase"] == "domanda":
+            q = await asyncio.to_thread(PL.sfida_avanza, sid, int(s["round"]), int(s["stato_gioco"]["passo"]))
+            if q:
+                await _aggiorna_sfida_player(bot, sid)
+        else:
+            q = await asyncio.to_thread(PL.sfida_prossima, sid, int(s["round"]))
+            if q:
+                await _card_sfida_nuova(bot, q)
+
+
+async def cb_sfida_player(update, context):
+    q = update.callback_query
+    p = q.data.split(":")
+    uid, bot = q.from_user.id, context.bot
+    try:
+        sid = int(p[2])
+        if p[1] == "m":
+            s = await asyncio.to_thread(PL.sfida_meglio_di, sid, uid, int(p[3]))
+            await q.answer(f"Al meglio di {p[3]}")
+            await q.edit_message_text(_testo_lobby_player(s), parse_mode="HTML", reply_markup=_kb_lobby_player(s))
+        elif p[1] == "ok":
+            puo, team_id = chi_gioca(uid)
+            if not puo:
+                raise PL.Errore("🔒 I giochi sono per i GM della lega.")
+            s = await asyncio.to_thread(PL.sfida_accetta, sid, uid, team_id)
+            await q.answer("Si gioca!")
+            n1, n2 = sfide.nomi(s)
+            await _nel_turno(s["chat_id"])
+            await q.edit_message_text(f"⚔️ <b>{e(n1)}</b> contro <b>{e(n2)}</b> · {PL.EMOJI} {e(PL.NOME)} · al meglio di "
+                                      f"{s['stato_gioco']['meglio_di']}\nSi gioca qui sotto: scrivete il nome in chat!", parse_mode="HTML")
+            _apri_sfida_chat(s)
+            await _card_sfida_nuova(bot, s)
+            _lancia(_ritmo_sfida_player(bot, sid))
+        elif p[1] == "no":
+            s = await asyncio.to_thread(sfide.ritira, sid, uid)
+            await q.answer()
+            await _nel_turno(s["chat_id"])
+            await q.edit_message_text(f"✖️ {e(sfide.nome(s['uid1'], s['team1']))} ha ritirato la sfida.", parse_mode="HTML")
+        elif p[1] == "x":
+            s = await asyncio.to_thread(PL.sfida_arrenditi, sid, uid)
+            await q.answer()
+            _chiudi_sfida_chat(s)
+            await _aggiorna_sfida_player(bot, sid)
+        else:
+            await q.answer("Scegli il numero accanto.")
+    except (PL.Errore, sfide.Errore) as err:
+        await q.answer(str(err), show_alert=True)
+
+
+async def msg_player(update, context):
+    """I messaggi di chi ha una partita o una sfida aperta in questa chat: un nome è un tentativo; il resto si scarta."""
+    msg, u = update.effective_message, update.effective_user
+    if not msg or not u or not msg.text:
+        return
+    k = _APERTE.get((int(msg.chat_id), int(u.id)))
+    if not k:
+        return
+    tipo, ident = k
+    res = await asyncio.to_thread(PL.prova if tipo == "p" else PL.sfida_prova, ident, u.id, msg.text)
+    if res is None:
+        if tipo == "p":
+            p = await asyncio.to_thread(PL.partita, ident)
+            if not p or p["stato"] != "aperta":
+                _chiusa(msg.chat_id, u.id)
+        return
+    if "ambiguo" in res:
+        altri = f" e altri {res['altri']}" if res["altri"] else ""
+        await _nel_turno(msg.chat_id)
+        await msg.reply_text(f"🤔 Più giocatori: {', '.join(res['ambiguo'])}{altri}. Scrivi anche il nome (il tentativo non conta).")
+        return
+    if res.get("gia"):
+        return
+    if tipo == "p":
+        await _risultato_player(context.bot, ident, res)
+    else:
+        if res["s"]["fase"] == "finita":
+            _chiudi_sfida_chat(res["s"])
+        await _aggiorna_sfida_player(context.bot, ident)
+
+
+async def cmd_indovina(update, context):
+    msg = update.effective_message
+    err = await inizia_player(context.bot, msg.chat_id, update.effective_user.id)
+    if err:
+        await msg.reply_text(err)
+
+
+async def cb_player(update, context):
+    q = update.callback_query
+    p = q.data.split(":")
+    uid, chat = q.from_user.id, q.message.chat_id
+    if p[1] == "n":
+        if _in_gruppo(chat) and time.monotonic() < _PROSSIMO.get(int(chat), 0.0):
+            await q.answer(f"⏳ Riprova tra {_attesa(chat)} secondi (limite di Telegram nel gruppo).")
+            return
+        err = await inizia_player(context.bot, chat, uid)
+        await q.answer(err.replace("⚠️ ", "") if err else None, show_alert=bool(err))
+        return
+    if p[1] == "x":
+        try:
+            r = await asyncio.to_thread(PL.passo_card, int(p[2]), uid)
+        except PL.Errore as err:
+            await q.answer(str(err), show_alert=True)
+            return
+        await q.answer()
+        if r["stato"] != "aperta":
+            _chiusa(r["chat_id"], r["uid"])
+        await _aggiorna_player(context.bot, r["id"])
+        return
+    await q.answer()
+
+
+async def riprendi_player(bot) -> None:
+    """All'avvio: le partite e le sfide di Indovina il /player rimaste aperte riprendono (il passaggio in corso si
+    allunga del tempo da spento); senza card mandata (spento proprio lì) la card adesso."""
+    for p in await asyncio.to_thread(PL.riprendi):
+        if p["chat_id"] is None:
+            continue
+        if not p["message_id"] and p["fase"] == "domanda":
+            png = await asyncio.to_thread(lambda: PL.immagine(PL.carta(p)))
+            m = await _manda_card(bot, p["chat_id"], png, PL.didascalia(p), _kb_player(p))
+            PL.segna_messaggio(p["id"], m.message_id)
+        _APERTE[(int(p["chat_id"]), int(p["uid"]))] = ("p", p["id"])
+        logger.info("Indovina il /player %s ripresa dopo il riavvio (indizio %s)", p["id"], p["passo"])
+        _lancia(_ritmo_player(bot, p["id"]))
+    for s in await asyncio.to_thread(PL.sfide_da_riprendere):
+        if s["fase"] == "attesa":
+            _lancia(_scadenza_lobby(bot, s["id"]))
+            continue
+        if not s["card_id"] and s["fase"] == "domanda":
+            await _card_sfida_nuova(bot, s)
+        _apri_sfida_chat(s)
+        _lancia(_ritmo_sfida_player(bot, s["id"]))
 
 
 # ── dev: le impostazioni ───────────────────────────────────────────────────────
 
 def testo_impostazioni() -> str:
-    righe = ["⚙️ <b>Impostazioni dei giochi</b> (cambiale con /dev_giochi_imposta CHIAVE VALORE, «default» per tornare indietro)"]
-    for k, v, cambiata, desc in IMP.tutte():
-        righe.append(f"\n<code>{e(k)}</code> = <b>{e(v)}</b>{' ✏️' if cambiata else ''}\n<i>{e(desc)}</i>")
+    """Tutte le impostazioni e da dove arrivano (v8.3.0): 📄 dal file config/giochi/giochi.json, 💻 di partenza."""
+    icona = {"json": "📄 giochi.json", "codice": "💻 codice"}
+    righe = ["⚙️ <b>Impostazioni dei giochi</b>\nStanno nel file <code>" + e(IMP.percorso_json()) + "</code> (sul server: "
+             "<code>config/giochi/giochi.json</code>): cambiale lì a mano o con /dev_giochi_imposta CHIAVE VALORE, che ci "
+             "scrive («default» toglie la chiave e torna al valore di partenza)."]
+    for k, v, dove, desc in IMP.tutte():
+        righe.append(f"\n<code>{e(k)}</code> = <b>{e(json.dumps(v))}</b> · {icona[dove]}\n<i>{e(desc)}</i>")
     try:
         conta = " · ".join(f"{e(lbl)}: {len(hol.giocatori(m))}" for m, lbl in hol.MODI.items())
         righe.append(f"\n<b>Giocatori in gioco oggi</b>\n{conta}")
@@ -497,7 +918,8 @@ async def cmd_dev_giochi(update, context):
     if not config.is_dev(update.effective_user.id):
         return
     t = await asyncio.to_thread(testo_impostazioni)
-    await update.effective_message.reply_text(t, parse_mode="HTML")
+    for pz in pezzi(t):
+        await update.effective_message.reply_text(pz, parse_mode="HTML")
 
 
 async def cmd_dev_giochi_imposta(update, context):
@@ -506,22 +928,23 @@ async def cmd_dev_giochi_imposta(update, context):
     msg = update.effective_message
     parti = (msg.text or "").split(maxsplit=2)
     if len(parti) < 3:
-        await msg.reply_text("Uso: /dev_giochi_imposta CHIAVE VALORE (es. hol.attuale.soglia_partite 0.25). "
-                             "Le chiavi: /dev_giochi")
+        await msg.reply_text("Uso: /dev_giochi_imposta CHIAVE VALORE (es. hol.attuale.soglia_partite 0.25, "
+                             "player.tentativi 3, player.punti [40,32,26,21,17,14,11,8,6,4,3,2,1]). Le chiavi: /dev_giochi")
         return
     try:
         v = IMP.imposta(parti[1], parti[2], update.effective_user.id)
     except IMP.Errore as err:
         await msg.reply_text(f"⚠️ {err}")
         return
-    await msg.reply_text(f"✅ {parti[1]} = {v}. I giocatori in gioco si ricalcolano; le partite aperte con giocatori "
-                         "non più in gioco finiscono alla prossima risposta.")
+    await msg.reply_text(f"✅ {parti[1]} = {json.dumps(v)}, scritto in {IMP.percorso_json()}. Vale da subito; i giocatori in "
+                         "gioco si ricalcolano.")
 
 
 async def cmd_guida(update, context):
     t = ("🎮 <b>QF Games</b> · guida\n"
          "/giochi — i giochi: scegline uno, poi la modalità\n"
          "/hol [attuale|picco|media] — Higher or lower subito\n"
+         "/indovina — Indovina il /player subito\n"
          "/classifica_giochi — i record di tutti\n\n"
          "↕️ <b>Higher or lower</b>: il primo giocatore ha il suo valore, il secondo è coperto. Più alto o più basso? "
          "Se indovini il secondo diventa il primo e la serie va avanti, al primo errore finisce; a pari valore vanno "
@@ -532,7 +955,12 @@ async def cmd_guida(update, context):
          "⚔️ <b>1 contro 1</b> (solo nel gruppo): dalla scheda del gioco, «⚔️ 1 contro 1» accanto alla modalità. Il primo "
          "GM che accetta gioca contro di te sulla stessa card: 60 secondi a round, si va avanti quando avete risposto "
          "tutti e due (chi non risponde sbaglia). Uno solo giusto: vince lui; tutti e due sbagliati: pari. La serie "
-         "conta anche per il tuo record.")
+         "conta anche per il tuo record.\n\n"
+         "🕵️ <b>Indovina il /player</b>: la scheda di /player di un giocatore di quest'anno, coperta. Gli indizi escono da "
+         "soli (minuti, punti, rimbalzi, assist, le altre categorie, stagione scorsa e carriera, fantamedia, ultime 5 ogni "
+         "8 secondi; poi età e posizioni, contratto, ultime partite, squadra NBA, squadra del fantabasket ogni 15), quelli "
+         "nuovi bordati di verde. Scrivi il nome in chat (basta il cognome): 40 punti al primo indizio, poi 32, 26, 21, 17, "
+         "14, 11, 8, 6, 4, 3, 2, 1. 3 tentativi. Nel gruppo una partita alla volta.")
     await update.effective_message.reply_text(t, parse_mode="HTML")
 
 
@@ -541,4 +969,7 @@ def get_handlers() -> list:
             CommandHandler("hol", cmd_hol), CommandHandler("guida", cmd_guida),
             CommandHandler("dev_giochi", cmd_dev_giochi), CommandHandler("dev_giochi_imposta", cmd_dev_giochi_imposta),
             CallbackQueryHandler(cb_menu, pattern=r"^qf:"), CallbackQueryHandler(cb_hol, pattern=r"^hol:"),
-            CallbackQueryHandler(cb_sfida, pattern=r"^sf:")]
+            CallbackQueryHandler(cb_sfida, pattern=r"^sf:"),
+            CommandHandler("indovina", cmd_indovina), CallbackQueryHandler(cb_player, pattern=r"^player:"),
+            CallbackQueryHandler(cb_sfida_player, pattern=r"^sp:"),
+            MessageHandler(filters.TEXT & ~filters.COMMAND, msg_player)]

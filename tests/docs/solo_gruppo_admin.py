@@ -18,7 +18,7 @@ BOT = {
     "fantabasket-loucabot": ({"classifica", "partita", "giornata", "calendario", "live_results", "player", "live"},
                              {"calcola", "ricalcola", "ricontrolla", "tanking", "fantapunti", "set_valid_status",
                               "congela", "storico_calcolo", "controllo_notte", "dev", "reboot", "update"}),
-    "fantabasket-giochi": ({"giochi", "hol", "classifica_giochi", "guida"}, {"dev_giochi", "dev_giochi_imposta", "dev_log", "reboot"}),
+    "fantabasket-giochi": ({"giochi", "hol", "indovina", "classifica_giochi", "guida"}, {"dev_giochi", "dev_giochi_imposta", "dev_log", "reboot"}),
     "fantabasket-klra": ({"sistemi", "classifica", "partita", "giornata", "top", "confronta", "pdf_giornata", "calendario"},
                          {"klra_verifica"}),
 }

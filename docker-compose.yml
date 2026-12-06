@@ -145,6 +145,7 @@ services:
       - pg_password
     volumes:
       - ./config:/config:ro
+      - ./config/giochi:/config/giochi                 # v8.3.0: le impostazioni dei giochi, che /dev_giochi_imposta scrive
       - ./config/foto:/foto:ro
       - ./shared:/app/shared:ro
 

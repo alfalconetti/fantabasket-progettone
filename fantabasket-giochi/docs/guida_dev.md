@@ -1,5 +1,22 @@
 # QF Games — guida per il dev
 
+## 0. Impostazioni (v8.3.0: tutto configurabile, in un file solo)
+
+`impostazioni.py`: ogni numero dei giochi ha una chiave (`DEFAULT`: valore di partenza, tipo, descrizione). I valori
+stanno in **`config/giochi/giochi.json`** sul server (`GIOCHI_CONFIG_PATH` per un altro percorso; non sta nel repo né
+negli zip; esempio completo `giochi.json.esempio`); le chiavi che mancano hanno il valore di partenza.
+- A mano: vale entro 5 secondi. Valori sbagliati: ignorati, un avviso nel log (una volta per versione del file).
+- Dal bot: `/dev_giochi_imposta CHIAVE VALORE` **scrive nel file** (`imposta`: rilegge il file com'è, tiene le altre
+  chiavi e quelle «_…», scrive un temporaneo e lo sostituisce, poi chown al proprietario della cartella: il bot gira
+  da root); `default` toglie la chiave. Se il file non si legge non lo sovrascrive (errore al dev).
+- Compose: `./config/giochi:/config/giochi` montata in scrittura solo per il servizio `giochi` (il resto di
+  `/config` in sola lettura). `deploy.sh` crea la cartella col tuo utente e controlla il JSON.
+- `migra_dal_database` all'avvio: i valori della tabella `giochi_impostazioni` (versioni di prima) passano nel file,
+  se la chiave non c'è già; la tabella si svuota.
+- `/dev_giochi` mostra tutto e da dove arriva (📄 giochi.json, 💻 codice).
+Le prove forzano alcuni tempi con variabili dei moduli (`sfide.SECONDI`, `handlers.COOLDOWN`, `player.SECONDI_PROVA`,
+`player.PAUSA_PROVA`): `None` = impostazione; il file delle prove è in una cartella temporanea (`tests/run.sh`).
+
 ## 1. Dove sta
 
 `fantabasket-giochi/`, servizio `giochi` del compose. Token in `secrets/bot_token_giochi.txt`.
@@ -15,6 +32,7 @@
 | `comandi.py` | il menu «/» (GM e dev) |
 | `giochi/__init__.py` | `GIOCHI`: l'elenco dei giochi (un modulo per gioco) |
 | `giochi/hol.py`, `hol.typ` | Higher or lower: giocatori, partita, card (anche della sfida) |
+| `giochi/player.py`, `player.typ` | Indovina il /player: giocatori, nomi, partita, indizi, card (copia di `shared/giocatore.typ`) |
 | `sfide.py` | 1 contro 1: stato e regole della sfida, per ogni gioco |
 
 ## 2. Database
@@ -22,7 +40,7 @@
 - `giochi_partite`: una riga per partita (`gioco`, `modo`, `uid`, `team_id`, chat e messaggio, `seme`, `passo`, `serie`,
   i due giocatori `a`/`b`, `visti`, `fase` domanda/avanti/fine, `stato` aperta/finita/abbandonata).
 - `giochi_record`: record per (`uid`, `gioco`, `modo`).
-- `giochi_sfide` (v8.1.0): una riga per sfida: chat, messaggio della sfida aperta (`lobby_id`) e card (`card_id`), i due GM, seme, round, `stato_gioco` (JSON del gioco), risposte del round `r1`/`r2`, giuste `g1`/`g2`, `punti1`/`punti2` (la serie di ognuno), `fase` attesa → domanda ⇄ rivelata → finita (o scaduta, ritirata, annullata), `esito` 1/2/pari, `scadenza` (della sfida aperta o del round).
+- `giochi_sfide` (v8.1.0): una riga per sfida: chat, messaggio della sfida aperta (`lobby_id`) e card (`card_id`), i due GM, seme, round, `stato_gioco` (JSON del gioco), risposte del round `r1`/`r2`, giuste `g1`/`g2`, `punti1`/`punti2` (la serie di ognuno), `battito` (v8.1.3: ultimo giro del conto alla rovescia), `fase` attesa → domanda ⇄ rivelata → finita (o scaduta, ritirata, annullata), `esito` 1/2/pari, `scadenza` (della sfida aperta o del round).
 - `giochi_impostazioni`: le soglie cambiate dal dev (chiave, valore JSON, chi, quando); le altre hanno il valore di partenza.
 
 ## 3. Aggiungere un gioco
@@ -35,7 +53,7 @@ Menu, scheda e classifiche lo prendono da `GIOCHI`. Per il 1 contro 1 il gioco d
 
 - **Attuale**: fantamedia ESPN della stagione (`elenco_giocatori`), chi ha almeno `hol.attuale.soglia_partite` delle
   partite della sua squadra NBA.
-- **Storica**: Basketball-Reference, una riga per giocatore e stagione (TOT se ha cambiato squadra). Una stagione vale
+- **Storica**: Basketball-Reference **senza la stagione in corso** (v8.3.0), una riga per giocatore e stagione (TOT se ha cambiato squadra). Una stagione vale
   se ha almeno `hol.storica.soglia_partite` delle partite (il massimo di quella stagione). Ammessi: almeno
   `hol.storica.min_stagioni` stagioni valide nella top N dell'anno, N da `hol.storica.fasce` (`[anno_fine, N]`,
   anno di Basketball-Reference = anno di fine stagione). **Picco**: la stagione valida migliore; **media**: pesata sulle partite.
@@ -47,10 +65,20 @@ Menu, scheda e classifiche lo prendono da `GIOCHI`. Per il 1 contro 1 il gioco d
 
 - Lancio dalla scheda nel gruppo (`qf:s:GIOCO:MODO`), messaggio con `sf:ok:ID` (accetta, il primo GM diverso da chi l'ha lanciata) e `sf:no:ID` (ritira). Poi la card con `sf:r:ID:ROUND:su|giu`.
 - Ogni passaggio è un UPDATE condizionato su fase e round (risposta una volta, round chiuso una volta sola anche se il tempo scade insieme all'ultima risposta).
-- Tempo: task asyncio del processo (`handlers._orologio`, `_scadenza_lobby`): 60 s a round (`sfide.SECONDI`), didascalia ogni 10 (`OGNI`), 10 minuti per accettare (`LOBBY`), 4 s con la risposta in vista (`PAUSA`). All'avvio `handlers.al_avvio` annulla le sfide rimaste aperte e lo scrive sul messaggio.
+- Tempo: task asyncio del processo (`handlers._orologio`, `_scadenza_lobby`): 60 s a round (`sfide.SECONDI`), didascalia ogni 10 (`OGNI`), 10 minuti per accettare (`LOBBY`), 4 s con la risposta in vista (`PAUSA`). All'avvio `handlers.al_avvio` **riprende** le sfide aperte (v8.1.3, `sfide.riprendi`): il conto alla rovescia segna `battito` a ogni giro, e al riavvio la scadenza del round si allunga di `NOW() - battito` (al massimo un round intero da adesso, almeno `OGNI` secondi); round con tutte e due le risposte → si chiude; `rivelata` → round dopo; `attesa` → scade alla sua scadenza; spento tra «Accetto» e la card → la card adesso.
 - Stessa sequenza di una partita da solo con lo stesso seme (`Random(f"{seme}:{passo}")`).
 
 - **Flood control** (v8.1.1): nei gruppi Telegram accetta circa 20 modifiche al minuto. **Cooldown per gruppo** `COOLDOWN` = 4 s: ogni aggiornamento prenota il turno con `_prenota` (senza await in mezzo). Tocco della partita da solo col gruppo occupato: rifiutato prima di salvare (`_libera` restituisce il turno se il tocco finisce in errore); aggiornamenti automatici (sfide, sfida aperta e scaduta, card nuova): `_nel_turno` aspetta, in ordine; conto alla rovescia: salta. In privato nessun limite. Poi `_modifica` (RetryAfter: avvisa, aspetta, riprova fino a 3 volte); anche `inizia` riprova l'invio.
+
+## 4c. Indovina il /player (`giochi/player.py`, v8.2.0)
+
+- Giocatori: quelli di Higher or lower attuale, con l'id dell'anagrafica (`giocatori()`); la scheda è `shared/giocatore.dati_scheda` (in memoria per la partita).
+- Partita in `giochi_partite` (gioco `player`): `stato_gioco` = {giocatori, punti, esiti} (v8.3.0: `player.giocatori` card, una per giocatore, un messaggio ciascuna); `a` = id del giocatore della card in corso, `passo` = indizio (1-13), `errori` e `visti` (nomi provati) della card, `serie` = punti fatti, `scadenza`/`battito` del prossimo passaggio; `fase` domanda (card in corso), pausa (soluzione in vista, poi `prossima_card`), fine.
+- 1 contro 1 in `giochi_sfide` (gioco `player`, bottoni `sp:`): `stato_gioco` = {meglio_di, gid, passo, errori e tentati per «1»/«2», visti, esiti}; `round` = card; `punti1/2` = card vinte; fase attesa → domanda ⇄ rivelata → finita. Vince la card chi indovina per primo; tutti e due senza tentativi o tempo finito → «nessuno», non conta; vince chi arriva a meglio_di//2+1.
+- `SEQUENZA` (chiave nella card, nome); secondi e punti dalle impostazioni `player.indizi_secondi`, `player.punti`. `avanza(pid, passo)` una volta sola per indizio; `prova(pid, uid, testo)` un messaggio di chi gioca (`riconosci`: 1-4 parole intere del nome, apici, errore di battitura sul nome intero; tra più giocatori quello del gioco se è uno solo).
+- `handlers`: `_APERTE` (chat, uid) → partita, per scartare gli altri messaggi senza database; `_ritmo_player` il tempo; `_aggiorna_player` prende il turno nel gruppo, rilegge e ridisegna; `msg_player` (MessageHandler sul testo); `riprendi_player` all'avvio.
+- Nel gruppo: una partita alla volta di questo gioco, da solo o sfida (`occupato`); il bot deve ricevere i messaggi (privacy disattivata in BotFather, o amministratore).
+- La card `player.typ` è una copia di `shared/giocatore.typ` con `su(k)` (scoperto), `evid(k, …)` (bordo verde dell'ultimo indizio) e la striscia di QF Games: se cambia la scheda di /player, cambia anche questa.
 
 ## 5. Comandi dev
 
@@ -62,8 +90,8 @@ Menu, scheda e classifiche lo prendono da `GIOCHI`. Per il 1 contro 1 il gioco d
 
 ## 6. Prove
 
-`bash tests/run.sh giochi_hol giochi_sfide` (girano dopo loucabot e il principale: usa le loro tabelle).
+`bash tests/run.sh giochi_hol giochi_sfide giochi_player` (girano dopo loucabot e il principale: usa le loro tabelle).
 
 ## 7. Da fare
 
-- Altri giochi. Idea: indovina il giocatore dalla scheda di `/player` (nome e foto coperti).
+- Altri giochi.

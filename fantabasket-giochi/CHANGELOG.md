@@ -11,3 +11,25 @@
 ## v3 (2026-12-06, progettone v8.1.1)
 
 - **Telegram che frena nel gruppo** (errore RetryAfter, 06/12): nei gruppi Telegram accetta circa 20 modifiche al minuto; giocando veloce la card non si aggiornava, la risposta era già salvata e la partita restava ferma («hai già risposto»). Ora: **cooldown di 4 secondi per gruppo** (Luca, 06/12) tra un aggiornamento e l'altro della card; nella partita da solo il tocco di troppo non conta e non salva niente («⏳ riprova tra N»), nelle sfide gli aggiornamenti automatici aspettano il turno in ordine e il conto alla rovescia salta un giro se il gruppo è occupato; in privato nessun limite. Se Telegram frena lo stesso il bot avvisa, aspetta e riprova.
+
+## v4 (2026-12-06, progettone v8.1.2)
+
+- **Si vede chi sta giocando** (Luca, 06/12: nel gruppo le partite di più GM si confondevano): nella partita da solo la squadra in alto nella card («🎮 ALFA», accanto a serie e record) e nella didascalia sotto la foto («🎮 Gioca Alfa · serie 4»; a partita finita «serie finita a N»).
+
+## v5 (2026-12-06, progettone v8.1.3)
+
+- **Le sfide sopravvivono a un riavvio** (Luca, 06/12; prima si annullavano): all'avvio il bot riprende ogni sfida da dove era. Il round in corso riparte col conto alla rovescia allungato del tempo in cui il bot era spento (dall'ultimo «battito», ogni 10 secondi; al massimo un round intero, almeno 10 secondi) e la card dice «▶️ Si riprende»; se avevano già risposto tutti e due il round si chiude subito; il round già chiuso passa al round dopo; la sfida da accettare tiene i minuti che le restavano. Colonna `giochi_sfide.battito`.
+- **Il nome di chi gioca più grande** (Luca, 06/12): su una riga sua sopra serie e record, così un nome lungo non schiaccia il titolo.
+
+## v6 (2026-12-06, progettone v8.2.0)
+
+- **Nuovo gioco: 🕵️ Indovina il /player** (Luca, 06/12; mockup approvato). La scheda di /player di un giocatore di quest'anno coperta (nome e foto), gli indizi escono da soli e quelli nuovi sono bordati di verde: minuti, punti, rimbalzi, assist, il resto delle 9 categorie, stagione scorsa e carriera, fantamedia (ogni 8 secondi), ultime 5 con migliore e peggiore, età e posizioni, contratto, ultime partite, squadra NBA, squadra del fantabasket (ogni 15); poi tempo finito. Si scrive il nome in chat (basta il cognome, anche con un errore di battitura): 40, 32, 26, 21, 17, 14, 11, 8, 6, 4, 3, 2, 1 punti secondo l'indizio; 3 tentativi; «🏳️ Mi arrendo». Record (la partita migliore) e totale in `/classifica_giochi`. `/indovina`, o da `/giochi`. Nel gruppo una partita alla volta, e il bot deve vedere i messaggi (privacy disattivata o bot amministratore). Dopo un riavvio la partita riprende.
+
+## v7 (2026-12-06, progettone v8.3.0)
+
+- **Higher or lower storica senza la stagione in corso** (Luca, 06/12): picco, media e la top N contano solo le stagioni finite; gli anni del giocatore finiscono all'ultima stagione giocata.
+- **Classifiche**: una riga vuota tra una classifica e l'altra; se il messaggio diventa troppo lungo per Telegram si divide in più messaggi, tagliato tra un gioco e l'altro.
+- **Tutto configurabile, in un file solo** (Luca, 06/12: «voglio full configurabile», «Dev imposta non scrive sul JSON? Io quello intendevo»): ogni numero dei giochi (soglie, tempi, punti, tentativi, giocatori per partita, cooldown del gruppo, sfide) sta in `config/giochi/giochi.json` sul server; si cambia a mano o con `/dev_giochi_imposta`, che **scrive nel file** (tiene il resto, non sovrascrive un file rotto, il file resta del tuo utente); le chiavi che mancano hanno il valore di partenza. `/dev_giochi` mostra tutto e da dove arriva. I valori salvati col bot nelle versioni di prima passano nel file all'avvio. Esempio con tutte le chiavi: `giochi.json.esempio`. Nel compose la cartella `config/giochi` è montata in scrittura solo per questo bot (il resto di `config/` resta in sola lettura).
+- Corretto: «🏳️ Passo» o il terzo nome sbagliato proprio quando usciva un indizio non chiudevano la card (anche nella sfida).
+- **Indovina il /player a più giocatori** (Luca, 06/12): una partita sono 3 giocatori, ognuno una card (un messaggio) coi suoi indizi e tentativi; i punti si sommano (record = la partita migliore); una card non indovinata vale 0 e si passa alla prossima dopo qualche secondo con la soluzione; «🏳️ Passo» salta la card.
+- **Indovina il /player 1 contro 1** (Luca, 06/12): nel gruppo, dalla scheda del gioco; chi la lancia sceglie al meglio di 1, 3 o 5. Stessa card per tutti e due, scrivete il nome in chat: la card la vince chi indovina per primo (3 tentativi a testa); se nessuno la indovina non conta e si gioca un giocatore in più; vince chi arriva prima a 2 card su 3 (o l'altro se uno si arrende). Vinte-perse in classifica. Riprende dopo un riavvio.

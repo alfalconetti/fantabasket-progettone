@@ -35,6 +35,7 @@ from shared.numeri import testo as tp
 logger = logging.getLogger(__name__)
 
 GIOCO = "hol"
+SFIDA = True                     # ha il 1 contro 1 (sfide.py)
 NOME = "Higher or lower"
 EMOJI = "↕️"
 DESCRIZIONE = ("Due giocatori: il primo col suo valore, il secondo coperto. Ha il valore più alto o più basso? "
@@ -42,7 +43,9 @@ DESCRIZIONE = ("Due giocatori: il primo col suo valore, il secondo coperto. Ha i
 MODI = {"attuale": "Attuale · fantamedia di quest'anno", "picco": "Storica · picco in carriera",
         "media": "Storica · media in carriera"}
 FEMMINILE = {"attuale": True, "picco": False, "media": True}      # «più alta» / «più alto»
-VISTI = 40                       # quanti giocatori già usciti non tornano nella stessa partita
+def visti_max() -> int:
+    """Quanti giocatori già usciti non tornano nella stessa partita (impostazione hol.visti)."""
+    return int(IMP.get("hol.visti"))
 TPL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hol.typ")
 
 _CACHE: dict = {}
@@ -135,8 +138,11 @@ def stagioni_bref() -> dict[tuple[int, str], dict]:
     righe = db.q("""SELECT DISTINCT ON (stagione, lower(nome_bref), team) stagione, nome_bref, team, g, fantamedia
                     FROM bref_stats WHERE fantamedia IS NOT NULL
                     ORDER BY stagione, lower(nome_bref), team, timestamp DESC, id DESC""", many=True) or []
+    corrente = int(config.stagione()) + 1                # Basketball-Reference: 2027 = 2026-27
     per: dict = {}
     for r in righe:
+        if int(r["stagione"]) >= corrente:              # v8.3.0 (Luca, 06/12): la storica senza la stagione in corso
+            continue
         per.setdefault((int(r["stagione"]), r["nome_bref"].lower()), []).append(r)
     out = {}
     for k, rr in per.items():
@@ -172,7 +178,6 @@ def _storica(modo: str) -> dict[str, dict]:
     st = stagioni_bref()
     ammessi, maxg = ammessi_storica(st)
     soglia = float(IMP.get("hol.storica.soglia_partite"))
-    corrente = int(config.stagione()) + 1                # Basketball-Reference: 2027 = 2026-27
     anag = {r["n"]: r for r in db.q("""SELECT lower(nome_bref) AS n, nome_common, espn_id FROM giocatori
                                        WHERE nome_bref IS NOT NULL""", many=True) or []}
     carriere: dict[str, list] = {}
@@ -185,7 +190,7 @@ def _storica(modo: str) -> dict[str, dict]:
         a = anag.get(n) or {}
         nome = a.get("nome_common") or cc[-1][1]["nome"]
         primo, ultimo = cc[0][0], cc[-1][0]
-        arco = f"{primo - 1}-{'oggi' if ultimo >= corrente else ultimo}"
+        arco = f"{primo - 1}-{ultimo}"                   # stagioni finite: fino all'ultima giocata
         base = {"k": n, "nome": nome, "iniziali": _iniziali(nome), "foto": _foto(a.get("espn_id")), "sotto": arco}
         if modo == "picco":
             valide = [(x["fm"], s, x) for s, x in cc if maxg.get(s) and x["g"] >= soglia * maxg[s]]
@@ -290,7 +295,7 @@ def avanti(pid: int, uid: int) -> dict:
     p = partita(pid)
     _controlla(p, uid, "avanti")
     chiavi = sorted(giocatori(p["modo"]))
-    visti = (list(p["visti"] or []) + [p["b"]])[-VISTI:]
+    visti = (list(p["visti"] or []) + [p["b"]])[-visti_max():] if visti_max() else []
     rng = random.Random(f"{p['seme']}:{p['passo'] + 1}")
     b = _scegli(chiavi, rng, visti + [p["b"]])
     q = db.q("""UPDATE giochi_partite SET a = %s, b = %s, passo = passo + 1, visti = %s, fase = 'domanda', aggiornata = NOW()
@@ -331,7 +336,7 @@ def sfida_giusto(modo: str, st: dict, verso: str | None) -> tuple[bool, bool]:
 def sfida_avanti(modo: str, st: dict, seme: str, passo: int) -> dict:
     """Il round dopo (passo = quello appena giocato, da 0): come avanti() della partita da solo."""
     chiavi = sorted(giocatori(modo))
-    visti = (list(st.get("visti") or []) + [st["b"]])[-VISTI:]
+    visti = (list(st.get("visti") or []) + [st["b"]])[-visti_max():] if visti_max() else []
     rng = random.Random(f"{seme}:{passo + 1}")
     return {"a": st["b"], "b": _scegli(chiavi, rng, visti + [st["b"]]), "visti": visti}
 
@@ -368,7 +373,9 @@ def fonte(modo: str) -> str:
                 f"giocato almeno il {pc}% delle partite della sua squadra")
     pc = round(float(IMP.get("hol.storica.soglia_partite")) * 100)
     m = IMP.get("hol.storica.min_stagioni")
-    base = f"Basketball-Reference dal 1979-80, aggiornato ogni giorno · giocatori con almeno {m} stagioni tra i migliori dell'anno"
+    s = int(config.stagione())
+    base = (f"Basketball-Reference dal 1979-80 al {s - 1}-{str(s)[-2:]}, senza la stagione in corso · giocatori con almeno "
+            f"{m} stagioni tra i migliori dell'anno")
     if modo == "picco":
         return base + f" · picco: la stagione migliore con almeno il {pc}% delle partite"
     return base + " · media in carriera pesata sulle partite"
@@ -391,6 +398,17 @@ def _scheda(x: dict) -> dict:
             "dettaglio": x["dettaglio"], "dettaglio_coperto": x["coperto"]}
 
 
+def chi(p: dict) -> str:
+    """Chi sta giocando (v8.1.2: nel gruppo si deve vedere di chi è la partita): la squadra, o «Dev»."""
+    return config.nome(p["team_id"]) if p.get("team_id") else ("Dev" if config.is_dev(p["uid"]) else "?")
+
+
+def didascalia(p: dict, esito: dict | None = None) -> str:
+    if esito and not esito["giusto"]:
+        return f"🎮 {chi(p)} · serie finita a {p['serie']}"
+    return f"🎮 Gioca {chi(p)} · serie {p['serie']}"
+
+
 def carta(p: dict, esito: dict | None = None) -> dict:
     """I dati della card: la domanda (esito None) o la risposta (l'esito di rispondi)."""
     pool = giocatori(p["modo"])
@@ -398,7 +416,7 @@ def carta(p: dict, esito: dict | None = None) -> dict:
     if not A or not B:
         raise Errore("I giocatori in gioco sono cambiati: ricomincia da /giochi.")
     rec = esito["record"] if esito else max(record(p["uid"], p["modo"]), p["serie"])
-    d = {"gioco": NOME, "modo": etichetta(p["modo"]), "serie": p["serie"], "record": rec,
+    d = {"gioco": NOME, "modo": etichetta(p["modo"]), "serie": p["serie"], "record": rec, "chi": chi(p),
          "a": _scheda(A), "b": _scheda(B), "fonte": fonte(p["modo"])}
     if not esito:
         d["domanda"] = domanda(p["modo"], B["nome"])

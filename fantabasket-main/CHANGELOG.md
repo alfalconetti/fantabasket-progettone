@@ -2548,3 +2548,21 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v8.1.1 (2026-12-06)
 
 - **QF Games v3**: nel gruppo Telegram frena oltre circa 20 modifiche al minuto (RetryAfter): la partita di un GM restava ferma con la risposta salvata e la card no. Ora cooldown di 4 secondi per gruppo (da solo il tocco di troppo non conta, nelle sfide gli aggiornamenti aspettano il turno, il conto alla rovescia salta un giro), in privato nessun limite; e se Telegram frena lo stesso si aspetta e si riprova.
+
+## v8.1.2 (2026-12-06)
+
+- **QF Games v4**: nella partita da solo si vede chi sta giocando, nella card (accanto a serie e record) e nella didascalia: nel gruppo non ci si confonde più tra le partite di più GM.
+
+## v8.1.3 (2026-12-06)
+
+- **QF Games v5**: le sfide 1 contro 1 riprendono dopo un riavvio del bot (deploy, crash, server) invece di annullarsi, col round allungato del tempo da spento; il nome di chi gioca da solo più grande nella card.
+
+## v8.2.0 (2026-12-06)
+
+- **QF Games v6: nuovo gioco 🕵️ Indovina il /player** (`fantabasket-giochi/giochi/player.py`, `player.typ`): la scheda di /player coperta, 13 indizi a tempo (8 poi 15 secondi), si scrive il nome in chat, da 40 a 1 punto, 3 tentativi; nel gruppo una partita alla volta (serve la privacy del bot disattivata, o il bot amministratore). Prova `giochi_player`.
+
+## v8.3.0 (2026-12-06)
+
+- **QF Games v7**: Higher or lower storica senza la stagione in corso; `/classifica_giochi` con una riga vuota tra le classifiche e divisa in più messaggi se troppo lunga.
+- **Tutto configurabile, in un file solo**: `config/giochi/giochi.json` (fuori dal repo; esempio `fantabasket-giochi/giochi.json.esempio`), a mano o con `/dev_giochi_imposta` che ci scrive. `docker-compose.yml`: `./config/giochi` montata in scrittura solo per `giochi`. `deploy.sh`: crea `config/giochi/` (col tuo utente), ci sposta un eventuale `config/giochi.json`, controlla anche quel JSON.
+- **Indovina il /player**: una partita sono 3 giocatori, una card ciascuno, punti sommati; **1 contro 1** al meglio di 1/3/5 (vince la card chi indovina per primo, le card che nessuno indovina non contano).

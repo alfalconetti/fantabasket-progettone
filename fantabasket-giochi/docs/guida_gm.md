@@ -8,6 +8,7 @@ Il bot dei giochi della lega. Ci giocano solo i 24 GM, in privato col bot e anch
 |---|---|
 | `/giochi` | il menu: scegli il gioco, poi la modalità |
 | `/hol [modalità]` | Higher or lower subito (`attuale`, `picco`, `media`; senza, `attuale`) |
+| `/indovina` | Indovina il /player subito |
 | `/classifica_giochi` | i record di tutti, per gioco e modalità, e le sfide 1 contro 1 |
 | `/guida` | questa guida in breve |
 
@@ -25,14 +26,14 @@ Due giocatori: il primo col suo valore, il secondo coperto. Il valore del second
 - **Storica · picco**: la stagione migliore in carriera (fantamedia di quella stagione, con almeno il 20% delle partite).
 - **Storica · media**: la fantamedia di tutta la carriera, pesata sulle partite.
 
-Nella storica ci sono i giocatori di ieri e di oggi (dati Basketball-Reference dal 1979-80) che sono stati
+Nella storica ci sono i giocatori di ieri e di oggi (dati Basketball-Reference dal 1979-80 all'ultima stagione finita: **la stagione in corso non conta**) che sono stati
 **almeno 2 volte tra i migliori della loro stagione** per fantamedia: top 30 fino al 2004-05, top 50 fino al
 2014-15, top 100 fino al 2019-20, top 150 dal 2020-21. Le soglie le può cambiare il dev.
 
 ### Regole
 
 - Una partita aperta per GM: se ne inizi un'altra, quella di prima si chiude (il record resta).
-- Nel gruppo i bottoni li può toccare solo chi ha iniziato la partita. Nel gruppo si può toccare un bottone ogni **4 secondi** (per tutto il gruppo, è un limite di Telegram): se tocchi prima il bot te lo dice e il tocco non conta, riprova subito dopo. In privato col bot niente attese.
+- Nel gruppo i bottoni li può toccare solo chi ha iniziato la partita: la sua squadra è in alto nella card e sotto la foto («🎮 Gioca» e il nome della squadra). Nel gruppo si può toccare un bottone ogni **4 secondi** (per tutto il gruppo, è un limite di Telegram): se tocchi prima il bot te lo dice e il tocco non conta, riprova subito dopo. In privato col bot niente attese.
 
 ## ⚔️ 1 contro 1
 
@@ -44,4 +45,42 @@ Solo nel gruppo della lega. Da `/giochi` → il gioco → **⚔️ 1 contro 1** 
 - Le risposte giuste sono la tua serie: contano anche per il tuo record della modalità.
 - In `/classifica_giochi` le sfide vinte, perse e pari di ogni GM.
 - Nel gruppo la card si aggiorna al massimo ogni 4 secondi: le risposte contano sempre, al massimo la card arriva un attimo dopo.
-- Una sfida alla volta; se il bot si riavvia, le sfide in corso si annullano.
+- Una sfida alla volta. Se il bot si riavvia la sfida non si perde: riprende da dove era, e il round in corso ti ridà il tempo che mancava.
+
+## 🕵️ Indovina il /player
+
+Una partita sono **3 giocatori**, uno dopo l'altro, ognuno con la sua card: la scheda di `/player` di un giocatore di
+quest'anno, coperta (nome e foto nascosti, gli altri campi col lucchetto). Gli indizi escono **da soli**, uno alla
+volta, e quelli appena usciti sono **bordati di verde**. I punti dei 3 giocatori **si sommano**.
+
+| # | Indizio | Esce dopo | Punti |
+|---|---|---|---|
+| 1 | Minuti | subito | 40 |
+| 2 | Punti | 8 s | 32 |
+| 3 | Rimbalzi | 8 s | 26 |
+| 4 | Assist | 8 s | 21 |
+| 5 | Stl, blk, to, 3pm, FG%, FT% | 8 s | 17 |
+| 6 | Stagione scorsa e carriera | 8 s | 14 |
+| 7 | Fantamedia | 8 s | 11 |
+| 8 | Ultime 5, migliore e peggiore | 8 s | 8 |
+| 9 | Età e posizioni | 15 s | 6 |
+| 10 | Contratto nel fantabasket | 15 s | 4 |
+| 11 | Ultime partite | 15 s | 3 |
+| 12 | Squadra NBA | 15 s | 2 |
+| 13 | Squadra del fantabasket | 15 s | 1 |
+| — | Tempo finito | 15 s | 0 |
+
+- **Scrivi il nome in chat**, non serve rispondere alla card: basta il cognome (o nome e cognome, anche con un errore di battitura). I messaggi che non sono un giocatore non contano; se il nome è di più giocatori il bot te lo dice e il tentativo non conta.
+- **3 tentativi** per giocatore: al terzo nome sbagliato quel giocatore vale 0. Con 🏳️ **Passo** lo salti (0 punti).
+- Per ogni giocatore prendi i punti dell'indizio su cui indovini; dopo qualche secondo con la soluzione arriva la card
+  del giocatore dopo. **Record** = la tua partita migliore (la somma); in classifica anche il **totale** di tutte.
+- Nel gruppo **una partita alla volta** (gli altri possono scrivere, conta solo chi gioca). In privato quando vuoi.
+
+### ⚔️ Indovina il /player, 1 contro 1
+
+Nel gruppo, dalla scheda del gioco: «⚔️ 1 contro 1». Chi la lancia sceglie **al meglio di 1, 3 o 5**; il primo GM che
+accetta gioca. Stessa card per tutti e due: scrivete il nome in chat, **la card la vince chi lo indovina per primo**
+(3 tentativi a testa). Se nessuno la indovina (tentativi o tempo finiti) non conta e si gioca un giocatore in più.
+Vince chi arriva prima a 2 card su 3 (o 1 su 1, 3 su 5); 🏳️ chi si arrende perde. Sfide vinte e perse in classifica.
+
+I numeri di questi giochi (tempi, punti, tentativi, giocatori per partita) li può cambiare l'admin del bot.

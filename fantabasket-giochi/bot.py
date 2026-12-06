@@ -49,6 +49,10 @@ async def post_init(app):
 
 def main():
     db.init_db()
+    import impostazioni
+    spostate = impostazioni.migra_dal_database()       # v8.3.0: i valori salvati col bot prima finiscono nel file
+    if spostate:
+        logger.info("Impostazioni passate dal database a %s: %s", impostazioni.percorso_json(), ", ".join(spostate))
     from shared import lettura as L
     L.usa(lambda sql, params=None, one=False, many=False: db.q(sql, params, one=one, many=many))
     import handlers

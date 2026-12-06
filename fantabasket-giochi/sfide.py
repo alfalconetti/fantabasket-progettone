@@ -9,6 +9,7 @@
 - Tutti e due giusti: round dopo. Uno solo giusto: vince lui. **Tutti e due sbagliati: ci si ferma, pari.**
 - Le risposte giuste di ognuno sono la sua serie: conta anche per il suo record della modalità.
 - Classifica delle sfide: vinte, perse, pari per GM.
+- Al riavvio del bot le sfide riprendono (riprendi, v8.1.3): il round si allunga del tempo da spento.
 
 Qui c'è solo lo stato nel database (giochi_sfide) e le regole; i messaggi, i bottoni e il tempo sono in handlers.py.
 Il gioco dà le sue funzioni segna_record, sfida_inizio, sfida_giusto, sfida_avanti, sfida_risposta, sfida_carta (vedi giochi/hol.py).
@@ -22,10 +23,31 @@ import config
 import db
 from giochi import GIOCHI
 
-SECONDI = 60            # per rispondere a ogni round
-OGNI = 10               # il conto alla rovescia nella didascalia
-LOBBY = 600             # una sfida che nessuno accetta scade dopo 10 minuti
-PAUSA = 4               # secondi con la risposta in vista prima del round dopo
+import impostazioni as IMP
+
+# v8.3.0: i tempi dalle impostazioni (sfide.secondi, sfide.conto_ogni, sfide.lobby, sfide.pausa: config/giochi/giochi.json
+# > codice); qui solo le forzature delle prove (None = impostazione)
+SECONDI = OGNI = LOBBY = PAUSA = None
+
+
+def secondi() -> float:
+    """Per rispondere a ogni round (Higher or lower)."""
+    return SECONDI if SECONDI is not None else IMP.get("sfide.secondi")
+
+
+def ogni() -> float:
+    """Il conto alla rovescia nella didascalia."""
+    return OGNI if OGNI is not None else IMP.get("sfide.conto_ogni")
+
+
+def lobby() -> float:
+    """Una sfida che nessuno accetta scade dopo tanti secondi."""
+    return LOBBY if LOBBY is not None else IMP.get("sfide.lobby")
+
+
+def pausa() -> float:
+    """Secondi con la risposta in vista prima del round dopo."""
+    return PAUSA if PAUSA is not None else IMP.get("sfide.pausa")
 ATTIVE = ("attesa", "domanda", "rivelata")
 
 
@@ -60,7 +82,7 @@ def apri(gioco: str, modo: str, uid: int, team_id: str | None, chat_id: int) -> 
     st = g.sfida_inizio(modo, seme)
     return db.q("""INSERT INTO giochi_sfide (gioco, modo, chat_id, uid1, team1, seme, stato_gioco, scadenza)
                    VALUES (%s, %s, %s, %s, %s, %s, %s, NOW() + make_interval(secs => %s)) RETURNING *""",
-                (gioco, modo, chat_id, uid, team_id, seme, json.dumps(st), LOBBY), one=True)
+                (gioco, modo, chat_id, uid, team_id, seme, json.dumps(st), lobby()), one=True)
 
 
 def segna_lobby(sid: int, message_id: int) -> None:
@@ -82,8 +104,8 @@ def accetta(sid: int, uid: int, team_id: str | None) -> dict:
     if in_corso(uid):
         raise Errore("Hai già una sfida in corso o in attesa.")
     q = db.q("""UPDATE giochi_sfide SET uid2 = %s, team2 = %s, fase = 'domanda', round = 1,
-                  scadenza = NOW() + make_interval(secs => %s), aggiornata = NOW()
-                WHERE id = %s AND fase = 'attesa' RETURNING *""", (uid, team_id, SECONDI, sid), one=True)
+                  scadenza = NOW() + make_interval(secs => %s), aggiornata = NOW(), battito = NOW()
+                WHERE id = %s AND fase = 'attesa' RETURNING *""", (uid, team_id, secondi(), sid), one=True)
     if not q:
         raise Errore("Qualcuno ha accettato prima di te.")
     return q
@@ -159,15 +181,26 @@ def prossimo_round(sid: int, rnd: int) -> dict | None:
         return None
     st = GIOCHI[s["gioco"]].sfida_avanti(s["modo"], s["stato_gioco"], s["seme"], rnd - 1)
     return db.q("""UPDATE giochi_sfide SET stato_gioco = %s, round = round + 1, r1 = NULL, r2 = NULL, g1 = NULL, g2 = NULL,
-                     fase = 'domanda', scadenza = NOW() + make_interval(secs => %s), aggiornata = NOW()
+                     fase = 'domanda', scadenza = NOW() + make_interval(secs => %s), aggiornata = NOW(), battito = NOW()
                    WHERE id = %s AND fase = 'rivelata' AND round = %s RETURNING *""",
-                (json.dumps(st), SECONDI, sid, rnd), one=True)
+                (json.dumps(st), secondi(), sid, rnd), one=True)
 
 
-def annulla_al_riavvio() -> list[dict]:
-    """All'avvio del bot: il tempo delle sfide aperte era nel processo di prima. Si annullano (si dice nel gruppo)."""
-    return db.q(f"""UPDATE giochi_sfide SET fase = 'annullata', finita = NOW() WHERE fase IN {ATTIVE} RETURNING *""",
-                many=True) or []
+def battito(sid: int) -> None:
+    """Il conto alla rovescia è vivo (ogni OGNI secondi): serve a sapere per quanto il bot è stato spento."""
+    db.q("UPDATE giochi_sfide SET battito = NOW() WHERE id = %s", (sid,))
+
+
+def riprendi() -> list[dict]:
+    """All'avvio del bot (v8.1.3, Luca 06/12: le sfide non si perdono più a un riavvio, prima si annullavano): le sfide
+    aperte riprendono da dove erano. Il round in corso si allunga del tempo in cui il bot era spento (dall'ultimo
+    battito), al massimo un round intero da adesso e almeno OGNI secondi; la sfida ancora da accettare tiene la sua
+    scadenza. → le sfide da riprendere (attesa, domanda, rivelata)."""
+    db.q("""UPDATE giochi_sfide SET battito = NOW(),
+              scadenza = GREATEST(LEAST(scadenza + (NOW() - COALESCE(battito, aggiornata)), NOW() + make_interval(secs => %s)),
+                                  NOW() + make_interval(secs => %s))
+            WHERE fase = 'domanda' AND gioco = 'hol'""", (secondi(), ogni()))
+    return db.q(f"SELECT * FROM giochi_sfide WHERE fase IN {ATTIVE} AND gioco = 'hol' ORDER BY id", many=True) or []
 
 
 def carta(s: dict) -> dict:
