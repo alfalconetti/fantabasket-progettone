@@ -818,6 +818,43 @@ async def cb_sfida_player(update, context):
         await q.answer(str(err), show_alert=True)
 
 
+def _testo_conferma(tipo: str, res: dict) -> str:
+    """La risposta a un tentativo (Luca, 07/12: «deve risponderti quando rileva che hai provato un giocatore, altrimenti
+    uno si perde la crocetta sopra»): giusto, sbagliato coi tentativi rimasti, già provato."""
+    nome = res.get("nome", "?")
+    if res.get("gia"):
+        return f"↩️ {nome} l'hai già provato (non conta)"
+    if tipo == "p":
+        p = res["p"]
+        if res["giusto"]:
+            return f"✅ {nome}! +{res['punti']} punti"
+        resti = int(IMP.get("player.tentativi")) - int(p["errori"] or 0)
+    else:
+        s = res["s"]
+        if res["giusto"]:
+            chi_v = sfide.nome(s["uid1"], s["team1"]) if res["io"] == "1" else sfide.nome(s["uid2"], s["team2"])
+            return f"✅ {nome}! La card è di {chi_v}"
+        resti = int(IMP.get("player.sfida.tentativi")) - int(s["stato_gioco"]["errori"][res["io"]])
+    if resti <= 0:
+        return f"❌ {nome}: no · tentativi finiti"
+    return f"❌ {nome}: no · {resti} {'tentativo rimasto' if resti == 1 else 'tentativi rimasti'}"
+
+
+async def _conferma(msg, testo: str) -> None:
+    await _nel_turno(msg.chat_id)
+    for prova in range(3):
+        try:
+            await msg.reply_text(testo)
+            return
+        except RetryAfter as err:
+            if prova == 2:
+                return
+            await asyncio.sleep(_secondi(err) + 0.5)
+        except Exception as err:
+            logger.info("Indovina il /player: risposta al tentativo non mandata: %s", err)
+            return
+
+
 async def msg_player(update, context):
     """I messaggi di chi ha una partita o una sfida aperta in questa chat: un nome è un tentativo; il resto si scarta."""
     msg, u = update.effective_message, update.effective_user
@@ -839,6 +876,7 @@ async def msg_player(update, context):
         await _nel_turno(msg.chat_id)
         await msg.reply_text(f"🤔 Più giocatori: {', '.join(res['ambiguo'])}{altri}. Scrivi anche il nome (il tentativo non conta).")
         return
+    await _conferma(msg, _testo_conferma(tipo, res))   # v8.3.2 (Luca, 07/12): la risposta al tuo tentativo, subito
     if res.get("gia"):
         return
     if tipo == "p":

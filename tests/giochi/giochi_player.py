@@ -226,8 +226,13 @@ class Q:
 
 bot = Bot()
 ctx = types.SimpleNamespace(bot=bot)
-scrivi = lambda testo, uid, chat=GRUPPO: H.msg_player(types.SimpleNamespace(effective_message=Msg(testo, chat, uid),
-                                                                          effective_user=types.SimpleNamespace(id=uid)), ctx)
+MSG = []                                           # i messaggi scritti, con le risposte del bot
+
+
+def scrivi(testo, uid, chat=GRUPPO):
+    m = Msg(testo, chat, uid)
+    MSG.append(m)
+    return H.msg_player(types.SimpleNamespace(effective_message=m, effective_user=types.SimpleNamespace(id=uid)), ctx)
 premi = lambda data, uid, cb, chat=GRUPPO: (lambda q: (cb(types.SimpleNamespace(callback_query=q), ctx), q))(Q(data, uid, chat))
 
 
@@ -263,8 +268,13 @@ async def flusso():
     await scrivi("ma che dici", GM2)
     await scrivi("Gioco Due", GM)
     ok(PL.partita(pid)["errori"] == 1, "il nome sbagliato scritto in chat è un tentativo")
+    ok(MSG[-2].risposte == [] and MSG[-1].risposte == ["❌ Gioco Due: no · 2 tentativi rimasti"],
+       "v8.3.2: il bot risponde al tentativo (i messaggi degli altri no)")
+    await scrivi("gioco due", GM)
+    ok(MSG[-1].risposte == ["↩️ Gioco Due l'hai già provato (non conta)"] and PL.partita(pid)["errori"] == 1, "già provato: lo dice, non conta")
     await scrivi("Gioco Uno", GM)
     p = PL.partita(pid)
+    ok(MSG[-1].risposte == [f"✅ Gioco Uno! +{p['serie']} punti"], "giusto: lo dice coi punti")
     ok(p["stato_gioco"]["esiti"] == ["giusto"] and p["serie"] > 0, f"il nome giusto: card 1 indovinata ({p['serie']} punti)")
     foto = sum(1 for x in bot.log if x[0] == "foto")
     ok(await aspetta(lambda: sum(1 for x in bot.log if x[0] == "foto") == foto + 1), "dopo la pausa la card 2: un messaggio nuovo")
@@ -323,6 +333,7 @@ async def flusso():
     await scrivi(nome_sbagliato(), GM)
     _st = PL.sfida(sid)["stato_gioco"]
     ok(_st["errori"] == {"1": 1, "2": 0}, "un errore di Alfa")
+    ok(MSG[-1].risposte == [f"❌ {MSG[-1].text}: no · 2 tentativi rimasti"], "sfida: il bot risponde al tentativo sbagliato")
     # v8.3.0: un indizio che esce mentre arriva un tentativo non lo cancella (prima riscriveva tutto lo stato)
     _s0 = PL.sfida(sid)
     db.q("UPDATE giochi_sfide SET stato_gioco = jsonb_set(stato_gioco, '{errori,2}', '\"1\"') WHERE id = %s", (sid,))
@@ -331,6 +342,7 @@ async def flusso():
     ok(int(_st["errori"]["2"]) == 1 and _st["passo"] == _s0["stato_gioco"]["passo"] + 1, "l'indizio nuovo tiene i tentativi arrivati nel frattempo")
     db.q("UPDATE giochi_sfide SET stato_gioco = jsonb_set(stato_gioco, '{errori,2}', '0') WHERE id = %s", (sid,))
     await scrivi(nome_giusto(), GM2)
+    ok(MSG[-1].risposte == [f"✅ {MSG[-1].text}! La card è di Beta"], "sfida: giusto, di chi è la card")
     s = PL.sfida(sid)
     ok((s["punti1"], s["punti2"]) == (0, 1) and s["stato_gioco"]["esiti"][:1] == ["2"], "Beta lo indovina per primo: 0-1")
     ok(await aspetta(lambda: any(x[0] == "media" and "Alfa 0 – 1 Beta" in (x[2] or "") for x in bot.log)), "la card dice chi l'ha indovinato")

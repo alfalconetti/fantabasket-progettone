@@ -34,3 +34,7 @@
 - Corretto: «🏳️ Passo» o il terzo nome sbagliato proprio quando usciva un indizio non chiudevano la card (anche nella sfida); la fine di una partita da solo poteva togliere a un GM la lettura dei messaggi della sua sfida nella stessa chat. Nella sfida un indizio che usciva proprio mentre arrivava un nome sbagliato cancellava quel tentativo.
 - **Indovina il /player a più giocatori** (Luca, 06/12): una partita sono 3 giocatori, ognuno una card (un messaggio) coi suoi indizi e tentativi; i punti si sommano (record = la partita migliore); una card non indovinata vale 0 e si passa alla prossima dopo qualche secondo con la soluzione; «🏳️ Passo» salta la card.
 - **Indovina il /player 1 contro 1** (Luca, 06/12): nel gruppo, dalla scheda del gioco; chi la lancia sceglie al meglio di 1, 3 o 5. Stessa card per tutti e due, scrivete il nome in chat: la card la vince chi indovina per primo (3 tentativi a testa); se nessuno la indovina non conta e si gioca un giocatore in più; vince chi arriva prima a 2 card su 3 (o l'altro se uno si arrende). Vinte-perse in classifica. Riprende dopo un riavvio.
+
+## v8 (2026-12-07, progettone v8.3.2)
+
+- **Indovina il /player risponde a ogni tentativo** (Luca, 07/12: «altrimenti uno si perde la crocetta sopra»): al tuo messaggio «❌ Nome: no · 2 tentativi rimasti» (all'ultimo «tentativi finiti»), «↩️ Nome l'hai già provato (non conta)», «✅ Nome! +21 punti»; nella sfida «✅ Nome! La card è di …». I messaggi che non sono un giocatore restano senza risposta.

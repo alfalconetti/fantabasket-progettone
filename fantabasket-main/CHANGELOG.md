@@ -2570,3 +2570,7 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v8.3.1 (2026-12-07)
 
 - **`/team_diff` solo dal 26/07/2026** (Luca, 07/12: «dal 26 per evitare casini»; il 25/07 il bot nasce con la migrazione dei roster, che non sono movimenti veri): con una data prima il comando si rifiuta e lo dice; senza date l'ultima settimana non parte mai prima di quel giorno. Esempi nel codice con date del 2026. Anche su loucabot (v177). Prova `team_diff`.
+
+## v8.3.2 (2026-12-07)
+
+- **QF Games v8**: Indovina il /player risponde a ogni tentativo (sbagliato coi tentativi rimasti, già provato, giusto coi punti; nella sfida di chi è la card).

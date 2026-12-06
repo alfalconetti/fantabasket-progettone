@@ -505,7 +505,7 @@ def sfida_prova(sid: int, uid: int, testo: str) -> dict | None:
             return sfida_prova(sid, uid, testo)
         return {"s": q, "giusto": True, "nome": g["nome"], "fine_card": True, "io": io}
     if g["nome"] in st["tentati"][io]:
-        return {"s": s, "giusto": False, "gia": True, "fine_card": False}
+        return {"s": s, "giusto": False, "gia": True, "fine_card": False, "nome": g["nome"], "io": io}
     st2 = json.loads(json.dumps(st))
     st2["errori"][io] = int(st2["errori"][io]) + 1
     st2["tentati"][io] = st2["tentati"][io] + [g["nome"]]
@@ -516,8 +516,8 @@ def sfida_prova(sid: int, uid: int, testo: str) -> dict | None:
         return sfida_prova(sid, uid, testo)
     if all(int(st2["errori"][x]) >= tent for x in ("1", "2")):   # tutti e due senza tentativi: card nulla
         q2 = _chiudi_card_sfida_sicura(sid, q["round"], None)
-        return {"s": q2 or q, "giusto": False, "nome": g["nome"], "fine_card": bool(q2)}
-    return {"s": q, "giusto": False, "nome": g["nome"], "fine_card": False}
+        return {"s": q2 or q, "giusto": False, "nome": g["nome"], "fine_card": bool(q2), "io": io}
+    return {"s": q, "giusto": False, "nome": g["nome"], "fine_card": False, "io": io}
 
 
 def sfida_arrenditi(sid: int, uid: int) -> dict:
