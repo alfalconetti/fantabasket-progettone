@@ -125,6 +125,29 @@ services:
       - ./config:/config:ro
       - ./shared:/app/shared:ro
 
+  # QF Games (v8.0.0): i giochi della lega (higher or lower…), solo per i GM. Stesso database, tabelle giochi_*.
+  # Prima di avviarlo: il token di BotFather in secrets/bot_token_giochi.txt
+  giochi:
+    build: ./fantabasket-giochi
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      BOT_TOKEN_FILE: /run/secrets/bot_token_giochi
+      GLOBALS_PATH: /config/globals.json
+      TEAMS_PATH: /config/teams.json
+      DATABASE_URL: postgresql://fantabasket@postgres/fantabasket
+      PG_PASSWORD_FILE: /run/secrets/pg_password
+      FOTO_DIR: /foto                                 # le foto ESPN le scarica loucabot: qui solo lettura
+    secrets:
+      - bot_token_giochi
+      - pg_password
+    volumes:
+      - ./config:/config:ro
+      - ./config/foto:/foto:ro
+      - ./shared:/app/shared:ro
+
   # klra (v7.0.0): loucabot coi sistemi di punteggio alternativi. Sola lettura sul database della lega (utente klra,
   # fantabasket-klra/setup_db.sql, eseguito da deploy.sh), database klra suo. Prima di avviarlo: token di BotFather in
   # secrets/bot_token_klra.txt e password in secrets/pg_password_klra.txt (fantabasket-klra/README.md)
@@ -203,6 +226,8 @@ secrets:
     file: ./secrets/pg_password.txt
   bot_token_klra:
     file: ./secrets/bot_token_klra.txt
+  bot_token_giochi:
+    file: ./secrets/bot_token_giochi.txt
   pg_password_klra:
     file: ./secrets/pg_password_klra.txt
   gas_token:

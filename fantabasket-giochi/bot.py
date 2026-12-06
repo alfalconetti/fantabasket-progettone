@@ -1,0 +1,77 @@
+"""
+QF Games (v8.0.0, Luca 04-06/12): i giochi della lega sui dati di fantabasket e NBA, solo per i 24 GM. Il primo è
+Higher or lower (giochi/hol.py). Stesso PostgreSQL e stessa config del progettone; scrive solo le sue tabelle
+(giochi_*), legge anagrafica, contratti, tabellini e Basketball-Reference.
+"""
+import logging
+import os
+from datetime import timedelta
+
+from telegram import Update
+from telegram.ext import ApplicationBuilder
+
+import config
+import db
+from shared import attesa_telegram
+
+logging.basicConfig(format="%(asctime)s [%(levelname)s] %(name)s: %(message)s", level=logging.INFO)
+for _nome in ("httpx", "httpcore"):               # le righe di ogni chiamata a Telegram hanno il token nell'URL
+    logging.getLogger(_nome).setLevel(logging.WARNING)
+logger = logging.getLogger(__name__)
+try:
+    from shared import dev_comune
+    dev_comune.installa_log()                     # per /dev_log
+except ImportError:
+    pass
+
+BOT_VERSION = config.versione()
+
+
+def _token() -> str:
+    path = os.environ.get("BOT_TOKEN_FILE")
+    if path and os.path.exists(path):
+        return open(path).read().strip()
+    raise RuntimeError("Token non trovato (BOT_TOKEN_FILE)")
+
+
+async def post_init(app):
+    from comandi import registra_comandi
+    await registra_comandi(app.bot)
+    if config.canale_log():
+        try:
+            await app.bot.send_message(chat_id=config.canale_log(),
+                                       text=f"🎮 QF Games {BOT_VERSION} avviato" + attesa_telegram.nota_avvio())
+        except Exception as err:
+            logger.warning("Avviso di avvio: %s", err)
+
+
+def main():
+    db.init_db()
+    from shared import lettura as L
+    L.usa(lambda sql, params=None, one=False, many=False: db.q(sql, params, one=one, many=many))
+    import handlers
+    app = ApplicationBuilder().token(_token()).post_init(post_init).build()
+    from shared import solo_lega                  # solo i GM della lega (in privato) e i gruppi della lega
+    solo_lega.installa(app)
+    from shared import solo_gruppo_admin
+    from comandi import comandi_pubblici
+    solo_gruppo_admin.installa(app, comandi_pubblici(), config.gruppo_admin)
+    from shared import dev_comune
+    for h in handlers.get_handlers() + dev_comune.get_handlers(config.is_dev, lambda: db.q("SELECT version() AS v", one=True)["v"]):
+        app.add_handler(h)
+    app.add_error_handler(dev_comune.error_handler("QF Games", config.canale_log, config.dev_id))
+    from shared.sentinella import Sentinella          # Telegram giù col bot acceso: l'avviso sul canale di log
+
+    async def _log(bot, testo):
+        if config.canale_log():
+            await bot.send_message(chat_id=config.canale_log(), text=testo)
+    tk = _token()
+    sentinella = Sentinella("QF Games", controllo=lambda: attesa_telegram.risponde(tk), avvisa=_log)
+    app.job_queue.run_repeating(sentinella.job, interval=timedelta(minutes=5), first=300)
+    logger.info("QF Games %s avviato.", BOT_VERSION)
+    attesa_telegram.attendi(_token(), "QF Games")
+    app.run_polling(drop_pending_updates=True, allowed_updates=Update.ALL_TYPES)
+
+
+if __name__ == "__main__":
+    main()

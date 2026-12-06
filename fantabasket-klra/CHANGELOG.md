@@ -94,3 +94,7 @@
 ## v20 (2026-11-28, progettone v7.42.2)
 
 - `/giocatori_build` come loucabot v163: i numeri con le frecce, gli anni 1, 2, 3
+
+## v21 (2026-12-06, progettone v7.52.0)
+
+- `/giocatori` e `/giocatori_build` come loucabot v176: `pick:` e `draft:`, minuti, draft e 👁 nell'immagine

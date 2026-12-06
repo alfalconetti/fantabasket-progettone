@@ -2525,3 +2525,14 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 
 - loucabot v175: **`/xpartita` con gli Out che possono rientrare e probabilità meno sicure** (Luca, 03/12, dopo `strumenti/calibra_probabilita.py`): l'Out salta le partite fino al giorno del report e gioca quelle dopo con la quota di rientro, se no FADD; deviazione per k. Quota e k ricalcolati ogni giorno (`xpartita.stime`). Sulle sfide dalla 3ª alla 16ª, com'erano alla vigilia: Brier 0,1936 → 0,1855. Lo script confronta v7.50 e v7.51 giornata per giornata
 
+## v7.52.0 (2026-12-06)
+
+- **`/giocatori`: filtri sul draft del fantabasket e più informazioni** (Luca, 06/12; mockup approvato), qui, in loucabot v176 e in klra v21 (codice comune): `pick:1-15`, `pick:10-`, `pick:20+` (la scelta al draft) e `draft:2025`, `draft:2024+`, `draft:2023-` (l'anno), per i rookie, i diritti e chi è stato scelto e ha già il contratto normale (che non rientra in `rookie`). Nell'immagine i minuti a partita accanto alle partite, le ultime 5 sotto, il draft sotto il contratto e 👁 accanto a chi è nella tua watchlist (in privato); nel file .md le colonne Min e Draft. In `/giocatori_build` 🎯 Pick al draft e 🗓 Anno del draft
+
+## v8.0.0 (2026-12-06)
+
+### Nuovo servizio: QF Games (`fantabasket-giochi`, v1)
+- Il bot dei giochi dei GM: menu dei giochi, scheda per gioco con modalità e record, classifiche per gioco e modalità.
+- Primo gioco **Higher or lower**: attuale (fantamedia della stagione) e storica (picco e media in carriera, Basketball-Reference dal 1979-80, top N per epoca); serie, record, pari = giusto; una partita aperta per GM, anche nel gruppo coi bottoni solo suoi.
+- Soglie dei giochi cambiabili dal dev (`/dev_giochi`, `/dev_giochi_imposta`).
+- `docker-compose.yml`: servizio `giochi` e secret `bot_token_giochi`. Prova `giochi_hol`.

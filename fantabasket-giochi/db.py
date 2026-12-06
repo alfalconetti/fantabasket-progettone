@@ -1,0 +1,92 @@
+"""
+PostgreSQL di QF Games: lo stesso database degli altri bot, tabelle sue con prefisso giochi_. Legge (mai scrive)
+anagrafica, contratti, tabellini ESPN e Basketball-Reference. Le righe sono dict (RealDictCursor).
+"""
+import logging
+import os
+import re
+from contextlib import contextmanager
+
+import psycopg2
+import psycopg2.extras
+import psycopg2.pool
+
+logger = logging.getLogger(__name__)
+_pool = None
+
+
+def init_db():
+    global _pool
+    dsn = os.environ.get("DATABASE_URL")
+    if not dsn:
+        raise RuntimeError("DATABASE_URL non configurato")
+    pw_file = os.environ.get("PG_PASSWORD_FILE", "/run/secrets/pg_password")
+    if os.path.exists(pw_file):
+        os.environ["PGPASSWORD"] = open(pw_file).read().strip()
+    dsn = re.sub(r"[?&]password_file=[^\s&]+", "", dsn)
+    _pool = psycopg2.pool.ThreadedConnectionPool(minconn=1, maxconn=5, dsn=dsn)
+    migra()
+
+
+@contextmanager
+def get_conn():
+    conn = _pool.getconn()
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        _pool.putconn(conn)
+
+
+def q(sql, params=None, one=False, many=False):
+    with get_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(sql, params)
+            if one:
+                return cur.fetchone()
+            if many:
+                return cur.fetchall()
+            return None
+
+
+def migra():
+    """Tabelle di QF Games (solo aggiunte, si può rilanciare)."""
+    # una partita: chi gioca, dove (il messaggio coi bottoni), il seme della sequenza (per il futuro 1 contro 1),
+    # i due giocatori in campo (a scoperto, b da indovinare) e la fase: «domanda» aspetta la risposta, «avanti»
+    # il bottone ➡️ dopo una risposta giusta
+    q("""CREATE TABLE IF NOT EXISTS giochi_partite (
+            id          SERIAL PRIMARY KEY,
+            gioco       TEXT NOT NULL,
+            modo        TEXT NOT NULL,
+            uid         BIGINT NOT NULL,
+            team_id     TEXT,
+            chat_id     BIGINT,
+            message_id  BIGINT,
+            seme        TEXT NOT NULL,
+            passo       INT NOT NULL DEFAULT 0,
+            serie       INT NOT NULL DEFAULT 0,
+            a           TEXT,
+            b           TEXT,
+            visti       JSONB NOT NULL DEFAULT '[]',
+            fase        TEXT NOT NULL DEFAULT 'domanda',
+            stato       TEXT NOT NULL DEFAULT 'aperta',
+            creata      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            aggiornata  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            finita      TIMESTAMPTZ)""")
+    q("CREATE INDEX IF NOT EXISTS idx_giochi_partite_uid ON giochi_partite (uid, stato)")
+    q("""CREATE TABLE IF NOT EXISTS giochi_record (
+            uid      BIGINT NOT NULL,
+            gioco    TEXT NOT NULL,
+            modo     TEXT NOT NULL,
+            team_id  TEXT,
+            record   INT NOT NULL DEFAULT 0,
+            quando   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (uid, gioco, modo))""")
+    q("""CREATE TABLE IF NOT EXISTS giochi_impostazioni (
+            chiave  TEXT PRIMARY KEY,
+            valore  JSONB NOT NULL,
+            da      BIGINT,
+            quando  TIMESTAMPTZ NOT NULL DEFAULT NOW())""")

@@ -16,6 +16,9 @@ Filtri, in qualsiasi ordine (`/giocatori aiuto` li elenca):
 - `media:30+` (almeno 30), `media:20-` (al massimo 20), anche insieme: `media:20+ and media:30-` (tra 20 e 30); vale
   anche `media:>=30` o `media:20-30` (v7.27.0, Luca 23/11). «and» tra i filtri si può scrivere, ma non serve:
   dentro un gruppo i filtri sono già tutti insieme.
+- `pick:1-15` / `pick:10-` / `pick:20+` la scelta al draft del fantabasket e `draft:2025` / `draft:2024+` l'anno del
+  draft (v7.52.0, Luca 06/12): valgono per rookie, diritti e chi ha già il contratto normale (`rookie` resta solo
+  il contratto rookie); nell'immagine anche i minuti a partita, il draft e 👁 per chi è nella tua watchlist (in privato);
 - `top:N`, `min_g:N`, `costo:<10` / `costo:5-10`, `anni:1` / `anni:>=2`, `infortunati:no|si`,
   `ordina:media|costo|partite|ultime5|minuti|nome`, con `+` in fondo crescente e `-` decrescente (il default; v7.42.0).
 Senza `anno:` ci sono i firmati e i diritti sempre e i FA con la regola della lista FA (v7.9.6: chi ha giocato
@@ -26,12 +29,15 @@ e sotto sempre il file .md con tutti.
 """
 import html
 import io
+import logging
 import re
 import shlex
 
 from shared import lettura as L
 from shared.numeri import ottavi, testo as tp
 from shared import non_ufficiale as NU          # v7.41.0: in klra i fantapunti del sistema
+
+logger = logging.getLogger(__name__)
 
 RUOLI = ("PG", "SG", "SF", "PF", "C")
 GRUPPI = {"G": ("PG", "SG"), "F": ("SF", "PF")}
@@ -55,6 +61,9 @@ AIUTO = ("<b>/giocatori</b> [filtri] — cerca tra i giocatori; i filtri si comb
          "• <code>anno:2024</code> — la media del 2024-25 (Basketball-Reference); senza, la stagione in corso\n"
          "• <code>media:30+</code> (almeno 30) · <code>media:20-</code> (al massimo 20) · <code>media:20+ and media:30-</code> (tra 20 e 30)\n"
          "• <code>minuti:25+</code> (almeno 25 minuti a partita) · <code>minuti:15-</code> · <code>minuti:20-30</code>\n"
+         "• <code>pick:1-15</code> · <code>pick:10-</code> · <code>pick:20+</code> — la scelta al draft del fantabasket; "
+         "<code>draft:2025</code> · <code>draft:2024+</code> · <code>draft:2023-</code> — l'anno del draft (rookie, diritti e chi ha già "
+         "il contratto normale)\n"
          "• <code>top:20</code> · <code>min_g:10</code> · <code>costo:&lt;10</code> · <code>costo:5-10</code> · <code>anni:1</code> · <code>infortunati:no</code>\n"
          "• <code>ordina:media</code> (o costo, partite, ultime5, minuti, nome), dal più alto; <code>ordina:costo+</code> dal più basso\n"
          "• <code>watch</code> — i giocatori della tua watchlist (solo in privato)\n"
@@ -182,12 +191,12 @@ def _vuoto() -> dict:
     # diversi in «e» (v7.5.2, Luca 10/11); un insieme vuoto = nessun filtro
     return {"ruoli": set(), "stato": set(), "nba": set(), "squadra": [], "ruolo_squadra": set(), "regex": None,
             "parole": [], "min_g": None, "costo": None, "anni": None, "infortunati": None, "watch": False, "rookie": False, "neg": [],
-            "media": [], "minuti": []}
+            "media": [], "minuti": [], "pick": [], "draft": []}
 
 
 def _ha_condizioni(g: dict) -> bool:
     return any(g[k] for k in ("ruoli", "stato", "nba", "squadra", "ruolo_squadra", "regex", "parole", "min_g", "costo",
-                              "anni", "watch", "rookie", "media", "minuti")) or g["infortunati"] is not None
+                              "anni", "watch", "rookie", "media", "minuti", "pick", "draft")) or g["infortunati"] is not None
 
 
 def _gruppo(parti: list[str], oggi: int, glob: dict) -> dict:
@@ -253,6 +262,10 @@ def _gruppo(parti: list[str], oggi: int, glob: dict) -> dict:
             f["media"].append(_media(k, v))
         elif k in ("minuti", "min", "minutaggio"):          # v7.41.0 (Luca, 28/11): i minuti a partita
             f["minuti"].append(_media(k, v, "min"))
+        elif k in ("pick", "scelta"):                    # v7.52.0 (Luca, 06/12): la scelta al draft del fantabasket
+            f["pick"].append(_media(k, v, "pick"))
+        elif k in ("draft", "anno_draft"):               # v7.52.0: l'anno del draft (2025+, 2024-, 2023-2025)
+            f["draft"].append(_media(k, v, "draft"))
         elif k == "anni":
             f["anni"], f["anni_t"] = _confronto(k, v), _testo_confronto(v, "anni")
         elif k in ("infortunati", "infortunato"):
@@ -319,6 +332,10 @@ def _descr_gruppo(f: dict) -> str:
         d.append(" e ".join(t for _, t in f["media"]))
     if f.get("minuti"):
         d.append(" e ".join(t for _, t in f["minuti"]))
+    if f.get("pick"):
+        d.append(" e ".join(t for _, t in f["pick"]))
+    if f.get("draft"):
+        d.append(" e ".join(t for _, t in f["draft"]))
     if f["costo"]:
         d.append(f.get("costo_t") or "costo filtrato")
     if f["anni"]:
@@ -348,6 +365,10 @@ def dati(anno: int, oggi: int) -> list[dict]:
     dir_ = {r["giocatore_id"]: r["team_id"] for r in _q(
         "SELECT DISTINCT ON (giocatore_id) giocatore_id, team_id FROM rookie WHERE NOT firmato AND NOT diritti_scaduti "
         "ORDER BY giocatore_id, id DESC")}
+    # v7.52.0 (Luca, 06/12): il draft del fantabasket, per i rookie, i diritti e chi ha già il contratto normale
+    draft = {r["giocatore_id"]: {"anno": int(r["anno_draft"]), "giro": r["round"], "pick": r["pick_numero"]} for r in _q(
+        """SELECT DISTINCT ON (giocatore_id) giocatore_id, anno_draft, round, pick_numero FROM rookie
+           WHERE anno_draft IS NOT NULL AND pick_numero IS NOT NULL ORDER BY giocatore_id, id DESC""")}
     pos = {r["giocatore_id"]: [x for x in RUOLI if x in set((r["posizioni"] or "").split(","))]
            for r in _q("SELECT giocatore_id, posizioni FROM posizioni_attuali")}
     nba = {r["atleta"]: r["squadra"] for r in _q("SELECT atleta, squadra FROM nba_atleti WHERE squadra IS NOT NULL")}
@@ -380,7 +401,7 @@ def dati(anno: int, oggi: int) -> list[dict]:
         a, c = g["espn_id"], contr.get(g["id"])
         x = {"id": g["id"], "nome": g["nome_common"], "atleta": a, "nba": nba.get(a) if a else None, "pos": pos.get(g["id"], []),
              "inf": inf.get(a) if a else None, "contratto": c, "diritti": None if c else dir_.get(g["id"]),
-             "media": None, "g": 0, "ult5": None, "fonte": None, "minuti": None,
+             "media": None, "g": 0, "ult5": None, "fonte": None, "minuti": None, "draft": draft.get(g["id"]),
              "recente": bool(g.get("nome_bref") and g["nome_bref"].lower() in recenti)}
         if c:
             x["anni"] = int(c["anni_originali"]) - (oggi - int(c["stagione_firma"]))
@@ -453,6 +474,11 @@ def _passa(x: dict, f: dict, seguiti: set) -> bool:
             continue
         if f.get("minuti") and not (x.get("minuti") is not None and all(fn(float(x["minuti"])) for fn, _ in f["minuti"])):
             continue
+        dr = x.get("draft")
+        if f.get("pick") and not (dr and dr.get("pick") is not None and all(fn(float(dr["pick"])) for fn, _ in f["pick"])):
+            continue
+        if f.get("draft") and not (dr and dr.get("anno") and all(fn(float(dr["anno"])) for fn, _ in f["draft"])):
+            continue
         if f["costo"] and not (x["contratto"] and f["costo"](float(x["contratto"]["importo"]))):
             continue
         if f["anni"] and not (x["contratto"] and f["anni"](float(x["anni"]))):
@@ -523,21 +549,37 @@ def _colore(team_id: str) -> str:
     return colore_squadra(L.squadra(team_id) or {"id": team_id})
 
 
-def riga_immagine(n: int, x: dict) -> dict:
+def draft_txt(x: dict) -> str:
+    """v7.52.0: «draft 2025 · pick 1 (1° giro)», "" se non è stato scelto al draft del fantabasket."""
+    d = x.get("draft")
+    if not d:
+        return ""
+    return f"draft {d['anno']} · pick {d['pick']}" + (f" ({d['giro']}° giro)" if d.get("giro") else "")
+
+
+def minuti_txt(x: dict) -> str:
+    return f"{x['minuti']:.1f} min".replace(".", ",") if x.get("minuti") is not None else ""
+
+
+def riga_immagine(n: int, x: dict, seguiti: set | None = None) -> dict:
+    """v7.52.0 (Luca, 06/12; mockup approvato): anche i minuti a partita, il draft del fantabasket e 👁 per chi è
+    nella watchlist di chi chiede (solo in privato: `seguiti` vuoto nei gruppi)."""
     sotto = []
     if x["media"] is not None:
         sotto.append(f"{x['g']} G")
-    if x["ult5"] is not None:
-        sotto.append(f"ult. 5: {tp(x['ult5'])}")
+    if minuti_txt(x):
+        sotto.append(minuti_txt(x))
     tid = (x["contratto"] or {}).get("team_id") or x["diritti"]
     f = L.foto(x["atleta"]) if x["atleta"] else None
-    return {"n": n, "nome": x["nome"], "foto": f and __import__("os").path.abspath(f),
+    return {"n": n, "nome": ("👁 " if x["id"] in (seguiti or set()) else "") + x["nome"], "foto": f and __import__("os").path.abspath(f),
             "iniziali": "".join(p[0] for p in x["nome"].split()[:2]).upper(), "inf": x["inf"],
             "pos": ",".join(x["pos"]) or "posizioni non registrate", "dettagli": "", "nba": x["nba"] or "—",
             "media": media_txt(x), "sotto_media": " · ".join(sotto) or "non ha giocato",
+            "sotto_media2": f"ult. 5: {tp(x['ult5'])}" if x["ult5"] is not None else "",
             "stato": stato(x), "colore": _colore(tid) if tid else "#1B8A4B",
             "squadra": L.nome(tid) if x["contratto"] else f"diritti · {L.nome(tid)}" if tid else "FA",
-            "contratto": contratto_breve(x) if x["contratto"] else "rookie non firmato" if tid else "libero"}
+            "contratto": contratto_breve(x) if x["contratto"] else "rookie non firmato" if tid else "libero",
+            "draft": draft_txt(x)}
 
 
 def fonte(f: dict, oggi: int) -> str:
@@ -546,7 +588,7 @@ def fonte(f: dict, oggi: int) -> str:
            " · status: ultimo report infortuni · tutti i giocatori nel file .md"
 
 
-def pagine_immagini(righe: list[dict], f: dict, oggi: int) -> list[dict]:
+def pagine_immagini(righe: list[dict], f: dict, oggi: int, seguiti: set | None = None) -> list[dict]:
     """I dati delle immagini: PER_IMMAGINE giocatori l'una, al massimo MAX_IMMAGINI (un album)."""
     tot = len(righe)
     usate = righe[:PER_IMMAGINE * MAX_IMMAGINI]
@@ -557,7 +599,7 @@ def pagine_immagini(righe: list[dict], f: dict, oggi: int) -> list[dict]:
         pezzo = usate[da:da + PER_IMMAGINE]
         out.append({"stagione": lbl(f["anno"]), "filtri": descrizione(f, oggi) or "tutti i giocatori", "tot": tot,
                     "da": da + 1, "a": da + len(pezzo), "pagina": p + 1, "pagine": pagine,
-                    "righe": [riga_immagine(da + i + 1, x) for i, x in enumerate(pezzo)], "fonte": fonte(f, oggi)})
+                    "righe": [riga_immagine(da + i + 1, x, seguiti) for i, x in enumerate(pezzo)], "fonte": fonte(f, oggi)})
     return out
 
 
@@ -575,12 +617,13 @@ def markdown(righe: list[dict], f: dict, oggi: int) -> str:
     cella = lambda s: str(s).replace("|", "\\|")
     d = descrizione(f, oggi)
     out = [f"# Giocatori · {lbl(f['anno'])}", "", f"Filtri: {d or 'nessuno'} · {len(righe)} giocatori", "",
-           "| # | Giocatore | NBA | Pos. | Media | G | Ult. 5 | Fantabasket | Status |",
-           "|---|-----------|-----|------|-------|---|--------|-------------|--------|"]
+           "| # | Giocatore | NBA | Pos. | Media | G | Min | Ult. 5 | Fantabasket | Draft | Status |",
+           "|---|-----------|-----|------|-------|---|-----|--------|-------------|-------|--------|"]
     for i, x in enumerate(righe, 1):
         out.append("| " + " | ".join(cella(v) for v in (
             i, x["nome"], x["nba"] or "—", ",".join(x["pos"]) or "—", media_txt(x), x["g"] if x["media"] is not None else "—",
-            tp(x["ult5"]) if x["ult5"] is not None else "—", situazione(x), x["inf"] or "")) + " |")
+            minuti_txt(x).replace(" min", "") or "—", tp(x["ult5"]) if x["ult5"] is not None else "—", situazione(x),
+            draft_txt(x).replace("draft ", "") or "—", x["inf"] or "")) + " |")
     out += ["", fonte(f, oggi).replace(" · tutti i giocatori nel file .md", "") + "."]
     return "\n".join(out) + "\n"
 
@@ -633,12 +676,19 @@ def risposta(testo: str, uid: int | None = None, privato: bool = True) -> dict:
             return {"testo": "👁 Il filtro <code>watch</code> funziona solo in privato: la watchlist è solo tua."}
         from shared import watchlist as W
         seguiti = W.seguiti(uid)
+    elif privato and uid:                               # v7.52.0: il 👁 accanto a chi segui, solo in privato
+        try:
+            from shared import watchlist as W
+            seguiti = W.seguiti(uid)
+        except Exception as err:
+            logger.warning("/giocatori, watchlist per il 👁: %s", err)
     righe = filtra(dati(f["anno"], oggi), f, oggi, seguiti)
     d = descrizione(f, oggi)
     if not righe:
         return {"testo": f"🏀 <b>Giocatori</b> · {lbl(f['anno'])}" + (f" · {e(d)}" if d else "") + "\n\nNessun giocatore con questi filtri."
                 + "\n" + riga_query(testo)}
-    pagine = pagine_immagini(righe, f, oggi)
+    # il 👁 solo se la ricerca non è già sulla watchlist (con `watch` sono tutti seguiti, con `-watch` nessuno)
+    pagine = pagine_immagini(righe, f, oggi, set() if usa_watch(f) else seguiti)
     didascalia = f"🏀 Giocatori · {lbl(f['anno'])}" + (f" · {d}" if d else "") + f" · {len(righe)}"
     if len(righe) > PER_IMMAGINE * MAX_IMMAGINI:
         didascalia += f" (nelle immagini i primi {PER_IMMAGINE * MAX_IMMAGINI})"

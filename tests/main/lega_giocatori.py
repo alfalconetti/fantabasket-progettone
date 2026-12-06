@@ -97,8 +97,8 @@ n = nomi("")
 ok(n == ["Elenco Centro Firmato", "Elenco Guardia Fa", "Elenco Jokić Accento", "Elenco Senza Espn", "Elenco Ala Diritti", "Elenco Fa Panchina"],
    "tutti, per media; il FA che non ha mai giocato no: " + str(n))
 c = riga("", "Elenco Centro Firmato")
-ok(c["nba"] == "DEN" and c["media"] == "34,25" and c["sotto_media"] == "7 G · ult. 5: 40,00" and c["pos"] == "PF,C",
-   "media ESPN, partite, ultime 5, posizioni " + str(c))
+ok(c["nba"] == "DEN" and c["media"] == "34,25" and c["sotto_media"] == "7 G · 20,0 min" and c["sotto_media2"] == "ult. 5: 40,00"
+   and c["pos"] == "PF,C", "media ESPN, partite, minuti (v7.52.0), ultime 5 sotto, posizioni " + str(c))
 ok(c["stato"] == "firmati" and c["squadra"] == "Alfa" and c["contratto"] == "30M × 3 anni · ruolo C" and c["colore"].startswith("#"),
    "firmato: squadra col suo colore, contratto e ruolo")
 ok(c["foto"] and c["foto"].endswith("eg1.png") and riga("", "Elenco Guardia Fa")["foto"] is None
@@ -107,7 +107,7 @@ ok(riga("", "Elenco Jokić Accento")["contratto"] == "4M × 1 anno (rookie)", "c
 d = riga("", "Elenco Ala Diritti")
 ok(d["stato"] == "diritti" and d["squadra"] == "diritti · Gamma", "diritti")
 fa = riga("", "Elenco Fa Panchina")
-ok(fa["stato"] == "fa" and fa["squadra"] == "FA" and fa["nba"] == "—" and fa["media"] == "5,00" and fa["sotto_media"] == "1 G",
+ok(fa["stato"] == "fa" and fa["squadra"] == "FA" and fa["nba"] == "—" and fa["media"] == "5,00" and fa["sotto_media"] == "1 G · 20,0 min",
    "FA; uno 0 con 0 minuti non conta; senza squadra NBA il trattino")
 ok(riga("", "Elenco Senza Espn")["media"] == "18,00", "chi non è su ESPN: la media di Basketball-Reference")
 ok(riga("", "Elenco Guardia Fa")["inf"] == "Out", "l'infortunio dell'ultimo snapshot")
@@ -203,8 +203,8 @@ ok(len(r["pagine"]) == 1 and p0["da"] == 1 and p0["a"] == 6 and p0["tot"] == 6 a
    and r["didascalia"].startswith("🏀 Giocatori · ") and r["didascalia"].endswith(" · 6"), "una pagina, didascalia " + r["didascalia"])
 png = EG.immagine(p0)
 ok(png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 20000, "l'immagine (Typst)")
-ok(r["nome"].endswith(".md") and "| # | Giocatore | NBA | Pos. | Media | G | Ult. 5 | Fantabasket | Status |" in r["md"]
-   and "| Elenco Fa Panchina | — | C | 5,00 | 1 | — | FA |" in r["md"] and "| Alfa · 30M × 3 anni · ruolo C |" in r["md"]
+ok(r["nome"].endswith(".md") and "| # | Giocatore | NBA | Pos. | Media | G | Min | Ult. 5 | Fantabasket | Draft | Status |" in r["md"]
+   and "| Elenco Fa Panchina | — | C | 5,00 | 1 | 20,0 | — | FA | — |" in r["md"] and "| Alfa · 30M × 3 anni · ruolo C |" in r["md"]
    and "diritti di Gamma" in r["md"], "il file markdown\n" + r["md"][:500])
 # più di 25: un album; oltre le 10 immagini solo nel file
 _pi, _mi = EG.PER_IMMAGINE, EG.MAX_IMMAGINI
@@ -264,6 +264,34 @@ ok(dr == f"Draft {int(S) - 1} · 1° giro, pick 7 · scelto da Beta con la pick 
 dd = GG.draft(gid["Elenco Ala Diritti"], S, False)
 ok(dd == f"Draft {S} · 1° giro, pick 5", f"draft dei diritti, senza la pick nella tabella: niente «scelto da» ({dd})")
 ok(GG.draft(gid["Elenco Centro Firmato"], S, True) == "", "chi non è nella tabella rookie: niente")
+# v7.52.0 (Luca, 06/12): pick: e draft: (rookie, diritti e chi ha già il contratto normale), il draft nell'immagine e nel .md
+db._q("INSERT INTO rookie (giocatore_id, team_id, round, pick_numero, anno_draft, anno_firma, firmato) VALUES (%s, 'team01', 2, 30, %s, %s, TRUE)",
+      (gid["Elenco Centro Firmato"], str(int(S) - 3), str(int(S) - 3)))
+ok(nomi("pick:1-10") == ["Elenco Jokić Accento", "Elenco Ala Diritti"] and nomi("pick:20+") == ["Elenco Centro Firmato"]
+   and nomi("pick:6-") == ["Elenco Ala Diritti"], f"pick: intervallo, almeno, al massimo, anche il contratto normale dopo il rookie ({nomi('pick:1-10')})")
+ok(nomi(f"draft:{S}") == ["Elenco Ala Diritti"] and nomi(f"draft:{int(S) - 1}+") == ["Elenco Jokić Accento", "Elenco Ala Diritti"]
+   and nomi(f"draft:{int(S) - 2}-") == ["Elenco Centro Firmato"] and "Elenco Centro Firmato" not in nomi("rookie"),
+   "draft: l'anno, + e -; chi ha il contratto normale non rientra in rookie")
+ok(EG.descrizione(EG.leggi(f"pick:1-15 draft:{S}+", int(S)), int(S)) == f"pick 1-15 · draft ≥ {S}"
+   and "pick:1-15" in EG.risposta("aiuto")["testo"] and "draft:2025" in EG.risposta("aiuto")["testo"], "intestazione e aiuto di pick: e draft:")
+ok(riga("", "Elenco Centro Firmato")["draft"] == f"draft {int(S) - 3} · pick 30 (2° giro)"
+   and riga("", "Elenco Ala Diritti")["draft"] == f"draft {S} · pick 5 (1° giro)" and riga("", "Elenco Guardia Fa")["draft"] == "",
+   "il draft sotto il contratto: contratto normale, diritti; chi non è stato scelto niente")
+_rm = EG.risposta("pick:1-40")
+ok(f"| draft {int(S) - 3} · pick 30 (2° giro)".replace("draft ", "") in _rm["md"] and "| Draft |" in _rm["md"], "il draft nel file .md")
+_w = EG.dati(int(S), int(S))
+_x = next(x for x in _w if x["nome"] == "Elenco Guardia Fa")
+ok(EG.riga_immagine(1, _x, {_x["id"]})["nome"] == "👁 Elenco Guardia Fa" and EG.riga_immagine(1, _x)["nome"] == "Elenco Guardia Fa",
+   "👁 accanto a chi è nella watchlist di chi chiede, se no niente")
+_ib = EG.immagine(EG.pagine_immagini(EG.filtra(_w, EG.leggi("pick:1-40", int(S)), int(S)), EG.leggi("pick:1-40", int(S)), int(S), {_x["id"]})[0])
+ok(_ib[:4] == b"\x89PNG", "l'immagine coi minuti, le ultime 5 sotto e il draft")
+if _os_g := __import__("os").environ.get("GIOCATORI_PNG"): open(_os_g, "wb").write(_ib)
+from shared import giocatori_build as GB
+_sd = GB.nuovo(1)
+for d in ("gb:n:pick:15-", "gb:n:pick:5+", "gb:c:draft", f"gb:n:draft:{int(S)}+"):
+    GB.premi(_sd, d)
+ok(GB.testo(_sd) == f"pick:15- pick:5+ draft:{int(S)}+" and EG.leggi(GB.testo(_sd), int(S))["pick"],
+   f"builder: pick e anno del draft ({GB.testo(_sd)!r})")
 _dj = GG.dati_scheda(gid["Elenco Jokić Accento"])
 _da = GG.dati_scheda(gid["Elenco Ala Diritti"])
 ok(_dj["fanta"]["importo"] == "4M" and _dj["fanta"]["anni"] == "×1" and "fino al" in _dj["fanta"]["contratto_sotto"]

@@ -57,8 +57,9 @@
     [#text(10pt, weight: "bold")[#r.nome]#if r.inf != none [ #text(7.5pt, weight: "bold", fill: rosso)[🩹 #r.inf]] \
      #text(7.5pt, fill: grigio)[#r.pos#if r.dettagli != "" [ · #r.dettagli]]],
     text(9pt, weight: "bold", fill: viola_medio)[#r.nba],
-    [#text(12pt, weight: "bold", fill: viola)[#r.media] \ #text(7pt, fill: grigio)[#r.sotto_media]],
-    [#stato(r) \ #v(1.5pt) #text(7.5pt, fill: grigio)[#r.contratto]],
+    // v7.52.0 (Luca, 06/12; mockup approvato): i minuti accanto alle partite, le ultime 5 sotto; il draft sotto il contratto
+    [#text(12pt, weight: "bold", fill: viola)[#r.media] \ #text(7pt, fill: grigio)[#r.sotto_media#if r.at("sotto_media2", default: "") != "" [ \ #r.sotto_media2]]],
+    [#stato(r) \ #v(1.5pt) #text(7.5pt, fill: grigio)[#r.contratto#if r.at("draft", default: "") != "" [ \ #r.draft]]],
   )).flatten()
 )
 #v(3pt)

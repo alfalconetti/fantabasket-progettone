@@ -125,6 +125,10 @@ ok(_f and _f[0][0] == "f" and _f[0][1] and _f[0][1].inline_keyboard[0][0].text =
 # ── /giocatori watch, /watchlist ──
 r = EG.risposta("watch", 101, True)
 ok(sorted(x["nome"] for p in r.get("pagine", []) for x in p["righe"]) == ["Watch Tre", "Watch Uno"], f"/giocatori watch: solo i seguiti {r.get('testo')}")
+_r2 = EG.risposta("nome:^Watch", 101, True)
+ok({x["nome"] for p in _r2.get("pagine", []) for x in p["righe"]} >= {"👁 Watch Tre", "👁 Watch Uno"}
+   and not any(x["nome"].startswith("👁") for p in EG.risposta("nome:^Watch", 101, False).get("pagine", []) for x in p["righe"]),
+   f"v7.52.0: senza il filtro watch il 👁 accanto ai seguiti, solo in privato {[x['nome'] for p in _r2.get('pagine', []) for x in p['righe']]} {_r2.get('testo')}")
 ok("solo in privato" in EG.risposta("watch", 101, False)["testo"], "/giocatori watch in un gruppo: no, è privata")
 ok([x["nome"] for p in EG.risposta("nome:^Watch -watch", 101, True).get("pagine", []) for x in p["righe"]] == ["Watch Due"],
    "-watch: chi non segui")

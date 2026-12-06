@@ -31,7 +31,10 @@ NUMERI = {"media": ("Media", "media", (10, 15, 20, 25, 30, 35, 40), "due"),
           "minuti": ("Minuti a partita", "minuti", (10, 15, 20, 25, 30, 35), "due"),
           "partite": ("Partite giocate", "min_g", (1, 5, 10, 20, 30, 40, 50), "almeno"),
           "costo": ("Costo del contratto (M)", "costo", (1, 5, 10, 20, 30, 40), "due"),
-          "anni": ("Anni di contratto rimasti (questa stagione compresa)", "anni", (), "anni")}
+          "anni": ("Anni di contratto rimasti (questa stagione compresa)", "anni", (), "anni"),
+          # v7.52.0 (Luca, 06/12): la scelta e l'anno del draft del fantabasket (rookie, diritti, contratto normale dopo)
+          "pick": ("Pick al draft del fantabasket", "pick", (1, 5, 10, 15, 24, 36), "due"),
+          "draft": ("Anno del draft del fantabasket", "draft", (), "due")}
 PARTENZA = 10
 PASSI = (-5, -1, 1, 5)
 ANNI = (1, 2, 3)                   # il contratto più lungo è di 3 anni
@@ -56,6 +59,21 @@ def testo(st: dict) -> str:
     opz = [x for x in (f"ordina:{st['ordina']}" if st["ordina"] else "", f"top:{st['top']}" if st["top"] else "",
                        f"anno:{st['anno']}" if st["anno"] else "") if x]
     return " ".join(x for x in [q] + opz if x)
+
+
+def anni_draft() -> tuple:
+    """v7.52.0: gli ultimi 4 anni di draft del fantabasket (il più recente da `rookie`, se no la stagione)."""
+    try:
+        r = L.q("SELECT MAX(anno_draft) AS a FROM rookie", one=True)
+        ultimo = int(r["a"]) if r and r["a"] else int(L.stagione())
+    except Exception:
+        ultimo = int(L.stagione())
+    return tuple(range(ultimo - 3, ultimo + 1))
+
+
+def partenza(arg: str) -> int:
+    """Da dove parte «🎚 Altro valore»: l'ultimo draft per l'anno, se no PARTENZA."""
+    return anni_draft()[-1] if arg == "draft" else PARTENZA
 
 
 def _chiave(t: str) -> str:
@@ -123,6 +141,8 @@ def schermata(st: dict, vista: str = "home", arg: str = "") -> tuple[str, Inline
         return intesta + "\n\n<b>Squadra del fantabasket</b>", InlineKeyboardMarkup(_righe(b, 2) + _indietro())
     if vista == "num":
         titolo, k, soglie, modo = NUMERI[arg]
+        if arg == "draft":                                 # gli anni: gli ultimi draft
+            soglie = anni_draft()
         if modo == "anni":
             righe = [[B(f"{a}", callback_data=f"gb:n:{arg}:{a}") for a in ANNI], [B("almeno 2", callback_data=f"gb:n:{arg}:>=2")]]
             return intesta + f"\n\n<b>{titolo}</b>", InlineKeyboardMarkup(righe + _indietro())
@@ -134,7 +154,7 @@ def schermata(st: dict, vista: str = "home", arg: str = "") -> tuple[str, Inline
         return intesta + f"\n\n<b>{titolo}</b>{nota}", InlineKeyboardMarkup(righe + _indietro())
     if vista == "numc":
         titolo, k, _, modo = NUMERI[arg]
-        v = st.setdefault("val", {}).get(arg, PARTENZA)
+        v = st.setdefault("val", {}).get(arg, partenza(arg))
         frecce = [B(("⏪ " if d < -1 else "◀️ " if d < 0 else "") + f"{d:+d}" + (" ▶️" if d == 1 else " ⏩" if d > 1 else ""),
                     callback_data=f"gb:s:{arg}:{d}") for d in PASSI]
         scelta = [B(f"≥ almeno {v}", callback_data=f"gb:n:{arg}:{v}+")]
@@ -166,6 +186,7 @@ def schermata(st: dict, vista: str = "home", arg: str = "") -> tuple[str, Inline
           [B("📈 Media", callback_data="gb:num:media"), B("⏱ Minuti", callback_data="gb:num:minuti")],
           [B("🔢 Partite", callback_data="gb:num:partite"), B("💰 Costo", callback_data="gb:num:costo")],
           [B("📆 Anni", callback_data="gb:num:anni"), B("🩹 Infortunati", callback_data="gb:inf")],
+          [B("🎯 Pick al draft", callback_data="gb:num:pick"), B("🗓 Anno del draft", callback_data="gb:num:draft")],
           [B("🚫 Nega il prossimo: " + ("sì" if st["nega"] else "no"), callback_data="gb:neg")],
           [B("➕ Oppure", callback_data="gb:or"), B("✖️ Togli l'ultimo", callback_data="gb:del")],
           [B("↕️ Ordina", callback_data="gb:ord"), B("🔝 Quanti", callback_data="gb:top"), B("📅 Stagione", callback_data="gb:anno")],
@@ -196,7 +217,7 @@ def premi(st: dict, data: str) -> tuple[str, str, str | None]:
         return "home", "", None
     if a == "s":                                          # le frecce: il valore, mai sotto 0
         val = st.setdefault("val", {})
-        val[p[1]] = max(0, val.get(p[1], PARTENZA) + int(p[2]))
+        val[p[1]] = max(0, val.get(p[1], partenza(p[1])) + int(p[2]))
         return "numc", p[1], None
     if a == "c":
         return "numc", p[1], None
