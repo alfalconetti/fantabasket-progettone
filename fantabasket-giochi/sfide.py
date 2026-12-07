@@ -161,6 +161,10 @@ def chiudi_round(sid: int, rnd: int, tempo: bool = False) -> dict | None:
     except Exception as err:                           # i giocatori del giorno sono cambiati: sfida annullata
         s = db.q("UPDATE giochi_sfide SET fase = 'annullata', finita = NOW() WHERE id = %s RETURNING *", (sid,), one=True)
         return {"s": s, "giusti": (False, False), "pari": False, "fine": True, "errore": str(err)}
+    import mosse
+    for uid_m, team_m, r_m, giusto_m in ((s["uid1"], s["team1"], s["r1"], g1), (s["uid2"], s["team2"], s["r2"], g2)):
+        mosse.segna(s["gioco"], s["modo"], "sfida", sid, uid_m, team_m, card=rnd, bersaglio=(s["stato_gioco"] or {}).get("b"),
+                    risposta=r_m, giusto=giusto_m, esito=None if r_m else "tempo")
     p1, p2 = s["punti1"] + int(g1), s["punti2"] + int(g2)
     fine = not (g1 and g2)
     esito = None if not fine else ("1" if g1 else "2" if g2 else "pari")

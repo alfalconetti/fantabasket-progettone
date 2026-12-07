@@ -79,7 +79,7 @@ volta, e quelli appena usciti sono **bordati di verde**. I punti dei 3 giocatori
 | 13 | Squadra del fantabasket | 15 s | 1 |
 | — | Tempo finito | 15 s | 0 |
 
-- **Scrivi il nome in chat**, non serve rispondere alla card: basta il cognome (o nome e cognome). Gli errori di battitura vanno bene se la prima lettera è giusta: da 5 lettere uno, da 7 due, da 10 tre (lettere sbagliate, mancanti, in più o scambiate). I messaggi che non sono un giocatore non contano; se il nome è di più giocatori il bot te lo dice e il tentativo non conta.
+- **Scrivi il nome in chat**, non serve rispondere alla card: basta il cognome (o nome e cognome). Il bot è tollerante: vanno bene gli errori di battitura (da 5 lettere uno, da 7 due, da 9 tre), il suono (Yokic = Jokic) e l'inizio del nome da 4 lettere (Dosu = Dosunmu). I messaggi che non sono un giocatore non contano; se il nome è di più giocatori il bot te lo dice e il tentativo non conta.
 - A fine partita (e a fine sfida) il bot scrive un messaggio in fondo alla chat col risultato e il bottone per rigiocare.
 - A ogni nome che scrivi il bot ti risponde: ❌ no (con i tentativi che restano), ↩️ già provato (non conta), ✅ giusto coi punti.
 - **3 tentativi** per giocatore: al terzo nome sbagliato quel giocatore vale 0. Con 🏳️ **Passo** lo salti (0 punti).

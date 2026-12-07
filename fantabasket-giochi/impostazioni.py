@@ -49,10 +49,15 @@ DEFAULT = {
     "player.soglia_medio": (14, "numero0", "Indovina il /player, livello medio: fantamedia minima dei giocatori"),
     "player.soglia_difficile": (10, "numero0", "Indovina il /player, livello difficile: fantamedia minima (impossibile: "
                                                "tutti, sempre col 20% delle partite)"),
-    "player.fuzzy": ([[5, 1], [7, 2], [10, 3]], "fuzzy", "Indovina il /player, errori di battitura: [da quante lettere, "
-                                                         "errori ammessi] (lettere sbagliate, mancanti, in più o "
-                                                         "scambiate); sotto la prima soglia solo parole esatte; la prima "
-                                                         "lettera va sempre giusta"),
+    "player.fuzzy": ([[5, 1], [7, 2], [9, 3]], "fuzzy", "Indovina il /player, errori di battitura: [da quante lettere, "
+                                                        "errori ammessi] (lettere sbagliate, mancanti, in più o scambiate, "
+                                                        "anche sul suono); sotto le 4 lettere solo parole esatte"),
+    "player.fuzzy_somiglianza": (0.75, "soglia01", "Indovina il /player: somiglianza di difflib (0-1) che basta per una "
+                                                   "parola da 5 lettere; 0 = regola spenta"),
+    "player.fuzzy_inizio": (4, "intero0", "Indovina il /player: da quante lettere vale l'inizio di una parola del nome "
+                                          "(«Dosu» → Dosunmu); 0 = regola spenta"),
+    "player.fuzzy_suono": (True, "si_no", "Indovina il /player: confronta anche il suono (k/c, y/j/i, w/v, ph/f, z/x/s, "
+                                          "doppie): «Yokic» = Jokic"),
     "player.tentativi": (3, "intero1", "Indovina il /player: tentativi per ogni giocatore"),
     "player.giocatori": (3, "intero1", "Indovina il /player: giocatori (card) in una partita da solo; punti = la somma"),
     "player.pausa": (5, "secondi0", "Indovina il /player: secondi tra la soluzione di un giocatore e la card del successivo"),
@@ -187,6 +192,14 @@ def _valida(chiave: str, v):
     if tipo == "lista_punti":
         if not isinstance(v, list) or len(v) != N_INDIZI or not all(_int(x) and x >= 0 for x in v):
             raise Errore(f"servono {N_INDIZI} punti interi da 0 in su, uno per indizio")
+        return v
+    if tipo == "soglia01":
+        if not _num(v) or not 0 <= v <= 1:
+            raise Errore("serve un numero tra 0 e 1 (0 = spenta)")
+        return float(v)
+    if tipo == "si_no":
+        if not isinstance(v, bool):
+            raise Errore("serve true o false")
         return v
     if tipo == "fuzzy":
         if not isinstance(v, list) or not all(isinstance(x, list) and len(x) == 2 and _int(x[0]) and x[0] >= 1

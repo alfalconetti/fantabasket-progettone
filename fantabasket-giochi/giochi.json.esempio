@@ -70,10 +70,13 @@
       2
     ],
     [
-      10,
+      9,
       3
     ]
   ],
+  "player.fuzzy_somiglianza": 0.75,
+  "player.fuzzy_inizio": 4,
+  "player.fuzzy_suono": true,
   "player.tentativi": 3,
   "player.giocatori": 3,
   "player.pausa": 5,

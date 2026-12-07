@@ -2592,3 +2592,7 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v8.3.6 (2026-12-07)
 
 - **QF Games v11**: Indovina il /player conta gli errori di battitura (anche due lettere scambiate: «Dosomnu» → Dosunmu; da 5 lettere 1 errore, da 7 2, da 10 3); `/guida` coi valori in vigore delle impostazioni.
+
+## v8.3.7 (2026-12-07)
+
+- **QF Games v12**: Indovina il /player più tollerante coi nomi (suono, errori di battitura anche sul suono, somiglianza, inizio della parola; tutto nel file `config/giochi/giochi.json`); archivio delle mosse di tutti i giochi (tabella `giochi_mosse`).

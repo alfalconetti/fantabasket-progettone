@@ -130,5 +130,23 @@ def migra():
     # v8.3.0, Indovina il /player a più card: {giocatori, punti, esiti} della partita
     q("ALTER TABLE giochi_partite ADD COLUMN IF NOT EXISTS stato_gioco JSONB")
     # v8.3.0: Indovina il /player a livelli; le partite di prima («attuale», senza soglia) sono del livello impossibile
+    # v8.3.7: l'archivio delle mosse (mosse.py)
+    q("""CREATE TABLE IF NOT EXISTS giochi_mosse (
+            id         BIGSERIAL PRIMARY KEY,
+            quando     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            gioco      TEXT NOT NULL,
+            modo       TEXT,
+            tipo       TEXT NOT NULL,
+            ident      INT NOT NULL,
+            uid        BIGINT,
+            team_id    TEXT,
+            card       INT,
+            indizio    INT,
+            bersaglio  TEXT,
+            risposta   TEXT,
+            testo      TEXT,
+            giusto     BOOLEAN,
+            esito      TEXT)""")
+    q("CREATE INDEX IF NOT EXISTS idx_giochi_mosse_gioco ON giochi_mosse (gioco, uid)")
     for t in ("giochi_partite", "giochi_record", "giochi_sfide"):
         q(f"UPDATE {t} SET modo = 'impossibile' WHERE gioco = 'player' AND modo = 'attuale'")

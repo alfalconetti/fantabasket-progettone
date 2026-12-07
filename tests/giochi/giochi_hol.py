@@ -20,7 +20,7 @@ GM, GM2 = 101, 102                       # team01 e team02 della config delle pr
 
 
 def pulizia():
-    db.q("DELETE FROM giochi_partite WHERE uid IN (101, 102, 900)"); db.q("DELETE FROM giochi_record WHERE uid IN (101, 102, 900)")
+    db.q("DELETE FROM giochi_mosse WHERE uid IN (101, 102, 900) OR uid IS NULL"); db.q("DELETE FROM giochi_partite WHERE uid IN (101, 102, 900)"); db.q("DELETE FROM giochi_record WHERE uid IN (101, 102, 900)")
     db.q("DELETE FROM giochi_impostazioni")
     if _os.path.exists(IMP.percorso_json()):
         _os.remove(IMP.percorso_json())
@@ -118,6 +118,8 @@ for f, m in ((lambda: hol.rispondi(p["id"], GM2, "su"), "È la partita di Alfa")
     ok(_e and m in _e, f"errore giusto: {_e}")
 es = hol.rispondi(p["id"], GM, "giu")                 # 30 < 40: più bassa, giusto
 ok(es["giusto"] and es["p"]["serie"] == 1 and es["record"] == 1 and hol.record(GM, "attuale") == 1, "risposta giusta: serie e record")
+_m = db.q("SELECT bersaglio, risposta, giusto FROM giochi_mosse WHERE gioco = 'hol' AND ident = %s", (p["id"],), many=True)
+ok(len(_m) == 1 and (_m[0]["bersaglio"], _m[0]["risposta"], _m[0]["giusto"]) == ("gq2", "giu", True), "v8.3.7: la risposta nell'archivio delle mosse")
 dr = hol.carta(es["p"], es)
 ok(dr["esito"] == "giusto" and dr["risposta"] == "Giusto, più bassa · serie 1", f"la card della risposta: {dr['risposta']}")
 try:

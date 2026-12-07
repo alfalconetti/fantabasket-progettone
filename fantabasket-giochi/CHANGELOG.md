@@ -51,3 +51,8 @@
 
 - **Errori di battitura contati** (Luca, 07/12: «Dosomnu» e «Dosommu» non prendevano Dosunmu): invece della somiglianza di difflib, che penalizzava molto due lettere scambiate, si contano le correzioni (lettera sbagliata, mancante, in più, due vicine scambiate). Con la prima lettera giusta: da 5 a 6 lettere 1 errore, da 7 a 9 2, da 10 3; sotto le 5 solo esatte. `player.fuzzy` ora è [[da quante lettere, errori]] (un valore vecchio nel file si ignora).
 - **`/guida` coi valori in vigore**: livelli, giocatori per partita, secondi, punti, tentativi, errori ammessi, «al meglio di» e i secondi del 1 contro 1 di Higher or lower vengono dalle impostazioni.
+
+## v12 (2026-12-07, progettone v8.3.7)
+
+- **Indovina il /player più tollerante** (Luca, 07/12: «perché non più fuzzy? deve pure capire»): un nome è riconosciuto se va bene una sola di queste regole: stesso **suono** (k/q/c, y/j/i, w/v, ph/f, z/x/s, doppie: «Yokic» = Jokic); **errori di battitura** contati anche sul suono (da 5 lettere 1, da 7 2, da 9 3; la prima lettera non è più obbligatoria); **somiglianza** di difflib almeno 0,75 da 5 lettere; **inizio della parola** da 4 lettere («Dosu» → Dosunmu). Sotto le 4 lettere solo parole esatte. Tra più giocatori i più vicini, poi quello del livello. Tutto nel file: `player.fuzzy`, `player.fuzzy_somiglianza`, `player.fuzzy_inizio`, `player.fuzzy_suono`.
+- **Archivio delle mosse** (Luca, 07/12): tabella `giochi_mosse`, una riga per ogni risposta di Higher or lower (anche nelle sfide) e per ogni tentativo di Indovina il /player (il nome riconosciuto, il testo scritto, l'indizio), più l'esito di ogni card. Per le statistiche future; meno di 1 MB a stagione.

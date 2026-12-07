@@ -144,27 +144,56 @@ def errori_battitura(a: str, b: str) -> int:
     return d[n][m]
 
 
-def _simile(parola: str, w: str) -> bool:
-    """Una parola scritta e una del nome con errori di battitura (v8.3.5, Luca 07/12: «va messo fuzzy»; v8.3.6 a
-    errori contati, perché la somiglianza di difflib bocciava «Dosomnu» per Dosunmu): stessa prima lettera e al
-    massimo gli errori della sua lunghezza (player.fuzzy: [[da quante lettere, errori], …]; di partenza sotto le 5
-    lettere solo esatte, da 5 a 6 un errore, da 7 a 9 due, da 10 tre)."""
-    if not parola or not w or parola[0] != w[0]:
-        return False
-    massimo = None
+def suono(w: str) -> str:
+    """La parola come si sente: k/q → c, y/j → i, w → v, ph → f, z/x → s, doppie singole (v8.3.7: «Yokic» = Jokic,
+    «Dosummu» ≈ Dosunmu)."""
+    import re
+    w = (w or "").lower()
+    for a, b in (("ph", "f"), ("k", "c"), ("q", "c"), ("y", "i"), ("j", "i"), ("w", "v"), ("z", "s"), ("x", "s")):
+        w = w.replace(a, b)
+    return re.sub(r"(.)\1+", r"\1", w)
+
+
+def _max_errori(n: int) -> int:
+    m = 0
     for da, e in IMP.get("player.fuzzy"):
-        if len(parola) >= da:
-            massimo = e
-    if not massimo or abs(len(parola) - len(w)) > massimo:
-        return False
-    return errori_battitura(parola, w) <= massimo
+        if n >= da:
+            m = e
+    return m
 
 
-def riconosci(testo: str) -> list[dict]:
+def distanza(parola: str, w: str) -> int | None:
+    """Quanto una parola scritta è lontana da una parola del nome (0 = uguale), o None se non la può voler dire
+    (v8.3.7, Luca 07/12: «perché non più fuzzy? deve pure capire»). Basta una regola, ognuna nelle impostazioni:
+    stesso suono (suono()); errori di battitura contati, anche sul suono (player.fuzzy, per lunghezza); somiglianza
+    di difflib da 5 lettere (player.fuzzy_somiglianza); inizio della parola (player.fuzzy_inizio lettere). Sotto le
+    4 lettere solo uguale."""
+    if parola == w:
+        return 0
+    if len(parola) < 4 or not w:
+        return None
+    sp, sw = suono(parola), suono(w)
+    if IMP.get("player.fuzzy_suono") and sp == sw:
+        return 0
+    m = _max_errori(len(parola))
+    e = min(errori_battitura(parola, w), errori_battitura(sp, sw) if IMP.get("player.fuzzy_suono") else 99)
+    if m and e <= m:
+        return e
+    soglia = float(IMP.get("player.fuzzy_somiglianza"))
+    if soglia and len(parola) >= 5 and difflib.SequenceMatcher(None, parola, w).ratio() >= soglia:
+        return max(e, 1)
+    inizio = int(IMP.get("player.fuzzy_inizio"))
+    if inizio and len(parola) >= inizio and w.startswith(parola):
+        return 1
+    return None
+
+
+def riconosci(testo: str, modo: str | None = None) -> list[dict]:
     """I giocatori che un messaggio può voler dire. Pensato per la chat (si scrive anche altro): da 1 a 4 parole,
-    ognuna una parola intera del nome (cognome, nome, nome e cognome in qualsiasi ordine; «'Nome Esatto'» tra apici);
-    se nessuno, le stesse parole con errori di battitura (_simile, v8.3.5-v8.3.6); se no il nome intero un po' sbagliato. Parole troppo corte da sole («ok», «no») non contano.
-    Se tra più giocatori uno solo è tra quelli del gioco, è lui. → [] se il messaggio non è un giocatore."""
+    ognuna una parola del nome (cognome, nome, in qualsiasi ordine; «'Nome Esatto'» tra apici); se nessuna è
+    esatta, con distanza() (suono, errori, somiglianza, inizio). Tra più giocatori: quelli più vicini, poi, se uno
+    solo è nel livello (modo) o nel gioco, è lui. Parole troppo corte da sole («ok», «no») non contano.
+    → [] se il messaggio non è un giocatore."""
     t = (testo or "").strip()
     if not t or len(t) > 40 or t.startswith("/"):
         return []
@@ -176,15 +205,28 @@ def riconosci(testo: str) -> list[dict]:
     if not pq or len(pq) > 4 or (len(pq) == 1 and len(pq[0]) < 3):
         return []
     trovati = [g for g in ana if all(p in g["parole"] for p in pq)]
-    if not trovati:                                  # v8.3.5: errori di battitura anche su una parola sola
-        trovati = [g for g in ana if all(any(_simile(p, w) for w in g["parole"]) for p in pq)]
+    if not trovati:
+        punteggi = []
+        for g in ana:
+            tot = 0
+            for p in pq:
+                d = [x for x in (distanza(p, w) for w in g["parole"]) if x is not None]
+                if not d:
+                    break
+                tot += min(d)
+            else:
+                punteggi.append((tot, g))
+        if punteggi:
+            meglio = min(x for x, _g in punteggi)
+            trovati = [g for x, g in punteggi if x == meglio]
     if not trovati and len(pq) >= 2:
         nomi = {PN.ordinata(g["nome"]): g for g in ana}
-        trovati = [nomi[x] for x in difflib.get_close_matches(PN.ordinata(t), list(nomi), n=3, cutoff=0.85)]
+        trovati = [nomi[x] for x in difflib.get_close_matches(PN.ordinata(t), list(nomi), n=3, cutoff=0.8)]
     if len(trovati) > 1:
-        nel_gioco = [g for g in trovati if g["id"] in giocatori()]
-        if len(nel_gioco) == 1:
-            return nel_gioco
+        for pool in ((giocatori(modo),) if modo in MODI else ()) + (giocatori(),):
+            nel_gioco = [g for g in trovati if g["id"] in pool]
+            if len(nel_gioco) == 1:
+                return nel_gioco
     return trovati
 
 
@@ -299,6 +341,10 @@ def _chiudi_card(p: dict, esito: str, pt: int, cond: str = "", params: tuple = (
                    scadenza = NOW() + make_interval(secs => %s), battito = NOW()
                  WHERE id = %s AND stato = 'aperta' AND fase = 'domanda' AND passo = %s{cond} RETURNING *""",
              (json.dumps(st), tot, "fine" if ultima else "pausa", ultima, ultima, pausa(), p["id"], p["passo"]) + params, one=True)
+    if q:
+        import mosse
+        mosse.segna(GIOCO, q["modo"], "partita", q["id"], q["uid"], q["team_id"], card=len(st["esiti"]), indizio=int(p["passo"]),
+                    bersaglio=p["a"], giusto=esito == "giusto", esito=esito)
     if q and ultima:
         q["record"] = segna_record(q["uid"], q["team_id"], q["modo"], tot)
     return q
@@ -348,12 +394,17 @@ def prova(pid: int, uid: int, testo: str) -> dict | None:
     p = partita(pid)
     if not p or p["stato"] != "aperta" or p["fase"] != "domanda" or int(p["uid"]) != int(uid):
         return None
-    trovati = riconosci(testo)
+    trovati = riconosci(testo, p["modo"])
     if not trovati:
         return None
     if len(trovati) > 1:
         return {"ambiguo": [g["nome"] for g in trovati[:5]], "altri": max(0, len(trovati) - 5)}
     g = trovati[0]
+    import mosse
+    card_n = len((p.get("stato_gioco") or {}).get("esiti", [])) + 1
+    if g["nome"] not in (p["visti"] or []) or g["id"] == int(p["a"]):
+        mosse.segna(GIOCO, p["modo"], "partita", pid, uid, p["team_id"], card=card_n, indizio=int(p["passo"]), bersaglio=p["a"],
+                    risposta=g["nome"], testo=testo, giusto=g["id"] == int(p["a"]))
     if g["id"] == int(p["a"]):
         pt = punti(int(p["passo"]))
         q = _chiudi_card(p, "giusto", pt)
@@ -509,12 +560,17 @@ def _chiudi_card_sfida(s: dict, chi_vince: str | None, extra: str = "") -> dict 
     p1, p2 = s["punti1"] + (chi_vince == "1"), s["punti2"] + (chi_vince == "2")
     fine = max(p1, p2) >= serve(s)
     esito = ("1" if p1 > p2 else "2") if fine else None
-    return db.q(f"""UPDATE giochi_sfide SET stato_gioco = %s, punti1 = %s, punti2 = %s, esito = %s,
+    q = db.q(f"""UPDATE giochi_sfide SET stato_gioco = %s, punti1 = %s, punti2 = %s, esito = %s,
                       fase = %s, finita = CASE WHEN %s THEN NOW() END, aggiornata = NOW(), battito = NOW(),
                       scadenza = NOW() + make_interval(secs => %s)
                     WHERE id = %s AND fase = 'domanda' AND round = %s AND (stato_gioco->>'passo')::int = %s{extra} RETURNING *""",
                 (json.dumps(st), p1, p2, esito, "finita" if fine else "rivelata", fine, pausa(), s["id"], s["round"],
                  int(s["stato_gioco"]["passo"])), one=True)
+    if q:
+        import mosse
+        mosse.segna(GIOCO, s["modo"], "sfida", s["id"], None, card=int(s["round"]), indizio=int(s["stato_gioco"]["passo"]),
+                    bersaglio=s["stato_gioco"]["gid"], esito=chi_vince or "nessuno")
+    return q
 
 
 def _chiudi_card_sfida_sicura(sid: int, rnd: int, chi_vince: str | None) -> dict | None:
@@ -562,12 +618,16 @@ def sfida_prova(sid: int, uid: int, testo: str) -> dict | None:
     tent = int(IMP.get("player.sfida.tentativi"))
     if int(st["errori"][io]) >= tent:
         return None                                     # ha finito i tentativi di questa card
-    trovati = riconosci(testo)
+    trovati = riconosci(testo, s["modo"])
     if not trovati:
         return None
     if len(trovati) > 1:
         return {"ambiguo": [g["nome"] for g in trovati[:5]], "altri": max(0, len(trovati) - 5)}
     g = trovati[0]
+    if g["nome"] not in st["tentati"][io] or g["id"] == int(st["gid"]):
+        import mosse
+        mosse.segna(GIOCO, s["modo"], "sfida", sid, uid, s["team1"] if io == "1" else s["team2"], card=int(s["round"]),
+                    indizio=int(st["passo"]), bersaglio=st["gid"], risposta=g["nome"], testo=testo, giusto=g["id"] == int(st["gid"]))
     if g["id"] == int(st["gid"]):
         q = _chiudi_card_sfida(s, io)
         if not q:

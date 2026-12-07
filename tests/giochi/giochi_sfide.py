@@ -20,7 +20,7 @@ H.COOLDOWN = 0.2                                  # il ritmo del gruppo, accorci
 
 
 def pulizia():
-    db.q("DELETE FROM giochi_sfide"); db.q("DELETE FROM giochi_record WHERE uid IN (101, 102, 103, 900)")
+    db.q("DELETE FROM giochi_mosse"); db.q("DELETE FROM giochi_sfide"); db.q("DELETE FROM giochi_record WHERE uid IN (101, 102, 103, 900)")
     db.q("DELETE FROM nba_tabellini WHERE atleta LIKE 'gq%%'"); db.q("DELETE FROM nba_partite WHERE espn_id LIKE 'gq%%'")
     db.q("DELETE FROM nba_atleti WHERE atleta LIKE 'gq%%'"); db.q("DELETE FROM giocatori WHERE nome_common LIKE 'Gioco %%'")
     hol.svuota()

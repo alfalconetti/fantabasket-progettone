@@ -24,7 +24,7 @@ _JSON = _os.environ["GIOCHI_CONFIG_PATH"]
 
 
 def pulizia():
-    db.q("DELETE FROM giochi_partite WHERE uid IN (101, 102, 103, 900)"); db.q("DELETE FROM giochi_record WHERE uid IN (101, 102, 103, 900)")
+    db.q("DELETE FROM giochi_mosse"); db.q("DELETE FROM giochi_partite WHERE uid IN (101, 102, 103, 900)"); db.q("DELETE FROM giochi_record WHERE uid IN (101, 102, 103, 900)")
     db.q("DELETE FROM giochi_sfide"); db.q("DELETE FROM giochi_impostazioni")
     db.q("DELETE FROM nba_tabellini WHERE atleta LIKE 'gq%%'"); db.q("DELETE FROM nba_partite WHERE espn_id LIKE 'gq%%'")
     db.q("DELETE FROM nba_atleti WHERE atleta LIKE 'gq%%'"); db.q("DELETE FROM giocatori WHERE nome_common LIKE 'Gioco %%'")
@@ -102,21 +102,36 @@ ok(len(PL.riconosci("Gioco")) == 4, "una parola di più giocatori: tutti")
 # v8.3.5: errori di battitura anche su una parola sola (stessa prima lettera, soglie per lunghezza: player.fuzzy)
 ok([g["id"] for g in PL.riconosci("Quatro")] == [QUATTRO] and [g["id"] for g in PL.riconosci("Gioko Uno")] == [UNO]
    and [g["id"] for g in PL.riconosci("gioco quatttro")] == [QUATTRO], "un errore di battitura su una parola sola")
-ok(PL.riconosci("Kuattro") == [] and PL.riconosci("Uni") == [] and PL.riconosci("Quarto") == [],
-   "prima lettera sbagliata, parola corta o troppo diversa: niente")
-IMP.imposta("player.fuzzy", "[[5, 0]]", 900)
+ok(PL.riconosci("Uni") == [] and PL.riconosci("Qtro") == [] and PL.riconosci("Zebra") == [],
+   "parola corta o troppo diversa: niente")
+# v8.3.7: più largo, basta una regola (suono, errori anche sul suono, somiglianza, inizio della parola)
+ok([g["id"] for g in PL.riconosci("Kuattro")] == [QUATTRO] and PL.suono("Kuattro") == PL.suono("Quattro") == "cuatro",
+   "il suono: k/q = c, doppie singole")
+ok([g["id"] for g in PL.riconosci("Quat")] == [QUATTRO] and [g["id"] for g in PL.riconosci("Gioco Quat")] == [QUATTRO],
+   "l'inizio della parola da 4 lettere")
+ok(PL.suono("Yokic") == PL.suono("Jokic") and PL.distanza("yokic", "jokic") == 0 and PL.distanza("dosummu", "dosunmu") is not None,
+   "Yokic = Jokic, Dosummu ≈ Dosunmu")
+IMP.imposta("player.fuzzy_inizio", "0", 900); IMP.imposta("player.fuzzy_suono", "false", 900)
+ok(PL.riconosci("Quat") == [] and PL.distanza("kuat", "quat") is None and [g["id"] for g in PL.riconosci("Kuattro")] == [QUATTRO],
+   "regole spente dal file (inizio e suono); gli errori contati restano")
+IMP.imposta("player.fuzzy_suono", "true", 900)
+ok(PL.distanza("kuat", "quat") == 0, "col suono: kuat = quat anche sotto le 5 lettere")
+IMP.imposta("player.fuzzy_inizio", "default", 900); IMP.imposta("player.fuzzy_suono", "default", 900)
+IMP.imposta("player.fuzzy", "[[5, 0]]", 900); IMP.imposta("player.fuzzy_somiglianza", "0", 900); IMP.imposta("player.fuzzy_suono", "false", 900)
 ok(PL.riconosci("Quatro") == [] and [g["id"] for g in PL.riconosci("Quattro")] == [QUATTRO], "0 errori dal file: l'errore non passa più")
+IMP.imposta("player.fuzzy_somiglianza", "default", 900); IMP.imposta("player.fuzzy_suono", "default", 900)
 IMP.imposta("player.fuzzy", "default", 900)
 # v8.3.6 (Luca, 07/12: «Dosomnu» e «Dosommu» non prendevano Dosunmu): errori contati, anche lettere scambiate
 ok(PL.errori_battitura("dosomnu", "dosunmu") == 2 and PL.errori_battitura("dosommu", "dosunmu") == 2
    and PL.errori_battitura("embid", "embiid") == 1 and PL.errori_battitura("ab", "ba") == 1, "gli errori di battitura contati (scambi compresi)")
-ok(PL._simile("dosomnu", "dosunmu") and PL._simile("dosommu", "dosunmu") and PL._simile("antetokunpo", "antetokounmpo")
-   and not PL._simile("grande", "grant") and not PL._simile("davvero", "davion") and not PL._simile("domani", "dosunmu"),
-   "7-9 lettere: due errori; 5-6: uno; le parole della chat no")
+ok(PL.distanza("dosomnu", "dosunmu") is not None and PL.distanza("dosommu", "dosunmu") is not None
+   and PL.distanza("antetokunpo", "antetokounmpo") is not None
+   and PL.distanza("davvero", "davion") is None and PL.distanza("domani", "dosunmu") is None and PL.distanza("allora", "alvarado") is None,
+   "errori e somiglianza sui nomi; le parole della chat no")
 ok([g["id"] for g in PL.riconosci("Gioco Quatrot")] == [QUATTRO], "due errori su una parola di 7 lettere nel nome")
 _t = H.testo_guida_player()
 ok("40, 32, 26, 21, 17, 14, 11, 8, 6, 4, 3, 2, 1 punti" in _t and "facile fantamedia 20+" in _t and "ogni 8/15 secondi" in _t
-   and "3 tentativi" in _t, "/guida coi valori in vigore")
+   and "3 tentativi" in _t and "inizio del nome da 4 lettere" in _t and "Yokic = Jokic" in _t, "/guida coi valori in vigore")
 IMP.imposta("player.tentativi", "2", 900); IMP.imposta("player.soglia_facile", "22", 900)
 _t = H.testo_guida_player()
 ok("2 tentativi" in _t and "facile fantamedia 22+" in _t, "/guida segue il file")
@@ -304,6 +319,10 @@ async def flusso():
     ok(p["a"] == str(DUE) and p["message_id"] == bot.log[-1][4] and "giocatore 2 di 2" in bot.log[-1][2], "la card 2 è un altro giocatore")
     await scrivi("Gioco Due", GM)
     ok(await aspetta(lambda: PL.partita(pid)["stato"] == "finita") and (GRUPPO, GM) not in H._APERTE, "card 2 indovinata: partita finita")
+    _m = db.q("SELECT card, risposta, testo, giusto, esito FROM giochi_mosse WHERE gioco = 'player' AND tipo = 'partita' AND ident = %s ORDER BY id", (pid,), many=True)
+    ok([(x["card"], x["risposta"], x["giusto"], x["esito"]) for x in _m][:3] == [(1, "Gioco Due", False, None), (1, "Gioco Uno", True, None), (1, None, True, "giusto")]
+       and _m[-1]["esito"] == "giusto" and _m[-1]["card"] == 2 and _m[0]["testo"] == "Gioco Due",
+       "v8.3.7: l'archivio delle mosse (tentativi col testo scritto, esito di ogni card; i doppioni no)")
     ok(await aspetta(lambda: any(x[0] == "media" and "Partita finita" in (x[2] or "") for x in bot.log)), "la card finale con la somma")
     fin = [x for x in bot.log if x[0] == "media" and "Partita finita" in (x[2] or "")][-1]
     ok(fin[3] is None, "l'ultima card senza bottoni")

@@ -286,6 +286,9 @@ def rispondi(pid: int, uid: int, verso: str) -> dict:
                     WHERE id = %s AND fase = 'domanda' AND stato = 'aperta' RETURNING *""", (pid,), one=True)
     if not q:
         raise Errore("Hai già risposto a questa domanda.")
+    import mosse
+    mosse.segna(GIOCO, q["modo"], "partita", pid, uid, q["team_id"], indizio=int(p["passo"]) + 1, bersaglio=p["b"],
+                risposta=verso, giusto=giusto)
     rec = _segna_record(uid, q["team_id"], q["modo"], q["serie"]) if q["serie"] else record(uid, q["modo"])
     return {"p": q, "giusto": giusto, "pari": B["v"] == A["v"], "record": rec}
 

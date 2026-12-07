@@ -1030,10 +1030,14 @@ def testo_guida_player() -> str:
     nomi = ", ".join(n.lower() for _k, n in PL.SEQUENZA)
     ritmo = ("ogni " + "/".join(f"{x:g}" for x in sorted(set(sec))) + " secondi") if len(set(sec)) <= 3 else "a tempo"
     errori = "; ".join(f"da {da} lettere {e} {'errore' if e == 1 else 'errori'}" for da, e in IMP.get("player.fuzzy") if e)
+    if IMP.get("player.fuzzy_inizio"):
+        errori += f"; basta anche l'inizio del nome da {IMP.get('player.fuzzy_inizio')} lettere"
+    if IMP.get("player.fuzzy_suono"):
+        errori += "; vale anche il suono (Yokic = Jokic)"
     return (f"🕵️ <b>Indovina il /player</b> (/indovina [{'|'.join(PL.MODI)}]): livelli {livelli}. Una partita sono "
             f"{IMP.get('player.giocatori')} giocatori, una card ciascuno, punti sommati. La scheda di /player coperta: gli indizi "
             f"escono da soli ({ritmo}: {nomi}), quelli nuovi bordati di verde. Scrivi il nome in chat (basta il cognome; "
-            f"errori di battitura con la prima lettera giusta: {errori or 'nessuno'}): "
+            f"errori di battitura: {errori or 'nessuno'}): "
             f"{', '.join(str(x) for x in pt)} punti secondo l'indizio. {IMP.get('player.tentativi')} tentativi per giocatore. "
             f"⚔️ 1 contro 1 nel gruppo, al meglio di {'/'.join(str(x) for x in IMP.get('player.sfida.scelte'))}. "
             f"Nel gruppo una partita alla volta.")
