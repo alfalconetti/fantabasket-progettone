@@ -104,9 +104,23 @@ ok([g["id"] for g in PL.riconosci("Quatro")] == [QUATTRO] and [g["id"] for g in 
    and [g["id"] for g in PL.riconosci("gioco quatttro")] == [QUATTRO], "un errore di battitura su una parola sola")
 ok(PL.riconosci("Kuattro") == [] and PL.riconosci("Uni") == [] and PL.riconosci("Quarto") == [],
    "prima lettera sbagliata, parola corta o troppo diversa: niente")
-IMP.imposta("player.fuzzy", "[[5, 0.95]]", 900)
-ok(PL.riconosci("Quatro") == [] and [g["id"] for g in PL.riconosci("Quattro")] == [QUATTRO], "soglia più alta dal file: l'errore non passa più")
+IMP.imposta("player.fuzzy", "[[5, 0]]", 900)
+ok(PL.riconosci("Quatro") == [] and [g["id"] for g in PL.riconosci("Quattro")] == [QUATTRO], "0 errori dal file: l'errore non passa più")
 IMP.imposta("player.fuzzy", "default", 900)
+# v8.3.6 (Luca, 07/12: «Dosomnu» e «Dosommu» non prendevano Dosunmu): errori contati, anche lettere scambiate
+ok(PL.errori_battitura("dosomnu", "dosunmu") == 2 and PL.errori_battitura("dosommu", "dosunmu") == 2
+   and PL.errori_battitura("embid", "embiid") == 1 and PL.errori_battitura("ab", "ba") == 1, "gli errori di battitura contati (scambi compresi)")
+ok(PL._simile("dosomnu", "dosunmu") and PL._simile("dosommu", "dosunmu") and PL._simile("antetokunpo", "antetokounmpo")
+   and not PL._simile("grande", "grant") and not PL._simile("davvero", "davion") and not PL._simile("domani", "dosunmu"),
+   "7-9 lettere: due errori; 5-6: uno; le parole della chat no")
+ok([g["id"] for g in PL.riconosci("Gioco Quatrot")] == [QUATTRO], "due errori su una parola di 7 lettere nel nome")
+_t = H.testo_guida_player()
+ok("40, 32, 26, 21, 17, 14, 11, 8, 6, 4, 3, 2, 1 punti" in _t and "facile fantamedia 20+" in _t and "ogni 8/15 secondi" in _t
+   and "3 tentativi" in _t, "/guida coi valori in vigore")
+IMP.imposta("player.tentativi", "2", 900); IMP.imposta("player.soglia_facile", "22", 900)
+_t = H.testo_guida_player()
+ok("2 tentativi" in _t and "facile fantamedia 22+" in _t, "/guida segue il file")
+IMP.imposta("player.tentativi", "default", 900); IMP.imposta("player.soglia_facile", "default", 900)
 ok(PL.riconosci("ok") == [] and PL.riconosci("no") == [] and PL.riconosci("ma dai che ridere oggi ahah") == []
    and PL.riconosci("/hol") == [] and PL.riconosci("x" * 50) == [], "i messaggi della chat che non sono nomi non contano")
 

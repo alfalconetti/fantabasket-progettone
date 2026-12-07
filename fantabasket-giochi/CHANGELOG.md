@@ -46,3 +46,8 @@
 ## v10 (2026-12-07, progettone v8.3.5)
 
 - **Indovina il /player: errori di battitura anche su una parola sola** (Luca, 07/12: «va messo fuzzy»): con la prima lettera giusta, da 5 lettere basta un errore (somiglianza 0,8), da 8 lettere anche due (0,75); sotto le 5 lettere solo parole esatte. Soglie nel file (`player.fuzzy`). Prima l'errore passava solo scrivendo nome e cognome.
+
+## v11 (2026-12-07, progettone v8.3.6)
+
+- **Errori di battitura contati** (Luca, 07/12: «Dosomnu» e «Dosommu» non prendevano Dosunmu): invece della somiglianza di difflib, che penalizzava molto due lettere scambiate, si contano le correzioni (lettera sbagliata, mancante, in più, due vicine scambiate). Con la prima lettera giusta: da 5 a 6 lettere 1 errore, da 7 a 9 2, da 10 3; sotto le 5 solo esatte. `player.fuzzy` ora è [[da quante lettere, errori]] (un valore vecchio nel file si ignora).
+- **`/guida` coi valori in vigore**: livelli, giocatori per partita, secondi, punti, tentativi, errori ammessi, «al meglio di» e i secondi del 1 contro 1 di Higher or lower vengono dalle impostazioni.

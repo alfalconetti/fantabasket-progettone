@@ -1022,11 +1022,28 @@ async def cmd_dev_giochi_imposta(update, context):
                          "gioco si ricalcolano.")
 
 
+def testo_guida_player() -> str:
+    """La parte di /guida su Indovina il /player coi valori in vigore (v8.3.6: si cambiano dal file, il testo segue)."""
+    sec = IMP.get("player.indizi_secondi")
+    pt = IMP.get("player.punti")
+    livelli = ", ".join(PL.etichetta_modo(m).lower().replace(" · ", " ") for m in PL.MODI)
+    nomi = ", ".join(n.lower() for _k, n in PL.SEQUENZA)
+    ritmo = ("ogni " + "/".join(f"{x:g}" for x in sorted(set(sec))) + " secondi") if len(set(sec)) <= 3 else "a tempo"
+    errori = "; ".join(f"da {da} lettere {e} {'errore' if e == 1 else 'errori'}" for da, e in IMP.get("player.fuzzy") if e)
+    return (f"🕵️ <b>Indovina il /player</b> (/indovina [{'|'.join(PL.MODI)}]): livelli {livelli}. Una partita sono "
+            f"{IMP.get('player.giocatori')} giocatori, una card ciascuno, punti sommati. La scheda di /player coperta: gli indizi "
+            f"escono da soli ({ritmo}: {nomi}), quelli nuovi bordati di verde. Scrivi il nome in chat (basta il cognome; "
+            f"errori di battitura con la prima lettera giusta: {errori or 'nessuno'}): "
+            f"{', '.join(str(x) for x in pt)} punti secondo l'indizio. {IMP.get('player.tentativi')} tentativi per giocatore. "
+            f"⚔️ 1 contro 1 nel gruppo, al meglio di {'/'.join(str(x) for x in IMP.get('player.sfida.scelte'))}. "
+            f"Nel gruppo una partita alla volta.")
+
+
 async def cmd_guida(update, context):
     t = ("🎮 <b>QF Games</b> · guida\n"
          "/giochi — i giochi: scegline uno, poi la modalità\n"
          "/hol [attuale|picco|media] — Higher or lower subito\n"
-         "/indovina — Indovina il /player subito\n"
+         "/indovina [livello] — Indovina il /player subito\n"
          "/classifica_giochi — i record di tutti\n\n"
          "↕️ <b>Higher or lower</b>: il primo giocatore ha il suo valore, il secondo è coperto. Più alto o più basso? "
          "Se indovini il secondo diventa il primo e la serie va avanti, al primo errore finisce; a pari valore vanno "
@@ -1035,15 +1052,10 @@ async def cmd_guida(update, context):
          "tra i giocatori di ieri e di oggi che sono stati più volte tra i migliori della loro stagione.\n"
          "Si gioca in privato e anche nel gruppo: una partita alla volta, i bottoni sono di chi l'ha iniziata.\n\n"
          "⚔️ <b>1 contro 1</b> (solo nel gruppo): dalla scheda del gioco, «⚔️ 1 contro 1» accanto alla modalità. Il primo "
-         "GM che accetta gioca contro di te sulla stessa card: 60 secondi a round, si va avanti quando avete risposto "
+         f"GM che accetta gioca contro di te sulla stessa card: {sfide.secondi():g} secondi a round, si va avanti quando avete risposto "
          "tutti e due (chi non risponde sbaglia). Uno solo giusto: vince lui; tutti e due sbagliati: pari. La serie "
          "conta anche per il tuo record.\n\n"
-         "🕵️ <b>Indovina il /player</b> (/indovina [facile|medio|difficile|impossibile]): livelli per fantamedia, facile 20+, "
-         "medio 14+, difficile 10+, impossibile tutti. La scheda di /player di un giocatore di quest'anno, coperta. Gli indizi escono da "
-         "soli (minuti, punti, rimbalzi, assist, le altre categorie, stagione scorsa e carriera, fantamedia, ultime 5 ogni "
-         "8 secondi; poi età e posizioni, contratto, ultime partite, squadra NBA, squadra del fantabasket ogni 15), quelli "
-         "nuovi bordati di verde. Scrivi il nome in chat (basta il cognome): 40 punti al primo indizio, poi 32, 26, 21, 17, "
-         "14, 11, 8, 6, 4, 3, 2, 1. 3 tentativi. Nel gruppo una partita alla volta.")
+         + testo_guida_player())
     await update.effective_message.reply_text(t, parse_mode="HTML")
 
 

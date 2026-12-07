@@ -126,26 +126,44 @@ def _anagrafica() -> list[dict]:
     return _CACHE[k]
 
 
+def errori_battitura(a: str, b: str) -> int:
+    """Quante correzioni servono da a a b: lettera sbagliata, mancante, in più, o due vicine scambiate
+    (Damerau-Levenshtein, «optimal string alignment»)."""
+    n, m = len(a), len(b)
+    d = [[0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n + 1):
+        d[i][0] = i
+    for j in range(m + 1):
+        d[0][j] = j
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            c = 0 if a[i - 1] == b[j - 1] else 1
+            d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c)
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1)
+    return d[n][m]
+
+
 def _simile(parola: str, w: str) -> bool:
-    """Una parola scritta e una del nome con un errore di battitura (v8.3.5, Luca 07/12: «va messo fuzzy»): stessa prima
-    lettera e somiglianza almeno la soglia della sua lunghezza (player.fuzzy: [[da quante lettere, soglia], …]; di
-    partenza sotto le 5 lettere solo esatte, da 5 a 7 0,8 = un errore, da 8 0,75 = anche due)."""
+    """Una parola scritta e una del nome con errori di battitura (v8.3.5, Luca 07/12: «va messo fuzzy»; v8.3.6 a
+    errori contati, perché la somiglianza di difflib bocciava «Dosomnu» per Dosunmu): stessa prima lettera e al
+    massimo gli errori della sua lunghezza (player.fuzzy: [[da quante lettere, errori], …]; di partenza sotto le 5
+    lettere solo esatte, da 5 a 6 un errore, da 7 a 9 due, da 10 tre)."""
     if not parola or not w or parola[0] != w[0]:
         return False
-    soglia = None
-    for da, s in IMP.get("player.fuzzy"):
+    massimo = None
+    for da, e in IMP.get("player.fuzzy"):
         if len(parola) >= da:
-            soglia = s
-    if soglia is None:
+            massimo = e
+    if not massimo or abs(len(parola) - len(w)) > massimo:
         return False
-    m = difflib.SequenceMatcher(None, parola, w)
-    return m.quick_ratio() >= soglia and m.ratio() >= soglia
+    return errori_battitura(parola, w) <= massimo
 
 
 def riconosci(testo: str) -> list[dict]:
     """I giocatori che un messaggio può voler dire. Pensato per la chat (si scrive anche altro): da 1 a 4 parole,
     ognuna una parola intera del nome (cognome, nome, nome e cognome in qualsiasi ordine; «'Nome Esatto'» tra apici);
-    se nessuno, le stesse parole con un errore di battitura (_simile, v8.3.5); se no il nome intero un po' sbagliato. Parole troppo corte da sole («ok», «no») non contano.
+    se nessuno, le stesse parole con errori di battitura (_simile, v8.3.5-v8.3.6); se no il nome intero un po' sbagliato. Parole troppo corte da sole («ok», «no») non contano.
     Se tra più giocatori uno solo è tra quelli del gioco, è lui. → [] se il messaggio non è un giocatore."""
     t = (testo or "").strip()
     if not t or len(t) > 40 or t.startswith("/"):

@@ -2588,3 +2588,7 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 
 - **`/set_posizioni_eleggibili` controlla subito il ruolo** (Luca, 07/12): se il ruolo del giocatore non è tra le posizioni nuove lo dice nella risposta («⚠️ Il suo ruolo SG non è tra le posizioni nuove: controlla»), invece di aspettare il giro della salute del database (stesso controllo, Saedro e cambi forzati esclusi). Prova `salute`.
 - **QF Games v10**: Indovina il /player accetta errori di battitura anche su una parola sola (prima lettera giusta, soglie per lunghezza in `player.fuzzy`).
+
+## v8.3.6 (2026-12-07)
+
+- **QF Games v11**: Indovina il /player conta gli errori di battitura (anche due lettere scambiate: «Dosomnu» → Dosunmu; da 5 lettere 1 errore, da 7 2, da 10 3); `/guida` coi valori in vigore delle impostazioni.
