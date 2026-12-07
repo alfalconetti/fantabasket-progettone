@@ -87,3 +87,7 @@
 - **L'archivio delle mosse più ricco**: Higher or lower salva anche il primo giocatore e i due valori (cambiano ogni giorno) e le pause.
 - **Classifica delle sfide a punti** (Luca, 07/12): 3 la vittoria, 1 il pari, 0 la sconfitta.
 - **Fix** (Luca, 07/12: «Ammazzafi» preso per Maxey): gli errori di battitura ammessi si contano sulla parola più corta (di solito quella del nome), non su quella scritta: una parola lunga non arriva più con tre errori a un cognome di cinque lettere.
+
+## v19 (2026-12-07, progettone v8.6.1)
+
+- **`/admin_partite` anche nel gruppo della lega** (Luca, 07/12): eccezione alla regola dei comandi admin solo in privato e nel gruppo admin; risponde solo se lo scrive un admin, l'immagine o il PDF escono nel gruppo.

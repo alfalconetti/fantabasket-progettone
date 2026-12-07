@@ -95,7 +95,7 @@ riga per l'esito di ogni card (uid vuoto nelle sfide). `mosse.segna` non ferma m
 
 ## 5. Comandi dev
 
-- `/admin_partite` (v8.6.0, admin e dev): lo storico delle partite. Senza argomenti gli ultimi 7 giorni in PDF; filtri `giorni:N`, `squadra:NOME`, `gioco:hol|indovina`, `sfide`; con un ID (`H-12`, `I-5`, `SH-3`, `SI-2`) una partita sola in immagine grande. `storico.py` (solo lettura, al massimo 300 partite) e `storico.typ`; le mani da `giochi_mosse`.
+- `/admin_partite` (v8.6.0, admin e dev; v8.6.1 anche nel gruppo della lega, eccezione alla guardia dei comandi admin: `comandi.ANCHE_NEI_GRUPPI`, risponde solo agli admin): lo storico delle partite. Senza argomenti gli ultimi 7 giorni in PDF; filtri `giorni:N`, `squadra:NOME`, `gioco:hol|indovina`, `sfide`; con un ID (`H-12`, `I-5`, `SH-3`, `SI-2`) una partita sola in immagine grande. `storico.py` (solo lettura, al massimo 300 partite) e `storico.typ`; le mani da `giochi_mosse`.
 - ID (`codici.py`): colonna `numero` in `giochi_partite` e `giochi_sfide`, uno per gioco, dato da un trigger (`giochi_numero`, `db.migra`; le partite di prima numerate in ordine all'aggiornamento). Nella didascalia finale di Higher or lower, nel messaggio conclusivo di Indovina, nel verdetto delle sfide.
 - `giochi_mosse.dettaglio` (v8.6.0): per Higher or lower il primo giocatore e i due valori (`a`, `na`, `va`, `nb`, `vb`); le pause (`esito` pausa, ripresa, pausa scaduta).
 - `/dev_giochi`: le impostazioni (cambiate o di partenza) e quanti giocatori ci sono in ogni modalità.

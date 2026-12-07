@@ -2625,3 +2625,7 @@ Rifacimento dello zip della v8.5.0 (le lettere: correzioni allo stesso rilascio 
 ## v8.6.0 (2026-12-07)
 
 - **QF Games v18**: `/admin_partite`, lo storico delle partite per gli admin (PDF, o l'immagine di una partita dal suo ID); ID delle partite e delle sfide (H-, I-, SH-, SI-); archivio delle mosse più ricco; classifica delle sfide a punti (3-1-0); fix del riconoscimento dei nomi («Ammazzafi» non è Maxey). Contiene anche la v8.5.1 (si installa sopra la v8.5.0a).
+
+## v8.6.1 (2026-12-07)
+
+- **QF Games v19**: `/admin_partite` anche nel gruppo della lega, solo per gli admin.

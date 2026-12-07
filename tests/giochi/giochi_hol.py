@@ -409,6 +409,13 @@ ok(_o and _o[0][0] == "doc" and _o[0][1].endswith(".pdf"), f"/admin_partite: il 
 config.is_dev = _dev
 ok("admin_partite" in [c.command for c in comandi.liste_comandi()["admin"]] and "admin_partite" not in comandi.comandi_pubblici(),
    "/admin_partite nel menu degli admin, non dei GM")
+from shared import solo_gruppo_admin as SGA
+_pub = comandi.comandi_pubblici() | comandi.ANCHE_NEI_GRUPPI
+ok(not SGA.bloccato("supergroup", -5, "admin_partite", _pub, -2) and SGA.bloccato("supergroup", -5, "dev_giochi", _pub, -2),
+   "v8.6.1: /admin_partite passa anche nel gruppo della lega (gli altri comandi admin no)")
+_m = _Msg()
+asyncio.run(H.cmd_admin_partite(types.SimpleNamespace(effective_message=_m, effective_user=types.SimpleNamespace(id=GM2)), types.SimpleNamespace(args=[])))
+ok(_m.out == [] or 102 in config.admin_ids(), "nel gruppo un GM che non è admin: nessuna risposta")
 # le sfide: un numero per gioco; la classifica a punti
 db.q("DELETE FROM giochi_sfide WHERE uid1 IN (101, 102)")
 def _sf(gioco, esito, u1=GM, u2=GM2):

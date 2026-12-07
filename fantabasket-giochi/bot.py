@@ -60,8 +60,8 @@ def main():
     from shared import solo_lega                  # solo i GM della lega (in privato) e i gruppi della lega
     solo_lega.installa(app)
     from shared import solo_gruppo_admin
-    from comandi import comandi_pubblici
-    solo_gruppo_admin.installa(app, comandi_pubblici(), config.gruppo_admin)
+    from comandi import ANCHE_NEI_GRUPPI, comandi_pubblici
+    solo_gruppo_admin.installa(app, comandi_pubblici() | ANCHE_NEI_GRUPPI, config.gruppo_admin)
     from shared import dev_comune
     for h in handlers.get_handlers() + dev_comune.get_handlers(config.is_dev, lambda: db.q("SELECT version() AS v", one=True)["v"]):
         app.add_handler(h)

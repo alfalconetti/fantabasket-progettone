@@ -23,6 +23,11 @@ def liste_comandi() -> dict:
     return {"gm": gm, "admin": admin, "dev": dev}
 
 
+# v8.6.1 (Luca, 07/12): /admin_partite anche nel gruppo della lega, eccezione alla guardia dei comandi admin
+# (shared/solo_gruppo_admin): passa nei gruppi, ma risponde solo se lo scrive un admin (lo controlla il comando)
+ANCHE_NEI_GRUPPI = {"admin_partite"}
+
+
 def comandi_pubblici() -> set[str]:
     return {x.command for x in liste_comandi()["gm"]} | {"start"}
 
