@@ -80,6 +80,7 @@ volta, e quelli appena usciti sono **bordati di verde**. I punti dei 3 giocatori
 | — | Tempo finito | 15 s | 0 |
 
 - **Scrivi il nome in chat**, non serve rispondere alla card: basta il cognome (o nome e cognome, anche con un errore di battitura). I messaggi che non sono un giocatore non contano; se il nome è di più giocatori il bot te lo dice e il tentativo non conta.
+- A fine partita (e a fine sfida) il bot scrive un messaggio in fondo alla chat col risultato e il bottone per rigiocare.
 - A ogni nome che scrivi il bot ti risponde: ❌ no (con i tentativi che restano), ↩️ già provato (non conta), ✅ giusto coi punti.
 - **3 tentativi** per giocatore: al terzo nome sbagliato quel giocatore vale 0. Con 🏳️ **Passo** lo salti (0 punti).
 - Per ogni giocatore prendi i punti dell'indizio su cui indovini; dopo qualche secondo con la soluzione arriva la card

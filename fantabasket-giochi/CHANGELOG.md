@@ -38,3 +38,7 @@
 ## v8 (2026-12-07, progettone v8.3.2)
 
 - **Indovina il /player risponde a ogni tentativo** (Luca, 07/12: «altrimenti uno si perde la crocetta sopra»): al tuo messaggio «❌ Nome: no · 2 tentativi rimasti» (all'ultimo «tentativi finiti»), «↩️ Nome l'hai già provato (non conta)», «✅ Nome! +21 punti»; nella sfida «✅ Nome! La card è di …». I messaggi che non sono un giocatore restano senza risposta.
+
+## v9 (2026-12-07, progettone v8.3.3)
+
+- **Messaggio conclusivo** (Luca, 07/12: «il messaggio della partita resta su»): a fine partita di Indovina il /player un messaggio nuovo in fondo alla chat coi punti (somma delle card, record) e «🔁 Rigioca»; a fine sfida chi vince e il risultato (o chi si è arreso) e «⚔️ Rivincita». I bottoni passano dall'ultima card a quel messaggio. Una volta sola anche se la fine arriva da più parti insieme.

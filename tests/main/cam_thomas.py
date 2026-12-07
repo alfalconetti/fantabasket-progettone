@@ -76,6 +76,8 @@ settings.admin_group_id = lambda: -2
 D.migra_cam_thomas(); db._q("TRUNCATE cam_thomas_avvisi")
 asyncio.run(D.job_cam_thomas(types.SimpleNamespace(bot=Bot())))
 asyncio.run(D.job_cam_thomas(types.SimpleNamespace(bot=Bot())))
+# v8.3.3: solo gli avvisi Cam Thomas (il lunedì il job può chiedere anche la deadline NBA che manca: altro messaggio)
+inviati = [x for x in inviati if "Cam Thomas" in x[1]]
 ok(len(inviati) == 1 and inviati[0][0] == -2 and "Cam Thomas exception possibile" in inviati[0][1] and "Kevin Porter Jr." in inviati[0][1]
    and inviati[0][2].inline_keyboard[0][0].callback_data == f"decadm:m:team01:{gid}:cam_thomas", "un avviso solo, agli admin, col bottone del decadimento")
 ok("ha una squadra" in D.riga_cam_thomas(gid2) and "decadere dal 30/10/2090" in D.riga_cam_thomas(gid), "nella conferma del decadimento la riga della Cam Thomas")

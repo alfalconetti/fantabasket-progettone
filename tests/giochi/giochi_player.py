@@ -284,7 +284,12 @@ async def flusso():
     ok(await aspetta(lambda: PL.partita(pid)["stato"] == "finita") and (GRUPPO, GM) not in H._APERTE, "card 2 indovinata: partita finita")
     ok(await aspetta(lambda: any(x[0] == "media" and "Partita finita" in (x[2] or "") for x in bot.log)), "la card finale con la somma")
     fin = [x for x in bot.log if x[0] == "media" and "Partita finita" in (x[2] or "")][-1]
-    ok(fin[3].inline_keyboard[0][0].callback_data == "player:n:facile", "a fine partita: rigioca")
+    ok(fin[3] is None, "l'ultima card senza bottoni")
+    ok(await aspetta(lambda: any(x[0] == "msg" and x[2].startswith("🏁 Alfa · Indovina il /player, facile:") for x in bot.log)),
+       "v8.3.3: il messaggio conclusivo in fondo alla chat")
+    _fm = [x for x in bot.log if x[0] == "msg" and x[2].startswith("🏁 Alfa")]
+    ok(len(_fm) == 1 and _fm[0][3].inline_keyboard[0][0].callback_data == "player:n:facile" and "punti" in _fm[0][2],
+       "una volta sola, coi punti e «Rigioca» dello stesso livello")
     # tempo finito su tutte le card
     IMP.imposta("player.giocatori", "1", 900)
     await H.inizia_player(bot, GRUPPO, GM)
@@ -371,6 +376,9 @@ async def flusso():
        "Alfa arriva a 2: vince al meglio di 3")
     ok(await aspetta(lambda: any(x[0] == "media" and "Vince Alfa" in (x[2] or "") for x in bot.log)), "la card finale: vince Alfa " + str([x[2] for x in bot.log if x[0] in ("media", "foto")][-3:]))
     ok(PL.carta_sfida(s)["sfida"]["verdetto"] == "🏆 Vince Alfa · 2 a 1", "il verdetto nella card")
+    ok(await aspetta(lambda: any(x[0] == "msg" and x[2] == "🏆 Alfa vince la sfida a Indovina il /player (facile, al meglio di 3): 2–1 contro Beta"
+                                 and x[3].inline_keyboard[0][0].callback_data == "qf:s:player:facile" for x in bot.log)),
+       "v8.3.3: il messaggio conclusivo della sfida, con la rivincita")
     b = {r["team_id"]: (r["v"], r["p"], r["n"]) for r in sfide.bilancio("player")}
     ok(b == {"team01": (1, 0, 0), "team02": (0, 1, 0)}, "vinte-perse in classifica")
     # resa
@@ -383,6 +391,8 @@ async def flusso():
     await tocca(f"sp:x:{sid2}", GM3, H.cb_sfida_player)
     s = PL.sfida(sid2)
     ok(s["fase"] == "finita" and s["esito"] == "1" and "si arrende" in PL.carta_sfida(s)["fine"]["testo"], "chi si arrende perde")
+    ok(await aspetta(lambda: any(x[0] == "msg" and x[2].startswith("🏳️ Gamma si è arreso: vince Beta") for x in bot.log)),
+       "il messaggio conclusivo della resa")
     # riavvio
     for t in list(H._TASK):
         t.cancel()

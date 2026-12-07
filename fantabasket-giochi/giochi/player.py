@@ -350,6 +350,39 @@ def passo_card(pid: int, uid: int) -> dict:
     return q
 
 
+def da_annunciare(pid: int) -> dict | None:
+    """La partita finita, una volta sola (v8.3.3: il messaggio conclusivo in fondo alla chat). → la partita o None."""
+    return db.q("""UPDATE giochi_partite SET stato_gioco = COALESCE(stato_gioco, '{}'::jsonb) || '{"annunciata": true}'::jsonb
+                   WHERE id = %s AND stato = 'finita' AND NOT COALESCE(stato_gioco ? 'annunciata', FALSE) RETURNING *""",
+                (pid,), one=True)
+
+
+def sfida_da_annunciare(sid: int) -> dict | None:
+    return db.q("""UPDATE giochi_sfide SET stato_gioco = stato_gioco || '{"annunciata": true}'::jsonb
+                   WHERE id = %s AND fase = 'finita' AND NOT COALESCE(stato_gioco ? 'annunciata', FALSE) RETURNING *""",
+                (sid,), one=True)
+
+
+def testo_fine(p: dict) -> str:
+    st = p.get("stato_gioco") or {}
+    somma = " + ".join(str(x) for x in st.get("punti", [])) or "0"
+    tot = int(p["serie"] or 0)
+    rec = record(p["uid"], p["modo"])
+    coda = " · 🏆 record!" if tot and tot >= rec else f" · record {rec}"
+    return f"🏁 {chi(p)} · {NOME}, {MODI.get(p['modo'], p['modo']).lower()}: {somma} = {tot} punti{coda}"
+
+
+def testo_fine_sfida(s: dict) -> str:
+    from sfide import nome
+    n1, n2 = nome(s["uid1"], s["team1"]), nome(s["uid2"], s["team2"])
+    v, p_ = (n1, n2) if s["esito"] == "1" else (n2, n1)
+    st = s["stato_gioco"]
+    if st.get("resa"):
+        return f"🏳️ {p_} si è arreso: vince {v} la sfida a {NOME} ({MODI.get(s['modo'], s['modo']).lower()})"
+    return (f"🏆 {v} vince la sfida a {NOME} ({MODI.get(s['modo'], s['modo']).lower()}, al meglio di {st.get('meglio_di', 3)}): "
+            f"{max(s['punti1'], s['punti2'])}–{min(s['punti1'], s['punti2'])} contro {p_}")
+
+
 def riprendi() -> list[dict]:
     """All'avvio: le partite aperte riprendono; il passaggio in corso si allunga del tempo da spento (come le sfide)."""
     db.q("""UPDATE giochi_partite SET battito = NOW(),

@@ -2574,3 +2574,8 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v8.3.2 (2026-12-07)
 
 - **QF Games v8**: Indovina il /player risponde a ogni tentativo (sbagliato coi tentativi rimasti, già provato, giusto coi punti; nella sfida di chi è la card).
+
+## v8.3.3 (2026-12-07)
+
+- **QF Games v9**: Indovina il /player, a fine partita e a fine sfida un messaggio conclusivo in fondo alla chat (punti o risultato, coi bottoni per rigiocare).
+- Prova `cam_thomas`: conta solo gli avvisi Cam Thomas (il lunedì il job può chiedere anche la deadline NBA mancante, un altro messaggio: la prova falliva solo di lunedì).

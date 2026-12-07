@@ -567,9 +567,27 @@ _APERTE: dict[tuple[int, int], tuple[str, int]] = {}
 def _kb_player(p: dict):
     if p["stato"] == "aperta" and p["fase"] == "domanda":
         return InlineKeyboardMarkup([[B("🏳️ Passo", callback_data=f"player:x:{p['id']}")]])
-    if p["stato"] == "aperta":
-        return None
+    return None                                       # finita: i bottoni sono nel messaggio conclusivo (v8.3.3)
+
+
+def _kb_fine_player(p: dict) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([[B("🔁 Rigioca", callback_data=f"player:n:{p['modo']}"), B("🎮 Giochi", callback_data="qf:home")]])
+
+
+async def _annuncia(bot, chat_id: int, testo: str, kb) -> None:
+    """Il messaggio conclusivo in fondo alla chat (v8.3.3, Luca 07/12: «il messaggio della partita resta su»)."""
+    await _nel_turno(chat_id)
+    for prova in range(3):
+        try:
+            await bot.send_message(chat_id, testo, reply_markup=kb)
+            return
+        except RetryAfter as err:
+            if prova == 2:
+                return
+            await asyncio.sleep(_secondi(err) + 0.5)
+        except Exception as err:
+            logger.info("Messaggio conclusivo non mandato: %s", err)
+            return
 
 
 async def _manda_card(bot, chat_id: int, png: bytes, caption: str, kb):
@@ -623,6 +641,10 @@ async def _aggiorna_player(bot, pid: int) -> None:
                                                        reply_markup=_kb_player(p)))
     except Exception as err:
         logger.info("Indovina il /player %s: card non aggiornata: %s", pid, err)
+    if p["stato"] == "finita":
+        f = await asyncio.to_thread(PL.da_annunciare, pid)
+        if f:
+            await _annuncia(bot, f["chat_id"], PL.testo_fine(f), _kb_fine_player(f))
 
 
 def _chiusa(chat_id, uid, pid: int | None = None) -> None:
@@ -693,9 +715,11 @@ def _kb_lobby_player(s: dict) -> InlineKeyboardMarkup:
 def _kb_sfida_player(s: dict):
     if s["fase"] == "domanda":
         return InlineKeyboardMarkup([[B("🏳️ Mi arrendo", callback_data=f"sp:x:{s['id']}")]])
-    if s["fase"] == "finita":
-        return InlineKeyboardMarkup([[B("⚔️ Rivincita", callback_data=f"qf:s:player:{s['modo']}"), B("🎮 Giochi", callback_data="qf:home")]])
-    return None
+    return None                                       # finita: i bottoni sono nel messaggio conclusivo (v8.3.3)
+
+
+def _kb_fine_sfida_player(s: dict) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[B("⚔️ Rivincita", callback_data=f"qf:s:player:{s['modo']}"), B("🎮 Giochi", callback_data="qf:home")]])
 
 
 async def lancia_sfida_player(q, bot, modo: str = PL.MODO_BASE) -> None:
@@ -736,6 +760,10 @@ async def _aggiorna_sfida_player(bot, sid: int) -> None:
                                                        reply_markup=_kb_sfida_player(s)))
     except Exception as err:
         logger.info("Sfida %s (Indovina il /player): card non aggiornata: %s", sid, err)
+    if s["fase"] == "finita":
+        f = await asyncio.to_thread(PL.sfida_da_annunciare, sid)
+        if f:
+            await _annuncia(bot, f["chat_id"], PL.testo_fine_sfida(f), _kb_fine_sfida_player(f))
 
 
 async def _card_sfida_nuova(bot, s: dict) -> None:
