@@ -69,3 +69,17 @@ _c, _e = _cerca_giocatori("'Tim Provaway Jr.'")
 ok(_e and [g["nome_common"] for g in _c] == ["Tim Provaway Jr."], "/set_posizioni e /carriera: tra apici")
 for n in ("Tim Provaway", "Tim Provaway Jr.") + tuple(f"Paginato {i:02d}" for i in range(12)):
     db._q("DELETE FROM giocatori WHERE nome_common = %s", (n,))
+
+# v8.3.4 (Luca, 07/12): /set_posizioni_eleggibili con le posizioni scritte in tanti modi (prima solo l'ultima parola:
+# «PG, SG, SF» diventava SF e «PG, SG,» finiva nel nome)
+from handlers.posizioni import separa_nome_posizioni as SNP, posizioni_canoniche as PC
+for _a, _att in ((["Ajay", "Mitchell", "PG,", "SG,", "SF"], ("Ajay Mitchell", "PG,SG,SF")),
+                 (["Ajay", "Mitchell", "PG,SG,SF"], ("Ajay Mitchell", "PG,SG,SF")),
+                 (["Ajay", "Mitchell", "PG", "SG", "SF"], ("Ajay Mitchell", "PG,SG,SF")),
+                 (["Ajay", "Mitchell", "SF/PG/SG"], ("Ajay Mitchell", "PG,SG,SF")),
+                 (["Ajay", "Mitchell,", "SF,", "PG"], ("Ajay Mitchell", "PG,SF")),
+                 (["C.J.", "McCollum", "PG,SG"], ("C.J. McCollum", "PG,SG")),
+                 (["Ajay", "Mitchell"], ("Ajay Mitchell", None)),
+                 (["Ajay", "Mitchell", "PG,", "XX"], ("Ajay Mitchell PG, XX", None))):
+    ok(SNP(_a) == _att, f"/set_posizioni_eleggibili {' '.join(_a)} → {SNP(_a)}")
+ok(PC("SF, PG") == "PG,SF" and PC("sf/pg c") == "PG,SF,C" and PC("PG,QB") is None, "posizioni canoniche con virgole, barre e spazi")

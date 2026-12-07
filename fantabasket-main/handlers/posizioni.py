@@ -49,8 +49,9 @@ _MAX_LISTA = 25
 # ── logica pura (testabile) ───────────────────────────────────────────────────
 
 def posizioni_canoniche(raw: str) -> str | None:
-    """'SF, PG' → 'PG,SF'. None se contiene posizioni non valide o è vuota."""
-    pos = {p.strip().upper() for p in (raw or "").split(",") if p.strip()}
+    """'SF, PG' → 'PG,SF' (anche 'SF/PG', 'SF PG'). None se contiene posizioni non valide o è vuota."""
+    import re
+    pos = {p.strip().upper() for p in re.split(r"[,/\s]+", raw or "") if p.strip()}
     if not pos or not pos <= set(POS_ORDINE):
         return None
     return ",".join(p for p in POS_ORDINE if p in pos)
@@ -340,18 +341,36 @@ def imposta_posizioni_manuali(gid: int, posizioni: str) -> tuple[str | None, boo
     return vecchie, True
 
 
+def separa_nome_posizioni(args: list[str]) -> tuple[str, str | None]:
+    """(nome, posizioni) dagli argomenti: le posizioni sono le ultime parole fatte solo di posizioni, con o senza spazi
+    e virgole («PG,SG,SF», «PG, SG, SF», «PG SG SF», «PG/SG/SF»). v8.3.4 (Luca, 07/12): prima si prendeva solo
+    l'ultima parola, e con «PG, SG, SF» restava SF e «PG, SG,» finiva nel nome."""
+    import re
+    args = list(args or [])
+    fine = len(args)
+    while fine > 1:
+        parti = [x for x in re.split(r"[,/]+", args[fine - 1]) if x]
+        if parti and all(x.upper() in POS_ORDINE for x in parti):
+            fine -= 1
+        else:
+            break
+    if fine == len(args):
+        return " ".join(args), None
+    nome = " ".join(args[:fine]).strip().rstrip(",/").strip()
+    return nome, posizioni_canoniche(" ".join(args[fine:]))
+
+
 @solo_privato
 async def cmd_set_posizioni(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not _is_admin(update.effective_user.id):
         await update.effective_message.reply_text("⛔ Comando riservato agli admin.")
         return
-    pos = posizioni_canoniche(context.args[-1]) if len(context.args or []) >= 2 else None
-    if not pos:
+    nome, pos = separa_nome_posizioni(context.args) if len(context.args or []) >= 2 else ("", None)
+    if not pos or not nome:
         await update.effective_message.reply_text(
             "Uso: /set_posizioni_eleggibili <nome giocatore> <posizioni>\n"
-            "Es: /set_posizioni_eleggibili Giannis Antetokounmpo PF,C")
+            "Es: /set_posizioni_eleggibili Giannis Antetokounmpo PF,C (anche PF, C o PF C)")
         return
-    nome = " ".join(context.args[:-1])
     candidati, esatto = _cerca_giocatori(nome)
     if esatto and len(candidati) == 1:
         await _applica_set_posizioni(update.effective_message.reply_text, candidati[0], pos, context.bot,

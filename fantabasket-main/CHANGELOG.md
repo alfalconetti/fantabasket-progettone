@@ -2579,3 +2579,7 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 
 - **QF Games v9**: Indovina il /player, a fine partita e a fine sfida un messaggio conclusivo in fondo alla chat (punti o risultato, coi bottoni per rigiocare).
 - Prova `cam_thomas`: conta solo gli avvisi Cam Thomas (il lunedì il job può chiedere anche la deadline NBA mancante, un altro messaggio: la prova falliva solo di lunedì).
+
+## v8.3.4 (2026-12-07)
+
+- **`/set_posizioni_eleggibili` con le posizioni separate da spazi** (Luca, 07/12): prendeva solo l'ultima parola, così «Ajay Mitchell PG, SG, SF» diventava solo SF (e «PG, SG,» finiva nel nome, trovato lo stesso). Ora le posizioni sono tutte le ultime parole fatte di posizioni: `PG,SG,SF`, `PG, SG, SF`, `PG SG SF`, `PG/SG/SF`. Anche le posizioni importate accettano spazi e barre. Prova `quale_pagine`.
