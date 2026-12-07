@@ -56,3 +56,22 @@
 
 - **Indovina il /player più tollerante** (Luca, 07/12: «perché non più fuzzy? deve pure capire»): un nome è riconosciuto se va bene una sola di queste regole: stesso **suono** (k/q/c, y/j/i, w/v, ph/f, z/x/s, doppie: «Yokic» = Jokic); **errori di battitura** contati anche sul suono (da 5 lettere 1, da 7 2, da 9 3; la prima lettera non è più obbligatoria); **somiglianza** di difflib almeno 0,75 da 5 lettere; **inizio della parola** da 4 lettere («Dosu» → Dosunmu). Sotto le 4 lettere solo parole esatte. Tra più giocatori i più vicini, poi quello del livello. Tutto nel file: `player.fuzzy`, `player.fuzzy_somiglianza`, `player.fuzzy_inizio`, `player.fuzzy_suono`.
 - **Archivio delle mosse** (Luca, 07/12): tabella `giochi_mosse`, una riga per ogni risposta di Higher or lower (anche nelle sfide) e per ogni tentativo di Indovina il /player (il nome riconosciuto, il testo scritto, l'indizio), più l'esito di ogni card. Per le statistiche future; meno di 1 MB a stagione.
+
+## v13 (2026-12-07, progettone v8.3.8)
+
+- **Higher or lower: nel gruppo una partita alla volta**, da solo o sfida (Luca, 07/12: con più partite insieme ogni tocco aspettava il cooldown dell'altra). Chi prova a iniziarne un'altra se lo sente dire (in privato si gioca sempre). Una partita da solo ferma da più di 2 minuti (`hol.gruppo_inattiva`) non blocca più il gruppo e si chiude.
+- Indovina il /player: l'inizio della parola vale da **5** lettere (era 4: rischioso, Luca 07/12).
+
+## v14 (2026-12-07, progettone v8.3.9)
+
+- **Nel gruppo una partita alla volta, di qualsiasi gioco** (Luca, 07/12: «non voglio neanche partite di giochi diversi nel gruppo»): con una partita o una sfida di Higher or lower in corso non si inizia Indovina il /player, e viceversa (`gruppo.py`). Le tue partite non ti bloccano (iniziarne una nuova, anche di un altro gioco, chiude la tua); quelle morte si sbloccano coi loro tempi (Higher or lower ferma 2 minuti, sfida non accettata 10 minuti, le altre finiscono da sole).
+
+## v15 (2026-12-07, progettone v8.4.0)
+
+- **Higher or lower senza «➡️ Avanti»** (Luca, 07/12): se indovini la card passa subito alla domanda dopo, con in alto la fascia verde della risposta di prima («✅ GIUSTO · chi era, quanto · più alta», o «✅ PARI») e l'avviso «✅ Giusto! Serie N». Un tocco in meno a domanda, quindi nel gruppo anche un cooldown in meno. Se sbagli non cambia niente: la card rossa con la risposta e Rigioca. I bottoni Avanti delle card vecchie dicono che la partita è già andata avanti. Il 1 contro 1 è come prima.
+
+## v16 (2026-12-07, progettone v8.5.0)
+
+- **Indovina il /player più corto** (Luca, 07/12: 13 indizi «troppo difficile, noioso»): **8 step**, ognuno scopre un gruppo di campi, tutti bordati di verde: minuti e punti; rimbalzi e assist; il resto delle 9 categorie; stagione scorsa, carriera e ultime 5 (media e partite); fantamedia, migliore e peggiore; età, posizioni e contratto; squadra NBA; squadra del fantabasket. Punti 30, 24, 18, 13, 9, 6, 3, 1; secondi 6, 6, 8, 12, 10, 10, 10, 10 (al massimo 72 secondi a card). Gli step si cambiano dal file (`player.sequenza`), come punti e secondi.
+- **Livelli nuovi**: facile fantamedia 22+, medio 17+, difficile 12+, impossibile tutti.
+- **Higher or lower: ⏸️ Pausa nel gruppo** (Luca, 07/12: «evitare che si blocchi tutto il gruppo per uno che non può temporaneamente»): i due bottoni spariscono e resta ▶️ Riprendi; in pausa la partita non blocca il gruppo e non si chiude dopo 2 minuti. Si riprende solo a gruppo libero, entro 24 ore (`hol.pausa_max`), poi si chiude. In privato non serve e non c'è.

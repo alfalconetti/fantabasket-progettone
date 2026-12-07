@@ -15,7 +15,7 @@ Il bot dei giochi della lega. Ci giocano solo i 24 GM, in privato col bot e anch
 ## ↕️ Higher or lower
 
 Due giocatori: il primo col suo valore, il secondo coperto. Il valore del secondo è **più alto o più basso**?
-- Se indovini, il secondo diventa il primo, ne arriva uno nuovo coperto e la **serie** va avanti (➡️ Avanti).
+- Se indovini, il secondo diventa il primo, ne arriva uno nuovo coperto e la **serie** va avanti: la card passa subito alla domanda dopo, con in alto la fascia verde della risposta di prima (✅ GIUSTO · chi era, quanto e se più alto o più basso) e l'avviso «✅ Giusto! Serie N».
 - Al primo errore la partita finisce. Il **record** è la serie più lunga, uno per modalità.
 - A **pari valore** vanno bene tutte e due le risposte.
 - Un giocatore non torna finché non ne sono passati una quarantina.
@@ -33,6 +33,8 @@ Nella storica ci sono i giocatori di ieri e di oggi (dati Basketball-Reference d
 ### Regole
 
 - Una partita aperta per GM: se ne inizi un'altra, quella di prima si chiude (il record resta).
+- **Nel gruppo una partita alla volta per tutti, di qualsiasi gioco**, da solo o sfida: se c'è già quella di un altro, aspetta o gioca in privato. Una partita ferma da 2 minuti non blocca più; una sfida che nessuno accetta scade dopo 10 minuti.
+- **⏸️ Pausa** (Higher or lower nel gruppo): se devi staccare, metti in pausa. I bottoni spariscono e resta ▶️ Riprendi; la partita non blocca il gruppo e la serie resta. Riprendi solo quando nel gruppo non gioca nessuno, entro 24 ore (poi la partita si chiude). Iniziare un'altra partita chiude quella in pausa.
 - Nel gruppo i bottoni li può toccare solo chi ha iniziato la partita: la sua squadra è in alto nella card e sotto la foto («🎮 Gioca» e il nome della squadra). Nel gruppo si può toccare un bottone ogni **4 secondi** (per tutto il gruppo, è un limite di Telegram): se tocchi prima il bot te lo dice e il tocco non conta, riprova subito dopo. In privato col bot niente attese.
 
 ## ⚔️ 1 contro 1
@@ -53,33 +55,28 @@ Si sceglie il **livello**, cioè fra quali giocatori di quest'anno si pesca (sem
 
 | Livello | Fantamedia |
 |---|---|
-| 🟢 Facile | almeno 20 |
-| 🟡 Medio | almeno 14 |
-| 🟠 Difficile | almeno 10 |
+| 🟢 Facile | almeno 22 |
+| 🟡 Medio | almeno 17 |
+| 🟠 Difficile | almeno 12 |
 | 🔴 Impossibile | tutti |
 
 Ogni livello ha i suoi record, la sua classifica e le sue sfide. Una partita sono **3 giocatori**, uno dopo l'altro, ognuno con la sua card: la scheda di `/player` di un giocatore di
 quest'anno, coperta (nome e foto nascosti, gli altri campi col lucchetto). Gli indizi escono **da soli**, uno alla
-volta, e quelli appena usciti sono **bordati di verde**. I punti dei 3 giocatori **si sommano**.
+volta a gruppi (8 step), e quelli appena usciti sono **bordati di verde**. I punti dei 3 giocatori **si sommano**.
 
-| # | Indizio | Esce dopo | Punti |
+| # | Indizi | Esce dopo | Punti |
 |---|---|---|---|
-| 1 | Minuti | subito | 40 |
-| 2 | Punti | 8 s | 32 |
-| 3 | Rimbalzi | 8 s | 26 |
-| 4 | Assist | 8 s | 21 |
-| 5 | Stl, blk, to, 3pm, FG%, FT% | 8 s | 17 |
-| 6 | Stagione scorsa e carriera | 8 s | 14 |
-| 7 | Fantamedia | 8 s | 11 |
-| 8 | Ultime 5, migliore e peggiore | 8 s | 8 |
-| 9 | Età e posizioni | 15 s | 6 |
-| 10 | Contratto nel fantabasket | 15 s | 4 |
-| 11 | Ultime partite | 15 s | 3 |
-| 12 | Squadra NBA | 15 s | 2 |
-| 13 | Squadra del fantabasket | 15 s | 1 |
-| — | Tempo finito | 15 s | 0 |
+| 1 | Minuti e punti | subito | 30 |
+| 2 | Rimbalzi e assist | 6 s | 24 |
+| 3 | Stl, blk, to, 3pm, FG%, FT% | 6 s | 18 |
+| 4 | Stagione scorsa e carriera, ultime 5 (media e partite) | 8 s | 13 |
+| 5 | Fantamedia, migliore e peggiore | 12 s | 9 |
+| 6 | Età, posizioni e contratto | 10 s | 6 |
+| 7 | Squadra NBA | 10 s | 3 |
+| 8 | Squadra del fantabasket | 10 s | 1 |
+| — | Tempo finito | 10 s | 0 |
 
-- **Scrivi il nome in chat**, non serve rispondere alla card: basta il cognome (o nome e cognome). Il bot è tollerante: vanno bene gli errori di battitura (da 5 lettere uno, da 7 due, da 9 tre), il suono (Yokic = Jokic) e l'inizio del nome da 4 lettere (Dosu = Dosunmu). I messaggi che non sono un giocatore non contano; se il nome è di più giocatori il bot te lo dice e il tentativo non conta.
+- **Scrivi il nome in chat**, non serve rispondere alla card: basta il cognome (o nome e cognome). Il bot è tollerante: vanno bene gli errori di battitura (da 5 lettere uno, da 7 due, da 9 tre), il suono (Yokic = Jokic) e l'inizio del nome da 5 lettere (Dosun = Dosunmu). I messaggi che non sono un giocatore non contano; se il nome è di più giocatori il bot te lo dice e il tentativo non conta.
 - A fine partita (e a fine sfida) il bot scrive un messaggio in fondo alla chat col risultato e il bottone per rigiocare.
 - A ogni nome che scrivi il bot ti risponde: ❌ no (con i tentativi che restano), ↩️ già provato (non conta), ✅ giusto coi punti.
 - **3 tentativi** per giocatore: al terzo nome sbagliato quel giocatore vale 0. Con 🏳️ **Passo** lo salti (0 punti).

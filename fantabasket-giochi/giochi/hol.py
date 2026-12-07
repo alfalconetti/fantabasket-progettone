@@ -234,14 +234,24 @@ def _segna_record(uid: int, team_id: str | None, modo: str, serie: int) -> int:
 segna_record = _segna_record                  # per sfide.py
 
 
+def occupato(chat_id: int | None, uid: int | None = None) -> str | None:
+    """Nel gruppo una partita alla volta, di qualsiasi gioco (gruppo.py; v8.3.8 per Higher or lower, v8.3.9 per tutti)."""
+    import gruppo
+    return gruppo.occupato(chat_id, uid)
+
+
 def nuova(uid: int, team_id: str | None, modo: str, chat_id: int | None, seme: str | None = None) -> dict:
-    """Una partita nuova (quella aperta di prima si chiude: una per GM). → la riga della partita."""
+    """Una partita nuova (quella aperta di prima si chiude: una per GM; nel gruppo una alla volta). → la riga."""
     if modo not in MODI:
         raise Errore("Modalità sconosciuta.")
+    chi_c = occupato(chat_id, uid)
+    if chi_c:
+        import gruppo
+        raise Errore(gruppo.messaggio(chi_c))
     chiavi = sorted(giocatori(modo))
     if len(chiavi) < 2:
         raise Errore("Non ci sono abbastanza giocatori per questa modalità.")
-    db.q("UPDATE giochi_partite SET stato = 'abbandonata', finita = NOW() WHERE uid = %s AND stato = 'aperta'", (uid,))
+    db.q("UPDATE giochi_partite SET stato = 'abbandonata', finita = NOW() WHERE uid = %s AND stato IN ('aperta', 'in_pausa')", (uid,))
     seme = seme or secrets.token_hex(4)
     rng = random.Random(f"{seme}:0")
     a = rng.choice(chiavi)
@@ -268,6 +278,45 @@ def _controlla(p: dict | None, uid: int, fase: str) -> None:
         raise Errore("Questa partita è già andata avanti o è chiusa.")
 
 
+# v8.5.0 (Luca, 07/12: «evitare che si blocchi tutto il gruppo per uno che non può temporaneamente»): nel gruppo la
+# partita si mette in pausa (stato in_pausa): non blocca il gruppo (gruppo.occupato guarda solo le aperte) e non si
+# chiude dopo hol.gruppo_inattiva; si riprende solo a gruppo libero, entro hol.pausa_max secondi.
+
+def metti_in_pausa(pid: int, uid: int) -> dict:
+    p = partita(pid)
+    _controlla(p, uid, "domanda")
+    q = db.q("""UPDATE giochi_partite SET stato = 'in_pausa', aggiornata = NOW()
+                WHERE id = %s AND stato = 'aperta' AND fase = 'domanda' RETURNING *""", (pid,), one=True)
+    if not q:
+        raise Errore("Questa partita è già andata avanti o è chiusa.")
+    return q
+
+
+def togli_pausa(pid: int, uid: int) -> tuple[dict, bool]:
+    """→ (la partita, scaduta): scaduta = la pausa è durata più di hol.pausa_max e la partita si è chiusa."""
+    p = partita(pid)
+    if not p:
+        raise Errore("Partita non trovata.")
+    if int(p["uid"]) != int(uid):
+        raise Errore(f"È la partita di {config.nome(p['team_id'])}. Per giocare la tua: /giochi")
+    if p["stato"] != "in_pausa":
+        raise Errore("Questa partita non è in pausa (è ripresa o chiusa).")
+    q = db.q("""UPDATE giochi_partite SET stato = 'abbandonata', finita = NOW()
+                WHERE id = %s AND stato = 'in_pausa' AND aggiornata < NOW() - make_interval(secs => %s) RETURNING *""",
+             (pid, float(IMP.get("hol.pausa_max"))), one=True)
+    if q:
+        return q, True
+    import gruppo
+    chi_c = gruppo.occupato(p["chat_id"])            # anche una partita sua di un altro gioco
+    if chi_c:
+        raise Errore(f"Nel gruppo c'è una partita di {chi_c}: riprendi quando è finita.")
+    q = db.q("""UPDATE giochi_partite SET stato = 'aperta', aggiornata = NOW() WHERE id = %s AND stato = 'in_pausa'
+                RETURNING *""", (pid,), one=True)
+    if not q:
+        raise Errore("Questa partita non è in pausa (è ripresa o chiusa).")
+    return q, False
+
+
 def rispondi(pid: int, uid: int, verso: str) -> dict:
     """verso «su» (più alto) o «giu». → {"p", "giusto", "pari", "record"}."""
     p = partita(pid)
@@ -290,13 +339,27 @@ def rispondi(pid: int, uid: int, verso: str) -> dict:
     mosse.segna(GIOCO, q["modo"], "partita", pid, uid, q["team_id"], indizio=int(p["passo"]) + 1, bersaglio=p["b"],
                 risposta=verso, giusto=giusto)
     rec = _segna_record(uid, q["team_id"], q["modo"], q["serie"]) if q["serie"] else record(uid, q["modo"])
-    return {"p": q, "giusto": giusto, "pari": B["v"] == A["v"], "record": rec}
+    pari = B["v"] == A["v"]
+    if giusto:                                  # v8.4.0 (Luca, 07/12): niente «Avanti», subito la domanda dopo
+        alto, basso = ("più alta", "più bassa") if FEMMINILE[p["modo"]] else ("più alto", "più basso")
+        prima = (f"✅ PARI · {B['nome']} aveva lo stesso valore, {B['valore']}" if pari else
+                 f"✅ GIUSTO · {B['nome']} era {B['valore']} · {alto if B['v'] > A['v'] else basso}")
+        q = _passa(pid)
+        return {"p": q, "giusto": True, "pari": pari, "record": rec, "prima": prima}
+    return {"p": q, "giusto": giusto, "pari": pari, "record": rec}
 
 
 def avanti(pid: int, uid: int) -> dict:
-    """Dopo una risposta giusta: il secondo diventa il primo, uno nuovo coperto."""
+    """Il vecchio «➡️ Avanti» (le card mandate prima della v8.4.0): ora la risposta giusta passa da sola alla domanda
+    dopo, quindi qui di solito la partita è già andata avanti."""
     p = partita(pid)
     _controlla(p, uid, "avanti")
+    return _passa(pid)
+
+
+def _passa(pid: int) -> dict:
+    """Dopo una risposta giusta: il secondo diventa il primo, uno nuovo coperto."""
+    p = partita(pid)
     chiavi = sorted(giocatori(p["modo"]))
     visti = (list(p["visti"] or []) + [p["b"]])[-visti_max():] if visti_max() else []
     rng = random.Random(f"{p['seme']}:{p['passo'] + 1}")
@@ -407,6 +470,12 @@ def chi(p: dict) -> str:
 
 
 def didascalia(p: dict, esito: dict | None = None) -> str:
+    if p["stato"] == "in_pausa":
+        ore = float(IMP.get("hol.pausa_max")) / 3600
+        return (f"⏸️ {chi(p)} · in pausa · serie {p['serie']} · il gruppo è libero. Riprendi quando nel gruppo non gioca "
+                f"nessuno (entro {ore:g} {'ora' if ore == 1 else 'ore'})")
+    if p["stato"] == "abbandonata":
+        return f"🎮 {chi(p)} · partita chiusa · serie {p['serie']}"
     if esito and not esito["giusto"]:
         return f"🎮 {chi(p)} · serie finita a {p['serie']}"
     return f"🎮 Gioca {chi(p)} · serie {p['serie']}"
@@ -421,8 +490,10 @@ def carta(p: dict, esito: dict | None = None) -> dict:
     rec = esito["record"] if esito else max(record(p["uid"], p["modo"]), p["serie"])
     d = {"gioco": NOME, "modo": etichetta(p["modo"]), "serie": p["serie"], "record": rec, "chi": chi(p),
          "a": _scheda(A), "b": _scheda(B), "fonte": fonte(p["modo"])}
-    if not esito:
+    if not esito or esito.get("prima"):        # la domanda (dopo una risposta giusta con la fascia verde, v8.4.0)
         d["domanda"] = domanda(p["modo"], B["nome"])
+        if esito:
+            d["prima"] = esito["prima"]
         return d
     alto, basso = ("più alta", "più bassa") if FEMMINILE[p["modo"]] else ("più alto", "più basso")
     verso = alto if B["v"] > A["v"] else basso

@@ -194,7 +194,7 @@ async def prova():
     sfide.LOBBY, sfide.SECONDI, sfide.OGNI = 600, 30, 10
     await premi("qf:s:hol:attuale", GM, H.cb_menu)
     sid6 = db.q("SELECT id FROM giochi_sfide WHERE uid1 = %s AND fase = 'attesa'", (GM,), one=True)["id"]
-    await premi("qf:s:hol:attuale", GM2, H.cb_menu)
+    await premi("qf:s:hol:attuale", GM2, H.cb_menu, chat=-501)      # un altro gruppo: nel gruppo una alla volta (v8.3.8)
     sid8 = db.q("SELECT id FROM giochi_sfide WHERE uid1 = %s AND fase = 'attesa'", (GM2,), one=True)["id"]
     await premi(f"sf:ok:{sid8}", GM3, H.cb_sfida)
     for t in list(H._TASK):                       # il processo di prima muore: niente più tempo che gira

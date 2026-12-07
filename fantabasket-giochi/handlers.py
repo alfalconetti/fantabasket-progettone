@@ -5,7 +5,8 @@ guardia shared/solo_lega fa il resto (in privato solo GM, admin e dev; nei grupp
 Higher or lower si gioca anche nel gruppo: una partita per GM, i bottoni solo di chi l'ha iniziata.
 
 Bottoni: qf:home (menu), qf:g:GIOCO (scheda), qf:cls (classifiche); hol:n:MODO (partita nuova), hol:r:ID:su|giu
-(risposta), hol:a:ID (avanti dopo una risposta giusta).
+(risposta), hol:a:ID (il vecchio avanti: dalla v8.4.0 la risposta giusta passa da sola alla domanda dopo), hol:p:ID e
+hol:c:ID (⏸️ pausa e ▶️ riprendi, nel gruppo, v8.5.0).
 
 1 contro 1 (v8.1.0, sfide.py): nel gruppo la scheda di ogni gioco ha «⚔️ 1 contro 1» accanto a ogni modalità
 (qf:s:GIOCO:MODO, sfida aperta); sf:ok:ID accetta, sf:no:ID la ritira, sf:r:ID:ROUND:su|giu risponde. Il tempo
@@ -218,9 +219,12 @@ async def _nel_turno(chat_id) -> None:
 # ── higher or lower ────────────────────────────────────────────────────────────
 
 def tastiera(p: dict, esito: dict | None = None) -> InlineKeyboardMarkup:
-    if not esito:
+    if not esito or esito.get("prima"):                 # v8.4.0: dopo una giusta, subito i bottoni della domanda dopo
         su, giu = hol.bottoni_risposta(p["modo"])
-        return InlineKeyboardMarkup([[B(su, callback_data=f"hol:r:{p['id']}:su"), B(giu, callback_data=f"hol:r:{p['id']}:giu")]])
+        righe = [[B(su, callback_data=f"hol:r:{p['id']}:su"), B(giu, callback_data=f"hol:r:{p['id']}:giu")]]
+        if _in_gruppo(p.get("chat_id")):               # v8.5.0: la pausa, solo nel gruppo (in privato non blocca nessuno)
+            righe.append([B("⏸️ Pausa", callback_data=f"hol:p:{p['id']}")])
+        return InlineKeyboardMarkup(righe)
     if esito["giusto"]:
         return InlineKeyboardMarkup([[B("➡️ Avanti", callback_data=f"hol:a:{p['id']}")]])
     return InlineKeyboardMarkup([[B("🔁 Rigioca", callback_data=f"hol:n:{p['modo']}"), B("🎮 Giochi", callback_data="qf:home")]])
@@ -273,7 +277,7 @@ async def cb_hol(update, context):
     uid = q.from_user.id
     chat = q.message.chat_id
     prima = _PROSSIMO.get(int(chat), 0.0) if _in_gruppo(chat) else 0.0
-    if p[1] in ("n", "r", "a") and _prenota(chat, aspetta=False) is None:
+    if p[1] in ("n", "r", "a", "p", "c") and _prenota(chat, aspetta=False) is None:
         await q.answer(f"⏳ Nel gruppo un tocco ogni {_cd():g} secondi (limite di Telegram): riprova tra {_attesa(chat)}. "
                        "In privato col bot si gioca senza attese.", show_alert=False)
         return
@@ -293,6 +297,18 @@ async def cb_hol(update, context):
         elif p[1] == "a":
             partita, esito = await asyncio.to_thread(hol.avanti, pid, uid), None
             d = await asyncio.to_thread(hol.carta, partita)
+        elif p[1] in ("p", "c"):                        # v8.5.0: ⏸️ Pausa / ▶️ Riprendi: cambiano solo didascalia e bottoni
+            if p[1] == "p":
+                partita, scaduta = await asyncio.to_thread(hol.metti_in_pausa, pid, uid), False
+                kb, avviso = InlineKeyboardMarkup([[B("▶️ Riprendi", callback_data=f"hol:c:{pid}")]]), "⏸️ In pausa: il gruppo è libero"
+            else:
+                partita, scaduta = await asyncio.to_thread(hol.togli_pausa, pid, uid)
+                if scaduta:
+                    kb, avviso = tastiera(partita, {"giusto": False}), "⌛ La pausa è durata troppo: partita chiusa"
+                else:
+                    kb, avviso = tastiera(partita), "▶️ Si riprende"
+            await _modifica(lambda: q.edit_message_caption(caption=hol.didascalia(partita), reply_markup=kb), q, avviso)
+            return
         else:
             await q.answer()
             return
@@ -301,8 +317,9 @@ async def cb_hol(update, context):
         await q.answer(str(err), show_alert=True)
         return
     png = await _png(d)
+    avviso = f"✅ Giusto! Serie {partita['serie']}" if esito and esito.get("giusto") else None
     await _modifica(lambda: q.edit_message_media(InputMediaPhoto(io.BytesIO(png), caption=hol.didascalia(partita, esito)),
-                                              reply_markup=tastiera(partita, esito)), q)
+                                              reply_markup=tastiera(partita, esito)), q, avviso)
 
 
 def _secondi(err) -> float:
@@ -310,14 +327,14 @@ def _secondi(err) -> float:
     return float(r.total_seconds() if hasattr(r, "total_seconds") else r)
 
 
-async def _modifica(fare, q=None) -> None:
+async def _modifica(fare, q=None, avviso: str | None = None) -> None:
     """Modifica la card; se Telegram frena (RetryAfter: nei gruppi circa 20 modifiche al minuto, v8.1.1) aspetta e
     riprova, e a chi ha toccato lo dice. La risposta è già salvata: senza riprovare la partita restava ferma."""
     for prova in range(3):
         try:
             await fare()
             if q is not None:
-                await q.answer()
+                await q.answer(avviso)
             return
         except RetryAfter as err:
             sec = _secondi(err)
@@ -1011,7 +1028,7 @@ async def cmd_dev_giochi_imposta(update, context):
     parti = (msg.text or "").split(maxsplit=2)
     if len(parti) < 3:
         await msg.reply_text("Uso: /dev_giochi_imposta CHIAVE VALORE (es. hol.attuale.soglia_partite 0.25, "
-                             "player.tentativi 3, player.punti [40,32,26,21,17,14,11,8,6,4,3,2,1]). Le chiavi: /dev_giochi")
+                             "player.tentativi 3, player.punti [30,24,18,13,9,6,3,1]). Le chiavi: /dev_giochi")
         return
     try:
         v = IMP.imposta(parti[1], parti[2], update.effective_user.id)
@@ -1027,8 +1044,8 @@ def testo_guida_player() -> str:
     sec = IMP.get("player.indizi_secondi")
     pt = IMP.get("player.punti")
     livelli = ", ".join(PL.etichetta_modo(m).lower().replace(" · ", " ") for m in PL.MODI)
-    nomi = ", ".join(n.lower() for _k, n in PL.SEQUENZA)
-    ritmo = ("ogni " + "/".join(f"{x:g}" for x in sorted(set(sec))) + " secondi") if len(set(sec)) <= 3 else "a tempo"
+    nomi = "; ".join(n.lower() for _k, n in PL.sequenza())
+    ritmo = f"ogni {min(sec):g} secondi" if min(sec) == max(sec) else f"ogni {min(sec):g}-{max(sec):g} secondi"
     errori = "; ".join(f"da {da} lettere {e} {'errore' if e == 1 else 'errori'}" for da, e in IMP.get("player.fuzzy") if e)
     if IMP.get("player.fuzzy_inizio"):
         errori += f"; basta anche l'inizio del nome da {IMP.get('player.fuzzy_inizio')} lettere"
@@ -1054,7 +1071,8 @@ async def cmd_guida(update, context):
          "bene tutte e due. <b>Attuale</b>: la fantamedia di quest'anno, tra chi ha giocato almeno una parte delle "
          "partite della sua squadra. <b>Storica</b>: picco in carriera (la stagione migliore) o media in carriera, "
          "tra i giocatori di ieri e di oggi che sono stati più volte tra i migliori della loro stagione.\n"
-         "Si gioca in privato e anche nel gruppo: una partita alla volta, i bottoni sono di chi l'ha iniziata.\n\n"
+         "Si gioca in privato e anche nel gruppo; nel gruppo una partita alla volta per tutti, di qualsiasi gioco (da solo o sfida), i "
+         "bottoni sono di chi l'ha iniziata.\n\n"
          "⚔️ <b>1 contro 1</b> (solo nel gruppo): dalla scheda del gioco, «⚔️ 1 contro 1» accanto alla modalità. Il primo "
          f"GM che accetta gioca contro di te sulla stessa card: {sfide.secondi():g} secondi a round, si va avanti quando avete risposto "
          "tutti e due (chi non risponde sbaglia). Uno solo giusto: vince lui; tutti e due sbagliati: pari. La serie "

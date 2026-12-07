@@ -38,7 +38,7 @@ ora = datetime.now(timezone.utc)
 for i in range(10):
     db.q("""INSERT INTO nba_partite (espn_id, stagione, tipo, data_et, inizio, casa, trasferta, stato)
             VALUES (%s, %s, 2, %s, %s, 'GQA', 'GQB', 'STATUS_FINAL')""", (f"gq_p{i}", S, (ora - timedelta(days=20 - i)).date(), ora - timedelta(days=20 - i)))
-for nome, atl, fp in (("Gioco Uno", "gq1", 40), ("Gioco Due", "gq2", 30), ("Gioco Tre", "gq3", 30), ("Gioco Quattro", "gq4", 20)):
+for nome, atl, fp in (("Gioco Uno", "gq1", 40), ("Gioco Due", "gq2", 30), ("Gioco Tre", "gq3", 30), ("Gioco Quattro", "gq4", 22)):
     db.q("INSERT INTO giocatori (nome_bref, nome_common, nome_norm, espn_id, data_nascita) VALUES (%s, %s, %s, %s, '2000-03-14')",
          (nome, nome, nome.lower(), atl))
     db.q("INSERT INTO nba_atleti (atleta, nome, squadra) VALUES (%s, %s, 'GQA')", (atl, nome))
@@ -52,10 +52,10 @@ UNO, DUE, TRE, QUATTRO = ID["Gioco Uno"], ID["Gioco Due"], ID["Gioco Tre"], ID["
 ok(IMP.get("player.tentativi") == 3 and IMP.da_dove("player.tentativi") == "codice" and IMP.get("player.giocatori") == 3,
    "di partenza: 3 tentativi, 3 giocatori a partita")
 _os.makedirs(_os.path.dirname(_JSON), exist_ok=True)
-json.dump({"_commento": "prova", "player.tentativi": 4, "player.punti": [9] * 13, "sfide.secondi": "tanti", "chiave.strana": 1},
+json.dump({"_commento": "prova", "player.tentativi": 4, "player.punti": [9] * 8, "sfide.secondi": "tanti", "chiave.strana": 1},
           open(_JSON, "w"))
 IMP.svuota()
-ok(IMP.get("player.tentativi") == 4 and IMP.da_dove("player.tentativi") == "json" and IMP.get("player.punti") == [9] * 13
+ok(IMP.get("player.tentativi") == 4 and IMP.da_dove("player.tentativi") == "json" and IMP.get("player.punti") == [9] * 8
    and IMP.get("sfide.secondi") == 60, "il file vince sul codice; un valore sbagliato scritto a mano si ignora")
 IMP.imposta("player.tentativi", "2", 900)
 f = json.load(open(_JSON))
@@ -79,7 +79,8 @@ json.dump({"hol.visti": 9}, open(_JSON, "w"))
 ok(IMP.migra_dal_database() == ["player.tentativi"] and json.load(open(_JSON)) == {"hol.visti": 9, "player.tentativi": 5}
    and not db.q("SELECT 1 FROM giochi_impostazioni", one=True), "all'avvio i valori nel database di prima passano nel file (quelli già nel file restano)")
 _os.remove(_JSON); IMP.svuota()
-for k, v in (("player.punti", "[1,2,3]"), ("player.indizi_secondi", "[8,8]"), ("player.sfida.meglio_di", "2"),
+for k, v in (("player.punti", "[1,-2,3]"), ("player.indizi_secondi", "[8,0]"), ("player.sequenza", '[["Tutto", ["min"]]]'),
+             ("player.sequenza", '[["Uno", ["min", "pts"]], ["Due", ["min"]]]'), ("player.sfida.meglio_di", "2"),
              ("player.sfida.scelte", "[1,2]"), ("gruppo.cooldown", "-1"), ("sfide.lobby", "0"), ("player.giocatori", "0")):
     try:
         IMP.imposta(k, v, 900); _e = None
@@ -107,8 +108,8 @@ ok(PL.riconosci("Uni") == [] and PL.riconosci("Qtro") == [] and PL.riconosci("Ze
 # v8.3.7: più largo, basta una regola (suono, errori anche sul suono, somiglianza, inizio della parola)
 ok([g["id"] for g in PL.riconosci("Kuattro")] == [QUATTRO] and PL.suono("Kuattro") == PL.suono("Quattro") == "cuatro",
    "il suono: k/q = c, doppie singole")
-ok([g["id"] for g in PL.riconosci("Quat")] == [QUATTRO] and [g["id"] for g in PL.riconosci("Gioco Quat")] == [QUATTRO],
-   "l'inizio della parola da 4 lettere")
+ok([g["id"] for g in PL.riconosci("Quatt")] == [QUATTRO] and [g["id"] for g in PL.riconosci("Gioco Quatt")] == [QUATTRO]
+   and PL.riconosci("Quat") == [], "l'inizio della parola da 5 lettere (v8.3.8, Luca: 4 era rischioso)")
 ok(PL.suono("Yokic") == PL.suono("Jokic") and PL.distanza("yokic", "jokic") == 0 and PL.distanza("dosummu", "dosunmu") is not None,
    "Yokic = Jokic, Dosummu ≈ Dosunmu")
 IMP.imposta("player.fuzzy_inizio", "0", 900); IMP.imposta("player.fuzzy_suono", "false", 900)
@@ -130,24 +131,25 @@ ok(PL.distanza("dosomnu", "dosunmu") is not None and PL.distanza("dosommu", "dos
    "errori e somiglianza sui nomi; le parole della chat no")
 ok([g["id"] for g in PL.riconosci("Gioco Quatrot")] == [QUATTRO], "due errori su una parola di 7 lettere nel nome")
 _t = H.testo_guida_player()
-ok("40, 32, 26, 21, 17, 14, 11, 8, 6, 4, 3, 2, 1 punti" in _t and "facile fantamedia 20+" in _t and "ogni 8/15 secondi" in _t
-   and "3 tentativi" in _t and "inizio del nome da 4 lettere" in _t and "Yokic = Jokic" in _t, "/guida coi valori in vigore")
-IMP.imposta("player.tentativi", "2", 900); IMP.imposta("player.soglia_facile", "22", 900)
+ok("30, 24, 18, 13, 9, 6, 3, 1 punti" in _t and "facile fantamedia 22+" in _t and "ogni 6-12 secondi" in _t
+   and "minuti e punti; rimbalzi e assist" in _t
+   and "3 tentativi" in _t and "inizio del nome da 5 lettere" in _t and "Yokic = Jokic" in _t, "/guida coi valori in vigore")
+IMP.imposta("player.tentativi", "2", 900); IMP.imposta("player.soglia_facile", "21", 900)
 _t = H.testo_guida_player()
-ok("2 tentativi" in _t and "facile fantamedia 22+" in _t, "/guida segue il file")
+ok("2 tentativi" in _t and "facile fantamedia 21+" in _t, "/guida segue il file")
 IMP.imposta("player.tentativi", "default", 900); IMP.imposta("player.soglia_facile", "default", 900)
 ok(PL.riconosci("ok") == [] and PL.riconosci("no") == [] and PL.riconosci("ma dai che ridere oggi ahah") == []
    and PL.riconosci("/hol") == [] and PL.riconosci("x" * 50) == [], "i messaggi della chat che non sono nomi non contano")
 
-# ── i livelli (v8.3.0): facile 20+, medio 14+, difficile 10+, impossibile tutti ──
-ok(list(PL.MODI) == ["facile", "medio", "difficile", "impossibile"] and PL.etichetta_modo("facile") == "Facile · fantamedia 20+"
+# ── i livelli (v8.3.0; v8.5.0 Luca 07/12: facile 22+, medio 17+, difficile 12+), impossibile tutti ──
+ok(list(PL.MODI) == ["facile", "medio", "difficile", "impossibile"] and PL.etichetta_modo("facile") == "Facile · fantamedia 22+"
    and PL.etichetta_modo("impossibile") == "Impossibile · tutti", "quattro livelli")
-ok({UNO, DUE, TRE, QUATTRO} <= set(PL.giocatori("facile")) and all(x["fm"] >= 20 for x in PL.giocatori("facile").values())
-   and all(x["fm"] >= 14 for x in PL.giocatori("medio").values()) and len(PL.giocatori("impossibile")) >= len(PL.giocatori("difficile")) >= len(PL.giocatori("medio")) >= len(PL.giocatori("facile")),
+ok({UNO, DUE, TRE, QUATTRO} <= set(PL.giocatori("facile")) and all(x["fm"] >= 22 for x in PL.giocatori("facile").values())
+   and all(x["fm"] >= 17 for x in PL.giocatori("medio").values()) and len(PL.giocatori("impossibile")) >= len(PL.giocatori("difficile")) >= len(PL.giocatori("medio")) >= len(PL.giocatori("facile")),
    "i giocatori di ogni livello, per fantamedia")
 IMP.imposta("player.soglia_facile", "25", 900)
 ok(QUATTRO not in PL.giocatori("facile") and UNO in PL.giocatori("facile") and PL.etichetta_modo("facile") == "Facile · fantamedia 25+",
-   "la soglia dal file: Gioco Quattro (20) esce dal facile a 25")
+   "la soglia dal file: Gioco Quattro (22) esce dal facile a 25")
 IMP.imposta("player.soglia_facile", "default", 900)
 pm = PL.nuova(GM, "team01", 5, None, "medio")
 ok(pm["modo"] == "medio" and all(g in PL.giocatori("medio") for g in pm["stato_gioco"]["giocatori"]) and "medio" in PL.didascalia(pm)
@@ -162,8 +164,8 @@ ok(_e and "Livello" in _e, "livello sconosciuto")
 # ── la partita da solo, a più card ──
 p = PL.nuova(GM, "team01", GRUPPO, [UNO, DUE, TRE])
 d = PL.carta(p)
-ok(d["svelati"] == ["min"] and d["nuovo"] == "min" and d["indizio"] == 1 and d["punti"] == 40 and d["tentativi"] == "⬜ ⬜ ⬜"
-   and d["chi"] == "Alfa" and d["card"] == "1 / 3 · FACILE" and d["totale"] == 0 and "fine" not in d, "card 1 di 3, indizio 1: 40 punti, 3 tentativi")
+ok(d["svelati"] == ["min", "pts"] and d["nuovi"] == ["min", "pts"] and d["indizio"] == 1 and d["punti"] == 30 and d["tentativi"] == "⬜ ⬜ ⬜"
+   and d["chi"] == "Alfa" and d["card"] == "1 / 3 · FACILE" and d["totale"] == 0 and "fine" not in d, "card 1 di 3, step 1 (minuti e punti): 30 punti, 3 tentativi")
 ok(PL.immagine(d)[:4] == b"\x89PNG", "l'immagine della card coperta")
 if _o := _os.environ.get("PLAYER_PNG"): open(_o, "wb").write(PL.immagine(d))
 try:
@@ -173,7 +175,8 @@ except PL.Errore as err:
 ok(_e and "Alfa" in _e, f"nel gruppo una partita alla volta ({_e})")
 ok(PL.nuova(GM2, "team02", 5)["stato"] == "aperta", "in privato sì")
 p2 = PL.avanza(p["id"], 1)
-ok(p2["passo"] == 2 and PL.avanza(p["id"], 1) is None and PL.carta(p2)["punti"] == 32, "l'indizio dopo, una volta sola")
+ok(p2["passo"] == 2 and PL.avanza(p["id"], 1) is None and PL.carta(p2)["punti"] == 24 and PL.carta(p2)["nuovi"] == ["reb", "ast"]
+   and PL.carta(p2)["svelati"] == ["min", "pts", "reb", "ast"], "lo step dopo, una volta sola: due campi nuovi")
 ok(PL.prova(p["id"], GM, "ciao a tutti") is None and PL.prova(p["id"], GM2, "Gioco Uno") is None, "chat e messaggi degli altri: niente")
 r = PL.prova(p["id"], GM, "Gioco")
 ok(r and r["ambiguo"] and PL.partita(p["id"])["errori"] == 0, "più giocatori: lo si dice, il tentativo non conta")
@@ -182,48 +185,60 @@ ok(not r["giusto"] and r["p"]["errori"] == 1 and PL.tentativi_txt(r["p"]) == "�
 ok(PL.prova(p["id"], GM, "gioco due").get("gia") and PL.partita(p["id"])["errori"] == 1, "lo stesso nome sbagliato due volte non conta")
 r = PL.prova(p["id"], GM, "Gioco Uno")
 q = r["p"]
-ok(r["giusto"] and r["punti"] == 32 and q["stato"] == "aperta" and q["fase"] == "pausa" and q["serie"] == 32
-   and q["stato_gioco"]["punti"] == [32] and q["stato_gioco"]["esiti"] == ["giusto"], "card 1 giusta al 2° indizio: 32, poi la pausa")
+ok(r["giusto"] and r["punti"] == 24 and q["stato"] == "aperta" and q["fase"] == "pausa" and q["serie"] == 24
+   and q["stato_gioco"]["punti"] == [24] and q["stato_gioco"]["esiti"] == ["giusto"], "card 1 giusta al 2° indizio: 24, poi la pausa")
 dq = PL.carta(q)
-ok(dq["fine"]["testo"] == "✅ Era Gioco Uno · +32 punti al 2° indizio" and dq["card"] == "1 / 3 · FACILE" and dq["totale"] == 32
+ok(dq["fine"]["testo"] == "✅ Era Gioco Uno · +24 punti al 2° indizio" and dq["card"] == "1 / 3 · FACILE" and dq["totale"] == 24
    and PL.tentativi_txt(q) == "❌ ✅ ⬜" and "tra poco il giocatore 2 di 3" in PL.didascalia(q), "la card 1 finita: la soluzione")
 ok(PL.prova(p["id"], GM, "Gioco Due") is None and PL.prossima_card(p["id"])["a"] == str(DUE), "in pausa i nomi non contano; poi la card 2")
 q = PL.partita(p["id"])
 ok(q["passo"] == 1 and q["errori"] == 0 and q["visti"] == [] and q["message_id"] is None and PL.carta(q)["card"] == "2 / 3 · FACILE"
-   and PL.carta(q)["totale"] == 32, "card 2: si riparte dal primo indizio, tentativi nuovi, messaggio nuovo")
+   and PL.carta(q)["totale"] == 24, "card 2: si riparte dal primo indizio, tentativi nuovi, messaggio nuovo")
 for n in ("Gioco Uno", "Gioco Tre", "Gioco Quattro"):
     r = PL.prova(p["id"], GM, n)
 ok(r["fine_card"] and r["p"]["fase"] == "pausa" and r["p"]["stato_gioco"]["esiti"] == ["giusto", "tentativi"]
    and PL.fine_card_txt(r["p"])["testo"] == "❌ Tentativi finiti · era Gioco Due", "card 2: tre errori, 0 punti, si va avanti")
 PL.prossima_card(p["id"])
 q = PL.passo_card(p["id"], GM)
-ok(q["stato"] == "finita" and q["fase"] == "fine" and q["serie"] == 32 and q["stato_gioco"]["esiti"] == ["giusto", "tentativi", "passo"]
-   and PL.record(GM) == 32 and "32 + 0 + 0 = 32 punti" in PL.didascalia(q), "card 3: passo; la partita finisce, 32 + 0 + 0, record")
+ok(q["stato"] == "finita" and q["fase"] == "fine" and q["serie"] == 24 and q["stato_gioco"]["esiti"] == ["giusto", "tentativi", "passo"]
+   and PL.record(GM) == 24 and "24 + 0 + 0 = 24 punti" in PL.didascalia(q), "card 3: passo; la partita finisce, 24 + 0 + 0, record")
 ok(PL.fine_card_txt(q)["testo"] == "🏳️ Passo · era Gioco Tre", "la fascia del passo")
 # tempo finito
 p = PL.nuova(GM, "team01", GRUPPO, [UNO])
-for k in range(1, 13):
+for k in range(1, 8):
     PL.avanza(p["id"], k)
 q = PL.partita(p["id"])
-ok(q["passo"] == 13 and PL.carta(q)["svelati"][-1] == "fanta" and PL.carta(q)["punti"] == 1, "ultimo indizio: la squadra del fantabasket, 1 punto")
-q = PL.avanza(p["id"], 13)
+_dq = PL.carta(q)
+ok(q["passo"] == 8 and _dq["nuovi"] == ["fanta"] and sorted(_dq["svelati"]) == sorted(IMP.CAMPI) and _dq["punti"] == 1,
+   "ultimo step: la squadra del fantabasket, 1 punto, tutti i campi scoperti")
+q = PL.avanza(p["id"], 8)
 ok(q["stato"] == "finita" and q["stato_gioco"]["esiti"] == ["tempo"] and "Tempo finito" in PL.fine_card_txt(q)["testo"], "dopo l'ultimo: tempo finito")
-ok([x[0] for x in PL.SEQUENZA] == ["min", "pts", "reb", "ast", "resto", "storico", "fm", "forma", "eta", "contratto", "ultime", "nba", "fanta"]
-   and IMP.get("player.punti") == [40, 32, 26, 21, 17, 14, 11, 8, 6, 4, 3, 2, 1] and IMP.get("player.indizi_secondi") == [8] * 7 + [15] * 6,
-   "la sequenza, i punti e il ritmo decisi (8 secondi fino alla fantamedia, poi 15)")
+ok([c for c, _n in PL.sequenza()] == [["min", "pts"], ["reb", "ast"], ["resto"], ["storico", "u5", "ultime"], ["fm", "mp"],
+                                      ["eta", "contratto"], ["nba"], ["fanta"]]
+   and IMP.get("player.punti") == [30, 24, 18, 13, 9, 6, 3, 1] and IMP.get("player.indizi_secondi") == [6, 6, 8, 12, 10, 10, 10, 10],
+   "v8.5.0: gli 8 step, i punti e il ritmo decisi (Luca 07/12)")
+# v8.5.0: la sequenza dal file; punti e secondi della lunghezza sbagliata non rompono
+IMP.imposta("player.sequenza", '[["Tutto il resto", ["min","pts","reb","ast","resto","storico","u5","ultime","fm","mp","eta","contratto"]], '
+                               '["Le squadre", ["nba","fanta"]]]', 900)
+ok(PL.n_step() == 2 and PL.punti(2) == 24 and PL.secondi(0) == 6 and PL.nome_step(2) == "Le squadre",
+   "sequenza a 2 step: punti e secondi della lunghezza sbagliata, si prende quello che c'è")
+IMP.imposta("player.punti", "[5,1]", 900)
+ok(PL.punti(1) == 5 and PL.punti(2) == 1, "e coi punti giusti per 2 step")
+IMP.imposta("player.sequenza", "default", 900); IMP.imposta("player.punti", "default", 900)
+ok(PL.n_step() == 8 and PL.punti(1) == 30, "tornati di partenza")
 c = PL.classifica()
-ok(c and c[0]["team_id"] == "team01" and c[0]["record"] == 32 and c[0]["totale"] == 32 and PL.classifica("medio") == [],
+ok(c and c[0]["team_id"] == "team01" and c[0]["record"] == 24 and c[0]["totale"] == 24 and PL.classifica("medio") == [],
    "classifica per livello: record e totale")
 t = H.testo_classifiche()
-ok("🕵️ <b>Indovina il /player</b>" in t and "Alfa · <b>32</b> · totale 32" in t and t.count("1 contro 1") == 2
-   and "<i>Facile · fantamedia 20+</i>" in t and "<i>Impossibile · tutti</i>" in t, "/classifica_giochi: il gioco nuovo, i livelli, le sfide")
+ok("🕵️ <b>Indovina il /player</b>" in t and "Alfa · <b>24</b> · totale 24" in t and t.count("1 contro 1") == 2
+   and "<i>Facile · fantamedia 22+</i>" in t and "<i>Impossibile · tutti</i>" in t, "/classifica_giochi: il gioco nuovo, i livelli, le sfide")
 t, kb = H.scheda("player", GM, True)
 ok(kb.inline_keyboard[0][0].callback_data == "player:n:facile" and kb.inline_keyboard[0][1].callback_data == "qf:s:player:facile"
-   and [r[0].callback_data for r in kb.inline_keyboard[:4]] == [f"player:n:{m}" for m in PL.MODI] and kb.inline_keyboard[0][0].text == "Facile · fantamedia 20+",
+   and [r[0].callback_data for r in kb.inline_keyboard[:4]] == [f"player:n:{m}" for m in PL.MODI] and kb.inline_keyboard[0][0].text == "Facile · fantamedia 22+",
    "scheda nel gruppo: i quattro livelli, ⚔️ 1 contro 1 per livello")
 ok("indovina" in {x.command for x in comandi.liste_comandi()["gm"]}, "il comando /indovina")
 # impostazioni che cambiano il gioco
-IMP.imposta("player.giocatori", "2", 900); IMP.imposta("player.tentativi", "1", 900); IMP.imposta("player.punti", "[50,1,1,1,1,1,1,1,1,1,1,1,1]", 900)
+IMP.imposta("player.giocatori", "2", 900); IMP.imposta("player.tentativi", "1", 900); IMP.imposta("player.punti", "[50,1,1,1,1,1,1,1]", 900)
 p = PL.nuova(GM, "team01", GRUPPO)
 r = PL.prova(p["id"], GM, "Gioco Uno" if p["a"] != str(UNO) else "Gioco Due")
 ok(len(p["stato_gioco"]["giocatori"]) == 2 and r["fine_card"] and PL.carta(PL.partita(p["id"]))["card"] == "1 / 2 · FACILE", "dal bot: 2 giocatori, 1 tentativo")

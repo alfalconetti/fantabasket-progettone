@@ -1,7 +1,7 @@
 // Indovina il /player (QF Games, v8.2.0, Luca 06/12; mockup approvato): la scheda di /player (una copia di
 // shared/giocatore.typ, stessi colori e posti, così i GM la riconoscono: se cambia quella, va cambiata anche questa)
 // con nome e foto coperti e gli indizi che si scoprono uno alla volta (dati.svelati: le chiavi degli indizi usciti;
-// dati.nuovo: l'ultimo, bordato di verde); sopra la striscia di QF Games con chi gioca, indizio, punti e tentativi;
+// dati.nuovi: i campi dello step appena uscito, bordati di verde, v8.5.0); sopra la striscia di QF Games con chi gioca, indizio, punti e tentativi;
 // a partita finita (dati.fine) la fascia verde o rossa e la scheda tutta scoperta.
 #let d = json(bytes(sys.inputs.at("dati")))
 #let viola = rgb("#5F01D1")
@@ -35,7 +35,7 @@
 #let su(k) = fine != none or k in sv
 // le caselle dell'indizio appena uscito: bordo verde (Luca, 06/12: «altrimenti ci si perde»); outset, così non cambiano misura
 #let verde = rgb("#22C55E")
-#let nuovo(k) = fine == none and d.at("nuovo", default: none) == k
+#let nuovo(k) = fine == none and k in d.at("nuovi", default: ())     // v8.5.0: uno step scopre più campi
 #let evid(k, corpo, r: 6pt) = if nuovo(k) { box(stroke: 2.4pt + verde, radius: r + 1pt, outset: 2pt, corpo) } else { corpo }
 #let rosso = rgb("#D7182A")
 #let nero = rgb("#17100F")
@@ -105,7 +105,7 @@
       text(6.5pt, fill: if acceso { viola_scuro.transparentize(25%) } else { white.transparentize(30%) })[#r.s]))
   #grid(columns: (1fr,) * calc.max(d.riquadri.len(), 4), column-gutter: 6pt,
     ..d.riquadri.enumerate().map(((i, r)) => {
-      let k = if i == 0 { "fm" } else if i == 1 { "min" } else { "forma" }
+      let k = if i == 0 { "fm" } else if i == 1 { "min" } else if i == 2 { "u5" } else { "mp" }   // v8.5.0: ultime 5 e migliore/peggiore separati
       if su(k) { evid(k, riquadro(r, i == 0)) } else { box(width: 100%, height: 41pt, radius: 6pt, fill: white.transparentize(88%),
         stroke: (paint: white.transparentize(60%), dash: "dashed", thickness: 0.7pt), inset: (x: 9pt, y: 6pt),
         stack(spacing: 8pt, text(6.5pt, weight: "bold", fill: white.transparentize(30%), tracking: 0.6pt)[#upper(r.t)], align(center, text(11pt)[🔒]))) }

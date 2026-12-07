@@ -21,7 +21,13 @@ import db
 
 logger = logging.getLogger(__name__)
 
-N_INDIZI = 13            # Indovina il /player: gli indizi della card (giochi/player.SEQUENZA)
+# Indovina il /player: i campi della card che si scoprono (giochi/player.typ), da mettere tutti in player.sequenza
+CAMPI = ("min", "pts", "reb", "ast", "resto", "storico", "u5", "ultime", "fm", "mp", "eta", "contratto", "nba", "fanta")
+# v8.5.0 (Luca, 07/12: 13 indizi «troppo difficile, noioso»): 8 step, i campi accorpati
+SEQUENZA = [["Minuti e punti", ["min", "pts"]], ["Rimbalzi e assist", ["reb", "ast"]],
+            ["Il resto delle 9 categorie", ["resto"]], ["Stagione scorsa, carriera e ultime 5", ["storico", "u5", "ultime"]],
+            ["Fantamedia, migliore e peggiore", ["fm", "mp"]], ["Età, posizioni e contratto", ["eta", "contratto"]],
+            ["Squadra NBA", ["nba"]], ["Squadra del fantabasket", ["fanta"]]]
 
 # chiave: (valore di partenza, tipo, descrizione)
 DEFAULT = {
@@ -34,28 +40,35 @@ DEFAULT = {
                           "Higher or lower, storica: [ultima stagione della fascia (anno di fine), top N]: fino al "
                           "2004-05 top 30, poi fino al 2014-15 top 50, fino al 2019-20 top 100, dopo top 150"),
     "hol.visti": (40, "intero0", "Higher or lower: quanti giocatori già usciti non tornano nella stessa partita"),
+    "hol.gruppo_inattiva": (120, "secondi", "Higher or lower nel gruppo (una partita alla volta): dopo quanti secondi "
+                                            "senza mosse una partita da solo non blocca più gli altri (e si chiude)"),
+    "hol.pausa_max": (86400, "secondi", "Higher or lower nel gruppo: quanto può restare in pausa una partita (⏸️, v8.5.0) "
+                                        "prima di chiudersi (86400 = 24 ore)"),
     "gruppo.cooldown": (4, "secondi0", "Nei gruppi: secondi minimi tra un aggiornamento e l'altro delle card (limite di "
                                        "Telegram, circa 20 al minuto per gruppo); 0 = nessun limite"),
     "sfide.secondi": (60, "secondi", "1 contro 1 di Higher or lower: secondi per rispondere a ogni round"),
     "sfide.conto_ogni": (10, "secondi", "1 contro 1: ogni quanti secondi si aggiorna il conto alla rovescia"),
     "sfide.lobby": (600, "secondi", "1 contro 1 (tutti i giochi): secondi per accettare una sfida aperta, poi scade"),
     "sfide.pausa": (4, "secondi0", "1 contro 1 di Higher or lower: secondi con la risposta in vista prima del round dopo"),
-    "player.indizi_secondi": ([8] * 7 + [15] * 6, "lista_secondi",
-                              "Indovina il /player: secondi dopo ognuno dei 13 indizi prima del successivo (l'ultimo: "
-                              "prima del tempo finito)"),
-    "player.punti": ([40, 32, 26, 21, 17, 14, 11, 8, 6, 4, 3, 2, 1], "lista_punti",
-                     "Indovina il /player: punti se indovini al 1°, 2°, … 13° indizio"),
-    "player.soglia_facile": (20, "numero0", "Indovina il /player, livello facile: fantamedia minima dei giocatori"),
-    "player.soglia_medio": (14, "numero0", "Indovina il /player, livello medio: fantamedia minima dei giocatori"),
-    "player.soglia_difficile": (10, "numero0", "Indovina il /player, livello difficile: fantamedia minima (impossibile: "
+    "player.sequenza": (SEQUENZA, "sequenza",
+                        "Indovina il /player: gli step, ognuno [nome, [campi]]; i campi (" + ", ".join(CAMPI) + ") tutti, una "
+                        "volta sola. Se cambi il numero degli step cambia anche player.punti e player.indizi_secondi"),
+    "player.indizi_secondi": ([6, 6, 8, 12, 10, 10, 10, 10], "lista_secondi",
+                              "Indovina il /player: secondi dopo ogni step prima del successivo (l'ultimo: prima del tempo "
+                              "finito), uno per step di player.sequenza"),
+    "player.punti": ([30, 24, 18, 13, 9, 6, 3, 1], "lista_punti",
+                     "Indovina il /player: punti se indovini al 1°, 2°, … step, uno per step di player.sequenza"),
+    "player.soglia_facile": (22, "numero0", "Indovina il /player, livello facile: fantamedia minima dei giocatori"),
+    "player.soglia_medio": (17, "numero0", "Indovina il /player, livello medio: fantamedia minima dei giocatori"),
+    "player.soglia_difficile": (12, "numero0", "Indovina il /player, livello difficile: fantamedia minima (impossibile: "
                                                "tutti, sempre col 20% delle partite)"),
     "player.fuzzy": ([[5, 1], [7, 2], [9, 3]], "fuzzy", "Indovina il /player, errori di battitura: [da quante lettere, "
                                                         "errori ammessi] (lettere sbagliate, mancanti, in più o scambiate, "
                                                         "anche sul suono); sotto le 4 lettere solo parole esatte"),
     "player.fuzzy_somiglianza": (0.75, "soglia01", "Indovina il /player: somiglianza di difflib (0-1) che basta per una "
                                                    "parola da 5 lettere; 0 = regola spenta"),
-    "player.fuzzy_inizio": (4, "intero0", "Indovina il /player: da quante lettere vale l'inizio di una parola del nome "
-                                          "(«Dosu» → Dosunmu); 0 = regola spenta"),
+    "player.fuzzy_inizio": (5, "intero0", "Indovina il /player: da quante lettere vale l'inizio di una parola del nome "
+                                          "(«Dosun» → Dosunmu); 0 = regola spenta"),
     "player.fuzzy_suono": (True, "si_no", "Indovina il /player: confronta anche il suono (k/c, y/j/i, w/v, ph/f, z/x/s, "
                                           "doppie): «Yokic» = Jokic"),
     "player.tentativi": (3, "intero1", "Indovina il /player: tentativi per ogni giocatore"),
@@ -186,12 +199,20 @@ def _valida(chiave: str, v):
             raise Errore("serve una lista di numeri dispari, es. [1,3,5]")
         return sorted(set(v))
     if tipo == "lista_secondi":
-        if not isinstance(v, list) or len(v) != N_INDIZI or not all(_num(x) and x > 0 for x in v):
-            raise Errore(f"servono {N_INDIZI} secondi maggiori di 0, uno per indizio")
+        if not isinstance(v, list) or not v or not all(_num(x) and x > 0 for x in v):
+            raise Errore("serve una lista di secondi maggiori di 0, uno per step, es. [6,6,8,12,10,10,10,10]")
         return v
     if tipo == "lista_punti":
-        if not isinstance(v, list) or len(v) != N_INDIZI or not all(_int(x) and x >= 0 for x in v):
-            raise Errore(f"servono {N_INDIZI} punti interi da 0 in su, uno per indizio")
+        if not isinstance(v, list) or not v or not all(_int(x) and x >= 0 for x in v):
+            raise Errore("serve una lista di punti interi da 0 in su, uno per step, es. [30,24,18,13,9,6,3,1]")
+        return v
+    if tipo == "sequenza":
+        if (not isinstance(v, list) or not v or not all(isinstance(x, list) and len(x) == 2 and isinstance(x[0], str)
+                                                        and x[0].strip() and isinstance(x[1], list) and x[1] for x in v)):
+            raise Errore('servono step [nome, [campi]], es. [["Minuti e punti", ["min", "pts"]], …]')
+        campi = [c for x in v for c in x[1]]
+        if sorted(campi) != sorted(CAMPI):
+            raise Errore("i campi vanno messi tutti, una volta sola: " + ", ".join(CAMPI))
         return v
     if tipo == "soglia01":
         if not _num(v) or not 0 <= v <= 1:

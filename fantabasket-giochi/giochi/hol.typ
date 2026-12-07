@@ -57,6 +57,12 @@
   ]
 ]
 
+// v8.4.0: niente più «Avanti» dopo una risposta giusta: la card passa subito alla domanda dopo, con la fascia verde
+// della risposta di prima (dati.prima: «✅ GIUSTO · Nome era 31,50 · più alta»)
+#let prima = dati.at("prima", default: none)
+#if prima != none {
+  block(width: 100%, fill: verde, inset: (x: 18pt, y: 8pt), align(center, text(11pt, weight: "bold", fill: white)[#prima]))
+}
 #let fondo_b = if esito == "giusto" { verde } else if esito == "sbagliato" { nero2 } else { nero2 }
 #block(width: 100%)[
   #grid(columns: (1fr, 1fr), column-gutter: 0pt,

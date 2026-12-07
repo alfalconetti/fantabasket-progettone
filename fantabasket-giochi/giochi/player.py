@@ -2,10 +2,10 @@
 🕵️ Indovina il /player (v8.2.0, Luca 06/12; mockup approvato): la scheda di /player di un giocatore coperta, gli
 indizi si scoprono da soli a tempo; si scrive il nome in chat, prima lo indovini più punti prendi.
 
-- Indizi (SEQUENZA), uno alla volta: minuti, punti, rimbalzi, assist, il resto delle 9 categorie, stagione scorsa e
-  carriera, fantamedia, ultime 5 con migliore e peggiore, età e posizioni, contratto, ultime partite, squadra NBA,
-  squadra del fantabasket; poi tempo finito. Secondi tra un indizio e l'altro: player.indizi_secondi (8 fino alla
-  fantamedia, poi 15). Punti: player.punti (40, 32, 26, 21, 17, 14, 11, 8, 6, 4, 3, 2, 1).
+- Indizi a step (player.sequenza, v8.5.0: 8 step invece di 13 indizi), uno alla volta: minuti e punti; rimbalzi e
+  assist; il resto delle 9 categorie; stagione scorsa, carriera e ultime 5 (media e partite); fantamedia, migliore e
+  peggiore; età, posizioni e contratto; squadra NBA; squadra del fantabasket; poi tempo finito. Secondi tra uno step
+  e l'altro: player.indizi_secondi (6, 6, 8, 12, 10, 10, 10, 10). Punti: player.punti (30, 24, 18, 13, 9, 6, 3, 1).
 - **Una partita = player.giocatori card** (v8.3.0, Luca 06/12: 3, ognuna un giocatore diverso, ognuna un messaggio):
   i punti della partita sono la somma; una card non indovinata vale 0 e si passa alla prossima (dopo player.pausa
   secondi con la soluzione). Record = la partita migliore; in classifica anche il totale di tutte le partite.
@@ -18,7 +18,7 @@ indizi si scoprono da soli a tempo; si scrive il nome in chat, prima lo indovini
   arriva prima a meglio_di//2+1 card, o l'altro se uno si arrende. Stato in giochi_sfide (gioco «player»).
 - Giocatori: quelli della modalità attuale di Higher or lower (anagrafica con ESPN, almeno il 20% delle partite),
   filtrati per livello (v8.3.0, Luca 06/12: «è troppo difficile, vanno messe delle modalità»): facile fantamedia almeno
-  player.soglia_facile (20), medio almeno player.soglia_medio (14), difficile almeno player.soglia_difficile (10),
+  player.soglia_facile (22), medio almeno player.soglia_medio (17), difficile almeno player.soglia_difficile (12),
   impossibile tutti. Ogni livello ha record, classifica e sfide sue.
 - Nel gruppo **una partita alla volta** di questo gioco (da solo o sfida): le card si aggiornano ogni pochi secondi e
   Telegram ha un limite per gruppo.
@@ -30,6 +30,7 @@ passaggio, serie = punti fatti, stato_gioco = {giocatori, punti, esiti}; fase «
 (la soluzione in vista, poi la card dopo). Il tempo lo tiene handlers.py e dopo un riavvio riprende (riprendi).
 """
 import difflib
+import logging
 import json
 import os
 import random
@@ -64,25 +65,54 @@ def etichetta_modo(modo: str) -> str:
 TPL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "player.typ")
 
 # (chiave nella card, nome dell'indizio); i secondi e i punti sono nelle impostazioni
-SEQUENZA = [("min", "Minuti"), ("pts", "Punti"), ("reb", "Rimbalzi"), ("ast", "Assist"),
-            ("resto", "Il resto delle 9 categorie"), ("storico", "Stagione scorsa e carriera"), ("fm", "Fantamedia"),
-            ("forma", "Ultime 5, migliore e peggiore"), ("eta", "Età e posizioni"), ("contratto", "Contratto"),
-            ("ultime", "Ultime partite"), ("nba", "Squadra NBA"), ("fanta", "Squadra del fantabasket")]
+# v8.5.0: gli step (player.sequenza, Luca 07/12: da 13 indizi a 8, i campi accorpati); ogni step scopre più campi
 SECONDI_PROVA = None             # le prove accorciano i tempi (un numero per tutti gli indizi)
 PAUSA_PROVA = None               # e la pausa tra una card e l'altra
+
+logger = logging.getLogger(__name__)
 
 
 class Errore(Exception):
     pass
 
 
+def sequenza() -> list[tuple[list[str], str]]:
+    """Gli step: [(campi, nome)]."""
+    return [(list(campi), nome) for nome, campi in IMP.get("player.sequenza")]
+
+
+def n_step() -> int:
+    return len(IMP.get("player.sequenza"))
+
+
+_AVVISATI: set = set()
+
+
+def _per_step(chiave: str, i: int):
+    """Il valore dello step i (da 0) di player.punti o player.indizi_secondi. Se la lista non ha un valore per step
+    (cambiata la sequenza e non lei) vale quella di partenza, se ha la lunghezza giusta, altrimenti l'ultimo valore."""
+    lst, n = IMP.get(chiave), n_step()
+    if len(lst) != n:
+        if (chiave, len(lst), n) not in _AVVISATI:          # una volta sola, non a ogni card
+            _AVVISATI.add((chiave, len(lst), n))
+            logger.warning("%s ha %d valori ma gli step sono %d", chiave, len(lst), n)
+        if len(IMP.DEFAULT[chiave][0]) == n:
+            lst = IMP.DEFAULT[chiave][0]
+    return lst[max(0, min(i, len(lst) - 1))]
+
+
 def secondi(i: int) -> float:
-    """Secondi dopo l'indizio i (da 0) prima del successivo."""
-    return SECONDI_PROVA if SECONDI_PROVA is not None else float(IMP.get("player.indizi_secondi")[i])
+    """Secondi dopo lo step i (da 0) prima del successivo."""
+    return SECONDI_PROVA if SECONDI_PROVA is not None else float(_per_step("player.indizi_secondi", i))
 
 
 def punti(passo: int) -> int:
-    return int(IMP.get("player.punti")[passo - 1])
+    return int(_per_step("player.punti", passo - 1))
+
+
+def nome_step(passo: int) -> str:
+    seq = sequenza()
+    return seq[max(0, min(passo, len(seq)) - 1)][1]
 
 
 def pausa() -> float:
@@ -266,19 +296,9 @@ def classifica(modo: str = MODO_BASE, quanti: int = 10) -> list[dict]:
 
 
 def occupato(chat_id: int, uid: int | None = None) -> str | None:
-    """Nel gruppo una partita alla volta di questo gioco (da solo o sfida): → chi la sta giocando, o None."""
-    if int(chat_id) >= 0:
-        return None
-    p = db.q("""SELECT * FROM giochi_partite WHERE gioco = %s AND chat_id = %s AND stato = 'aperta'
-                ORDER BY id DESC LIMIT 1""", (GIOCO, chat_id), one=True)
-    if p and (uid is None or int(p["uid"]) != int(uid)):
-        return chi(p)
-    s = db.q("""SELECT * FROM giochi_sfide WHERE gioco = %s AND chat_id = %s AND fase IN ('attesa', 'domanda', 'rivelata')
-                ORDER BY id DESC LIMIT 1""", (GIOCO, chat_id), one=True)
-    if s:
-        from sfide import nome
-        return f"{nome(s['uid1'], s['team1'])}" + (f" e {nome(s['uid2'], s['team2'])} (sfida)" if s["uid2"] else " (sfida)")
-    return None
+    """Nel gruppo una partita alla volta, di qualsiasi gioco (gruppo.py, v8.3.9)."""
+    import gruppo
+    return gruppo.occupato(chat_id, uid)
 
 
 def _ultimi(uid: int) -> set[int]:
@@ -298,11 +318,12 @@ def nuova(uid: int, team_id: str | None, chat_id: int, gids: list[int] | None = 
         raise Errore("Livello sconosciuto.")
     chi_c = occupato(chat_id, uid)
     if chi_c:
-        raise Errore(f"Nel gruppo c'è già una partita di {chi_c}: aspetta che finisca (o gioca in privato col bot).")
+        import gruppo
+        raise Errore(gruppo.messaggio(chi_c))
     n = int(IMP.get("player.giocatori"))
     gids = gids or _pesca(n, _ultimi(uid), random.Random(secrets.token_hex(4)), modo)
     st = {"giocatori": gids, "punti": [], "esiti": []}
-    db.q("UPDATE giochi_partite SET stato = 'abbandonata', finita = NOW() WHERE uid = %s AND stato = 'aperta'", (uid,))
+    db.q("UPDATE giochi_partite SET stato = 'abbandonata', finita = NOW() WHERE uid = %s AND stato IN ('aperta', 'in_pausa')", (uid,))
     return db.q("""INSERT INTO giochi_partite (gioco, modo, uid, team_id, chat_id, seme, a, b, visti, passo, fase,
                                                errori, scadenza, battito, stato_gioco)
                    VALUES (%s, %s, %s, %s, %s, '', %s, '', '[]', 1, 'domanda', 0,
@@ -368,7 +389,7 @@ def avanza(pid: int, passo: int) -> dict | None:
     p = partita(pid)
     if not p or p["stato"] != "aperta" or p["fase"] != "domanda" or int(p["passo"]) != int(passo):
         return None
-    if passo >= len(SEQUENZA):
+    if passo >= n_step():
         return _chiudi_card(p, "tempo", 0)
     return db.q("""UPDATE giochi_partite SET passo = passo + 1, scadenza = NOW() + make_interval(secs => %s), battito = NOW()
                    WHERE id = %s AND stato = 'aperta' AND fase = 'domanda' AND passo = %s RETURNING *""",
@@ -498,7 +519,8 @@ def sfida_apri(uid: int, team_id: str | None, chat_id: int, modo: str = MODO_BAS
         raise Errore("Hai già una sfida in corso o in attesa.")
     chi_c = occupato(chat_id)
     if chi_c:
-        raise Errore(f"Nel gruppo c'è già una partita di {chi_c}: aspetta che finisca.")
+        import gruppo
+        raise Errore(gruppo.messaggio(chi_c))
     st = {"meglio_di": int(IMP.get("player.sfida.meglio_di")), "passo": 0, "errori": {"1": 0, "2": 0},
           "tentati": {"1": [], "2": []}, "visti": [], "gid": None, "esiti": []}
     return db.q("""INSERT INTO giochi_sfide (gioco, modo, chat_id, uid1, team1, seme, stato_gioco, scadenza)
@@ -589,7 +611,7 @@ def sfida_avanza(sid: int, rnd: int, passo: int) -> dict | None:
     s = sfida(sid)
     if not s or s["fase"] != "domanda" or int(s["round"]) != rnd or int(s["stato_gioco"]["passo"]) != passo:
         return None
-    if passo >= len(SEQUENZA):
+    if passo >= n_step():
         return _chiudi_card_sfida(s, None)
     # solo il passo (jsonb_set): riscrivere tutto lo stato letto prima cancellava un tentativo arrivato nel frattempo
     return db.q("""UPDATE giochi_sfide SET stato_gioco = jsonb_set(stato_gioco, '{passo}', to_jsonb(%s::int)),
@@ -729,8 +751,10 @@ def fine_card_txt(p: dict) -> dict | None:
 
 def _base(gid: int, passo: int) -> dict:
     d = dict(scheda(int(gid)))
-    d.update(svelati=[k for k, _n in SEQUENZA[:passo]], nuovo=SEQUENZA[passo - 1][0], indizio=passo,
-             indizi=len(SEQUENZA), punti=punti(passo))
+    seq = sequenza()
+    passo = max(1, min(passo, len(seq)))           # una partita iniziata con più step (cambiata la sequenza)
+    d.update(svelati=[k for campi, _n in seq[:passo] for k in campi], nuovi=seq[passo - 1][0], indizio=passo,
+             indizi=len(seq), punti=punti(passo))
     return d
 
 
@@ -752,10 +776,10 @@ def didascalia(p: dict) -> str:
     i, tot = n_card(p)
     if p["stato"] == "aperta" and p["fase"] == "domanda":
         n = int(p["passo"])
-        dopo = f" · poi: {SEQUENZA[n][1].lower()}" if n < len(SEQUENZA) else ""
+        dopo = f" · poi: {nome_step(n + 1).lower()}" if n < n_step() else ""
         resti = int(IMP.get("player.tentativi")) - int(p["errori"] or 0)
         return (f"🕵️ Gioca {chi(p)} · {MODI.get(p['modo'], p['modo']).lower()} · giocatore {i} di {tot} · scrivi il nome in chat · {resti} "
-                f"{'tentativo' if resti == 1 else 'tentativi'} · indizio {n}: {SEQUENZA[n - 1][1].lower()}{dopo}")
+                f"{'tentativo' if resti == 1 else 'tentativi'} · indizio {n}: {nome_step(n).lower()}{dopo}")
     f = fine_card_txt(p)
     testo = f["testo"] if f else "partita chiusa"
     if p["stato"] == "aperta":
@@ -803,7 +827,7 @@ def didascalia_sfida(s: dict) -> str:
              f"{st.get('meglio_di', 3)} · giocatore {s['round']}")
     if s["fase"] == "domanda":
         n = int(st["passo"])
-        return f"{testa} · scrivete il nome in chat, vince la card chi lo indovina per primo · indizio {n}: {SEQUENZA[n - 1][1].lower()}"
+        return f"{testa} · scrivete il nome in chat, vince la card chi lo indovina per primo · indizio {n}: {nome_step(n).lower()}"
     if s["fase"] == "finita":
         v = n1 if s["esito"] == "1" else n2
         return f"{testa}\n🏆 Vince {v}!"

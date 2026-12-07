@@ -20,7 +20,7 @@ GM, GM2 = 101, 102                       # team01 e team02 della config delle pr
 
 
 def pulizia():
-    db.q("DELETE FROM giochi_mosse WHERE uid IN (101, 102, 900) OR uid IS NULL"); db.q("DELETE FROM giochi_partite WHERE uid IN (101, 102, 900)"); db.q("DELETE FROM giochi_record WHERE uid IN (101, 102, 900)")
+    db.q("DELETE FROM giochi_mosse WHERE uid IN (101, 102, 900) OR uid IS NULL"); db.q("DELETE FROM giochi_sfide WHERE uid1 IN (101, 102, 103, 900)"); db.q("DELETE FROM giochi_partite WHERE uid IN (101, 102, 900)"); db.q("DELETE FROM giochi_record WHERE uid IN (101, 102, 900)")
     db.q("DELETE FROM giochi_impostazioni")
     if _os.path.exists(IMP.percorso_json()):
         _os.remove(IMP.percorso_json())
@@ -118,18 +118,21 @@ for f, m in ((lambda: hol.rispondi(p["id"], GM2, "su"), "È la partita di Alfa")
     ok(_e and m in _e, f"errore giusto: {_e}")
 es = hol.rispondi(p["id"], GM, "giu")                 # 30 < 40: più bassa, giusto
 ok(es["giusto"] and es["p"]["serie"] == 1 and es["record"] == 1 and hol.record(GM, "attuale") == 1, "risposta giusta: serie e record")
+p3 = es["p"]                                            # v8.4.0: niente «Avanti», la partita è già alla domanda dopo
+ok(p3["a"] == "gq2" and p3["b"] not in ("gq2",) and p3["passo"] == 1 and p3["fase"] == "domanda" and "gq2" in p3["visti"],
+   "v8.4.0: risposta giusta, subito la domanda dopo: il secondo diventa il primo, uno nuovo coperto, i già visti segnati")
 _m = db.q("SELECT bersaglio, risposta, giusto FROM giochi_mosse WHERE gioco = 'hol' AND ident = %s", (p["id"],), many=True)
 ok(len(_m) == 1 and (_m[0]["bersaglio"], _m[0]["risposta"], _m[0]["giusto"]) == ("gq2", "giu", True), "v8.3.7: la risposta nell'archivio delle mosse")
 dr = hol.carta(es["p"], es)
-ok(dr["esito"] == "giusto" and dr["risposta"] == "Giusto, più bassa · serie 1", f"la card della risposta: {dr['risposta']}")
-try:
-    hol.rispondi(p["id"], GM, "giu"); _e = None
-except hol.Errore as err:
-    _e = str(err)
-ok(_e is not None, "due volte la stessa risposta: no")
-p3 = hol.avanti(p["id"], GM)
-ok(p3["a"] == "gq2" and p3["b"] not in ("gq2",) and p3["passo"] == 1 and p3["fase"] == "domanda" and "gq2" in p3["visti"],
-   "avanti: il secondo diventa il primo, uno nuovo coperto, i già visti segnati")
+ok(dr.get("domanda") and dr.get("esito") is None and dr["prima"] == "✅ GIUSTO · Gioco Due era 30,00 · più bassa"
+   and dr["serie"] == 1, f"v8.4.0: la card della domanda dopo, con la fascia verde della risposta: {dr.get('prima')}")
+ok(hol.didascalia(es["p"], es) == "🎮 Gioca Alfa · serie 1", "v8.4.0: la didascalia è quella della domanda nuova")
+for f in (lambda: hol.avanti(p["id"], GM), ):
+    try:
+        f(); _e = None
+    except hol.Errore as err:
+        _e = str(err)
+    ok(_e and "già andata avanti" in _e, f"v8.4.0: il vecchio ➡️ Avanti di una card di prima non fa niente: {_e}")
 db.q("UPDATE giochi_partite SET b = 'gq1' WHERE id = %s", (p["id"],))    # 40 contro 30: più alta
 es = hol.rispondi(p["id"], GM, "giu")
 dr = hol.carta(es["p"], es)
@@ -137,16 +140,62 @@ ok(hol.didascalia(es["p"], es) == "🎮 Alfa · serie finita a 1", "didascalia a
 ok(not es["giusto"] and es["p"]["stato"] == "finita" and dr["esito"] == "sbagliato"
    and dr["risposta"] == "Sbagliato, era più alta · serie finita a 1 (record 1)", f"risposta sbagliata: la partita finisce ({dr['risposta']})")
 # pari: vanno bene tutte e due
-pp = nostra(hol.nuova(GM2, "team02", "attuale", -1))
+pp = nostra(hol.nuova(GM2, "team02", "attuale", -2))
 db.q("UPDATE giochi_partite SET b = 'gq1', a = 'gq1' WHERE id = %s", (pp["id"],))
 es = hol.rispondi(pp["id"], GM2, "su")
-ok(es["giusto"] and es["pari"] and hol.carta(es["p"], es)["risposta"].startswith("Pari: 40,00"), "a pari valore la risposta è giusta")
+ok(es["giusto"] and es["pari"] and hol.carta(es["p"], es)["prima"] == "✅ PARI · Gioco Uno aveva lo stesso valore, 40,00",
+   "a pari valore la risposta è giusta (v8.4.0: fascia verde «PARI»)")
 # il seme: stessa sequenza
 r1, r2 = random.Random("x:0"), random.Random("x:0")
 ok([hol._scegli(list("abcdef"), r1, ["a"]) for _ in range(5)] == [hol._scegli(list("abcdef"), r2, ["a"]) for _ in range(5)],
    "stesso seme, stessi giocatori (per il futuro 1 contro 1)")
 ok([r["team_id"] for r in hol.classifica("attuale")][:2] == ["team01", "team02"] or
    {r["team_id"] for r in hol.classifica("attuale")} >= {"team01", "team02"}, "classifica dei record")
+# v8.3.8 (Luca, 07/12): nel gruppo una partita di Higher or lower alla volta, da solo o sfida
+db.q("UPDATE giochi_partite SET stato = 'finita' WHERE gioco = 'hol' AND stato = 'aperta'")
+g1 = hol.nuova(GM, "team01", "attuale", -9)
+try:
+    hol.nuova(GM2, "team02", "attuale", -9); _e = None
+except hol.Errore as err:
+    _e = str(err)
+ok(_e and "Alfa" in _e and hol.nuova(GM2, "team02", "attuale", 5)["stato"] == "aperta", f"gruppo occupato da un altro GM ({_e}); in privato sì")
+ok(hol.nuova(GM, "team01", "attuale", -9)["stato"] == "aperta" and hol.partita(g1["id"])["stato"] == "abbandonata",
+   "lo stesso GM ricomincia nel suo gruppo")
+import sfide as SF
+try:
+    SF.apri("hol", "attuale", GM2, "team02", -9); _e = None
+except SF.Errore as err:
+    _e = str(err)
+ok(_e and "Alfa" in _e, f"niente sfida di Higher or lower col gruppo occupato ({_e})")
+db.q("UPDATE giochi_partite SET aggiornata = NOW() - INTERVAL '200 seconds' WHERE gioco = 'hol' AND chat_id = -9 AND stato = 'aperta'")
+g3 = hol.nuova(GM2, "team02", "attuale", -9)
+ok(g3["stato"] == "aperta" and db.q("SELECT COUNT(*) AS n FROM giochi_partite WHERE gioco = 'hol' AND chat_id = -9 AND stato = 'aperta'", one=True)["n"] == 1,
+   "una partita ferma da più di 2 minuti non blocca il gruppo (e si chiude)")
+db.q("UPDATE giochi_partite SET stato = 'finita' WHERE gioco = 'hol' AND chat_id IN (-9, 5)")
+sf = SF.apri("hol", "attuale", GM, "team01", -9)
+try:
+    hol.nuova(GM2, "team02", "attuale", -9); _e = None
+except hol.Errore as err:
+    _e = str(err)
+ok(_e and "sfida" in _e, f"con una sfida aperta nel gruppo niente partite da soli ({_e})")
+db.q("UPDATE giochi_sfide SET fase = 'ritirata' WHERE id = %s", (sf["id"],))
+# v8.3.9 (Luca, 07/12): nemmeno partite di giochi diversi nel gruppo
+db.q("""INSERT INTO giochi_partite (gioco, modo, uid, team_id, chat_id, seme, a, b, visti)
+        VALUES ('player', 'facile', %s, 'team02', -9, '', '1', '', '[]')""", (GM2,))
+try:
+    hol.nuova(GM, "team01", "attuale", -9); _e = None
+except hol.Errore as err:
+    _e = str(err)
+ok(_e and "Indovina il /player di Beta" in _e, f"una partita di Indovina il /player blocca Higher or lower ({_e})")
+try:
+    SF.apri("hol", "attuale", GM, "team01", -9); _e = None
+except SF.Errore as err:
+    _e = str(err)
+ok(_e and "Indovina il /player" in _e, "e anche la sfida di Higher or lower")
+ok(hol.nuova(GM2, "team02", "attuale", -9)["stato"] == "aperta", "chi la sta giocando passa a Higher or lower (la sua si chiude)")
+ok(db.q("SELECT stato FROM giochi_partite WHERE gioco = 'player' AND uid = %s AND chat_id = -9", (GM2,), one=True)["stato"] == "abbandonata",
+   "una partita per GM, anche tra giochi diversi")
+db.q("UPDATE giochi_partite SET stato = 'finita' WHERE chat_id = -9")
 # la card picco e media: i testi al maschile e al femminile, l'immagine
 pq = hol.nuova(GM, "team01", "picco", -1)
 db.q("UPDATE giochi_partite SET a = 'gioco alfa', b = 'gioco beta' WHERE id = %s", (pq["id"],))
@@ -184,6 +233,7 @@ class Q:
         s.message = types.SimpleNamespace(chat_id=-1, photo=[1], reply_text=s._rt)
     async def answer(s, t=None, show_alert=False): s.risposte.append((t, show_alert))
     async def edit_message_media(s, media, reply_markup=None): s.media = (media, reply_markup)
+    async def edit_message_caption(s, caption=None, reply_markup=None): s.media = (types.SimpleNamespace(caption=caption), reply_markup)
     async def _rt(s, t, **k): s.risposte.append((t, "testo"))
 
 
@@ -193,7 +243,9 @@ asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q), types.SimpleNamesp
 ok(q.risposte and q.risposte[0][1] is True and "Alfa" in q.risposte[0][0] and q.media is None, "bottone di un altro GM: avviso, niente cambia")
 q = Q(f"hol:r:{pb['id']}:giu", GM)
 asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q), types.SimpleNamespace(bot=None)))
-ok(q.media and q.media[0].caption == "🎮 Gioca Alfa · serie 1" and q.media[1].inline_keyboard[0][0].callback_data == f"hol:a:{pb['id']}", "risposta coi bottoni: la card cambia, sotto ➡️ Avanti")
+ok(q.media and q.media[0].caption == "🎮 Gioca Alfa · serie 1" and q.media[1].inline_keyboard[0][0].callback_data.startswith(f"hol:r:{pb['id']}:")
+   and q.risposte == [("✅ Giusto! Serie 1", False)],
+   "v8.4.0: risposta giusta coi bottoni: subito la domanda dopo coi suoi bottoni, avviso «✅ Giusto! Serie 1»")
 
 
 class Lenta(Q):                                   # Telegram che frena una volta (v8.1.1)
@@ -211,7 +263,7 @@ H._PROSSIMO.clear()
 pl = nostra(hol.nuova(GM, "team01", "attuale", -1))
 q = Lenta(f"hol:r:{pl['id']}:giu", GM)
 asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q), types.SimpleNamespace(bot=None)))
-ok(q.volte == 2 and q.media and q.media[1].inline_keyboard[0][0].callback_data == f"hol:a:{pl['id']}"
+ok(q.volte == 2 and q.media and q.media[1].inline_keyboard[0][0].callback_data.startswith(f"hol:r:{pl['id']}:")
    and len(q.risposte) == 1 and q.risposte[0][1] is True and "aspettare 1 secondi" in q.risposte[0][0],
    "v8.1.1: Telegram frena (flood control): avviso a chi ha toccato, si aspetta, la card si aggiorna lo stesso")
 
@@ -221,18 +273,20 @@ H.COOLDOWN = 4.0; H._PROSSIMO.clear()
 pc = nostra(hol.nuova(GM, "team01", "attuale", -1))
 q1 = Q(f"hol:r:{pc['id']}:giu", GM)
 asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q1), types.SimpleNamespace(bot=None)))
-pd = nostra(hol.nuova(GM2, "team02", "attuale", -1))
+pd = nostra(hol.nuova(GM2, "team02", "attuale", -3))      # due partite nello stesso gruppo non si aprono più (v8.3.8):
+db.q("UPDATE giochi_partite SET chat_id = -1 WHERE id = %s", (pd["id"],))   # qui serve per provare il cooldown
 q2 = Q(f"hol:r:{pd['id']}:giu", GM2)
 asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q2), types.SimpleNamespace(bot=None)))
 ok(q1.media and not q2.media and "⏳" in q2.risposte[0][0] and q2.risposte[0][1] is False
    and hol.partita(pd["id"])["fase"] == "domanda", "cooldown nel gruppo: il secondo tocco (anche di un altro GM) non conta, niente salvato")
-q3 = Q(f"hol:a:{pc['id']}", GM)
+db.q("UPDATE giochi_partite SET a = 'gq1', b = 'gq2' WHERE id = %s", (pc["id"],))    # la domanda dopo: di nuovo 40 contro 30
+q3 = Q(f"hol:r:{pc['id']}:giu", GM)
 asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q3), types.SimpleNamespace(bot=None)))
-ok(not q3.media and hol.partita(pc["id"])["fase"] == "avanti", "anche ➡️ Avanti aspetta il suo turno")
+ok(not q3.media and hol.partita(pc["id"])["serie"] == 1, "anche la risposta dopo aspetta il suo turno")
 H._PROSSIMO[-1] = 0
-q3 = Q(f"hol:a:{pc['id']}", GM)
+q3 = Q(f"hol:r:{pc['id']}:giu", GM)
 asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q3), types.SimpleNamespace(bot=None)))
-ok(q3.media and hol.partita(pc["id"])["fase"] == "domanda", "passato il cooldown si va avanti: la partita non resta bloccata")
+ok(q3.media and hol.partita(pc["id"])["serie"] == 2, "passato il cooldown si risponde: la partita non resta bloccata")
 H._PROSSIMO[-1] = 0
 q4 = Q(f"hol:r:{pc['id']}:su", GM2)                 # tocco sbagliato (non è sua): il turno non si consuma
 asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q4), types.SimpleNamespace(bot=None)))
@@ -247,6 +301,52 @@ pe = nostra(hol.nuova(GM2, "team02", "attuale", 6))
 q7 = Q(f"hol:a:0", GM2); q7.message.chat_id = 6
 ok(q6.media and H._prenota(5, aspetta=False) == 0.0, "in privato nessun limite")
 H.COOLDOWN = 0; H._PROSSIMO.clear()
+
+# v8.5.0 (Luca, 07/12): ⏸️ Pausa nel gruppo: la partita non blocca il gruppo, si riprende solo a gruppo libero
+db.q("UPDATE giochi_partite SET stato = 'finita' WHERE stato IN ('aperta', 'in_pausa')")
+db.q("UPDATE giochi_sfide SET fase = 'finita' WHERE fase IN ('attesa', 'domanda', 'rivelata')")
+def premi(data, uid, chat=-7):
+    q = Q(data, uid); q.message.chat_id = chat
+    asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q), types.SimpleNamespace(bot=None)))
+    return q
+pz = nostra(hol.nuova(GM, "team01", "attuale", -7))
+kb = H.tastiera(pz)
+ok([b.callback_data for b in kb.inline_keyboard[1]] == [f"hol:p:{pz['id']}"]
+   and len(H.tastiera(nostra(hol.nuova(GM2, "team02", "attuale", 8))).inline_keyboard) == 1,
+   "sotto i due bottoni ⏸️ Pausa, solo nel gruppo (in privato no)")
+q = premi(f"hol:p:{pz['id']}", GM2)
+ok(q.risposte[0][1] is True and hol.partita(pz["id"])["stato"] == "aperta", "la pausa la mette solo chi gioca")
+q = premi(f"hol:p:{pz['id']}", GM)
+ok(hol.partita(pz["id"])["stato"] == "in_pausa" and [[b.callback_data for b in r] for r in q.media[1].inline_keyboard] == [[f"hol:c:{pz['id']}"]]
+   and q.media[0].caption.startswith("⏸️ Alfa · in pausa · serie 0") and "24 ore" in q.media[0].caption
+   and q.risposte == [("⏸️ In pausa: il gruppo è libero", False)], "⏸️ Pausa: spariscono i due bottoni, resta ▶️ Riprendi")
+q = premi(f"hol:r:{pz['id']}:su", GM)
+ok(q.risposte[0][1] is True and q.media is None, "in pausa i vecchi bottoni non rispondono")
+db.q("UPDATE giochi_partite SET aggiornata = NOW() - INTERVAL '1 hour' WHERE id = %s", (pz["id"],))
+altra = hol.nuova(GM2, "team02", "attuale", -7)
+ok(altra["stato"] == "aperta" and hol.partita(pz["id"])["stato"] == "in_pausa",
+   "in pausa il gruppo è libero (anche dopo più dei 2 minuti, la pausa non si chiude)")
+q = premi(f"hol:c:{pz['id']}", GM)
+ok(q.risposte[0][1] is True and "riprendi quando è finita" in q.risposte[0][0]
+   and hol.partita(pz["id"])["stato"] == "in_pausa", f"gruppo occupato: non si riprende ({q.risposte[0][0]})")
+db.q("UPDATE giochi_partite SET stato = 'finita' WHERE id = %s", (altra["id"],))
+q = premi(f"hol:c:{pz['id']}", GM2)
+ok(q.risposte[0][1] is True and hol.partita(pz["id"])["stato"] == "in_pausa", "riprende solo chi gioca")
+q = premi(f"hol:c:{pz['id']}", GM)
+ok(hol.partita(pz["id"])["stato"] == "aperta" and q.media[1].inline_keyboard[0][0].callback_data == f"hol:r:{pz['id']}:su"
+   and q.media[1].inline_keyboard[1][0].callback_data == f"hol:p:{pz['id']}" and q.media[0].caption == "🎮 Gioca Alfa · serie 0"
+   and q.risposte == [("▶️ Si riprende", False)], "▶️ Riprendi a gruppo libero: tornano i bottoni, la serie resta")
+ok(hol.rispondi(pz["id"], GM, "giu")["giusto"], "e si gioca")
+premi(f"hol:p:{pz['id']}", GM)
+db.q("UPDATE giochi_partite SET aggiornata = NOW() - INTERVAL '25 hours' WHERE id = %s", (pz["id"],))
+q = premi(f"hol:c:{pz['id']}", GM)
+ok(hol.partita(pz["id"])["stato"] == "abbandonata" and q.media[1].inline_keyboard[0][0].callback_data == "hol:n:attuale"
+   and "partita chiusa · serie 1" in q.media[0].caption and "⌛" in q.risposte[0][0], "dopo 24 ore la pausa scade: partita chiusa, 🔁 Rigioca")
+pz2 = hol.nuova(GM, "team01", "attuale", -7)
+hol.metti_in_pausa(pz2["id"], GM)
+pz3 = hol.nuova(GM, "team01", "attuale", 8)
+ok(hol.partita(pz2["id"])["stato"] == "abbandonata", "una partita nuova dello stesso GM chiude anche quella in pausa")
+db.q("UPDATE giochi_partite SET stato = 'finita' WHERE stato IN ('aperta', 'in_pausa')")
 
 
 class Bot:

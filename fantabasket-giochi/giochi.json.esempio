@@ -22,44 +22,92 @@
     ]
   ],
   "hol.visti": 40,
+  "hol.gruppo_inattiva": 120,
+  "hol.pausa_max": 86400,
   "gruppo.cooldown": 4,
   "sfide.secondi": 60,
   "sfide.conto_ogni": 10,
   "sfide.lobby": 600,
   "sfide.pausa": 4,
+  "player.sequenza": [
+    [
+      "Minuti e punti",
+      [
+        "min",
+        "pts"
+      ]
+    ],
+    [
+      "Rimbalzi e assist",
+      [
+        "reb",
+        "ast"
+      ]
+    ],
+    [
+      "Il resto delle 9 categorie",
+      [
+        "resto"
+      ]
+    ],
+    [
+      "Stagione scorsa, carriera e ultime 5",
+      [
+        "storico",
+        "u5",
+        "ultime"
+      ]
+    ],
+    [
+      "Fantamedia, migliore e peggiore",
+      [
+        "fm",
+        "mp"
+      ]
+    ],
+    [
+      "Età, posizioni e contratto",
+      [
+        "eta",
+        "contratto"
+      ]
+    ],
+    [
+      "Squadra NBA",
+      [
+        "nba"
+      ]
+    ],
+    [
+      "Squadra del fantabasket",
+      [
+        "fanta"
+      ]
+    ]
+  ],
   "player.indizi_secondi": [
+    6,
+    6,
     8,
-    8,
-    8,
-    8,
-    8,
-    8,
-    8,
-    15,
-    15,
-    15,
-    15,
-    15,
-    15
+    12,
+    10,
+    10,
+    10,
+    10
   ],
   "player.punti": [
-    40,
-    32,
-    26,
-    21,
-    17,
-    14,
-    11,
-    8,
+    30,
+    24,
+    18,
+    13,
+    9,
     6,
-    4,
     3,
-    2,
     1
   ],
-  "player.soglia_facile": 20,
-  "player.soglia_medio": 14,
-  "player.soglia_difficile": 10,
+  "player.soglia_facile": 22,
+  "player.soglia_medio": 17,
+  "player.soglia_difficile": 12,
   "player.fuzzy": [
     [
       5,
@@ -75,7 +123,7 @@
     ]
   ],
   "player.fuzzy_somiglianza": 0.75,
-  "player.fuzzy_inizio": 4,
+  "player.fuzzy_inizio": 5,
   "player.fuzzy_suono": true,
   "player.tentativi": 3,
   "player.giocatori": 3,

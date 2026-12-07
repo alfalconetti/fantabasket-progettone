@@ -2596,3 +2596,24 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v8.3.7 (2026-12-07)
 
 - **QF Games v12**: Indovina il /player più tollerante coi nomi (suono, errori di battitura anche sul suono, somiglianza, inizio della parola; tutto nel file `config/giochi/giochi.json`); archivio delle mosse di tutti i giochi (tabella `giochi_mosse`).
+
+## v8.3.8 (2026-12-07)
+
+- **QF Games v13**: Higher or lower nel gruppo una partita alla volta, da solo o sfida (una partita ferma da 2 minuti non blocca); Indovina il /player, l'inizio della parola da 5 lettere.
+
+## v8.3.9 (2026-12-07)
+
+- **QF Games v14**: nel gruppo una partita alla volta di qualsiasi gioco, da solo o sfida (le partite morte si sbloccano coi loro tempi).
+
+## v8.4.0 (2026-12-07)
+
+- **QF Games v15**: Higher or lower senza «➡️ Avanti»: se indovini si passa subito alla domanda dopo, con la fascia verde della risposta di prima.
+
+## v8.5.0 (2026-12-07)
+
+- Contiene anche la v8.4.0 (si installa direttamente sopra la v8.3.9).
+- **QF Games v16**: Indovina il /player a 8 step (indizi accorpati, punti e tempi nuovi) e livelli 22/17/12; Higher or lower con ⏸️ Pausa nel gruppo.
+
+## v8.5.0a (2026-12-07)
+
+Rifacimento dello zip della v8.5.0 (le lettere: correzioni allo stesso rilascio prima di passare alla versione dopo): le modifiche dalla v8.3.8, quindi contiene anche la v8.3.9 e la v8.4.0. Il codice è lo stesso della v8.5.0.

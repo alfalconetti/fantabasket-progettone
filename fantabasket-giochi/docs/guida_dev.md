@@ -38,7 +38,7 @@ Le prove forzano alcuni tempi con variabili dei moduli (`sfide.SECONDI`, `handle
 ## 2. Database
 
 - `giochi_partite`: una riga per partita (`gioco`, `modo`, `uid`, `team_id`, chat e messaggio, `seme`, `passo`, `serie`,
-  i due giocatori `a`/`b`, `visti`, `fase` domanda/avanti/fine, `stato` aperta/finita/abbandonata).
+  i due giocatori `a`/`b`, `visti`, `fase` domanda/avanti/fine; dalla v8.4.0 una risposta giusta passa subito alla domanda dopo (`_passa`), `avanti` resta solo per i vecchi bottoni ➡️ Avanti; v8.5.0 `stato` in_pausa: ⏸️ nel gruppo, `metti_in_pausa`/`togli_pausa`, non blocca il gruppo (`gruppo.occupato` guarda le aperte e chiude le pause più vecchie di `hol.pausa_max`), si riprende solo a gruppo libero, `stato` aperta/finita/abbandonata).
 - `giochi_record`: record per (`uid`, `gioco`, `modo`).
 - `giochi_sfide` (v8.1.0): una riga per sfida: chat, messaggio della sfida aperta (`lobby_id`) e card (`card_id`), i due GM, seme, round, `stato_gioco` (JSON del gioco), risposte del round `r1`/`r2`, giuste `g1`/`g2`, `punti1`/`punti2` (la serie di ognuno), `battito` (v8.1.3: ultimo giro del conto alla rovescia), `fase` attesa → domanda ⇄ rivelata → finita (o scaduta, ritirata, annullata), `esito` 1/2/pari, `scadenza` (della sfida aperta o del round).
 - `giochi_impostazioni`: le soglie cambiate dal dev (chiave, valore JSON, chi, quando); le altre hanno il valore di partenza.
@@ -73,12 +73,12 @@ Menu, scheda e classifiche lo prendono da `GIOCHI`. Per il 1 contro 1 il gioco d
 ## 4c. Indovina il /player (`giochi/player.py`, v8.2.0)
 
 - Giocatori: quelli di Higher or lower attuale, con l'id dell'anagrafica e la fantamedia (`giocatori(modo)`), filtrati per livello (`MODI` facile / medio / difficile / impossibile, soglie `player.soglia_*`; le partite di prima «attuale» sono passate a impossibile in `db.migra`); la scheda è `shared/giocatore.dati_scheda` (in memoria per la partita).
-- Partita in `giochi_partite` (gioco `player`): `stato_gioco` = {giocatori, punti, esiti} (v8.3.0: `player.giocatori` card, una per giocatore, un messaggio ciascuna); `a` = id del giocatore della card in corso, `passo` = indizio (1-13), `errori` e `visti` (nomi provati) della card, `serie` = punti fatti, `scadenza`/`battito` del prossimo passaggio; `fase` domanda (card in corso), pausa (soluzione in vista, poi `prossima_card`), fine.
+- Partita in `giochi_partite` (gioco `player`): `stato_gioco` = {giocatori, punti, esiti} (v8.3.0: `player.giocatori` card, una per giocatore, un messaggio ciascuna); `a` = id del giocatore della card in corso, `passo` = step (1-8), `errori` e `visti` (nomi provati) della card, `serie` = punti fatti, `scadenza`/`battito` del prossimo passaggio; `fase` domanda (card in corso), pausa (soluzione in vista, poi `prossima_card`), fine.
 - 1 contro 1 in `giochi_sfide` (gioco `player`, bottoni `sp:`): `stato_gioco` = {meglio_di, gid, passo, errori e tentati per «1»/«2», visti, esiti}; `round` = card; `punti1/2` = card vinte; fase attesa → domanda ⇄ rivelata → finita. Vince la card chi indovina per primo; tutti e due senza tentativi o tempo finito → «nessuno», non conta; vince chi arriva a meglio_di//2+1.
-- `SEQUENZA` (chiave nella card, nome); secondi e punti dalle impostazioni `player.indizi_secondi`, `player.punti`. `avanza(pid, passo)` una volta sola per indizio; `prova(pid, uid, testo)` un messaggio di chi gioca (`riconosci`: 1-4 parole del nome, apici; se nessuna esatta `distanza`: suono, errori contati anche sul suono, somiglianza, inizio della parola, ognuna nelle impostazioni `player.fuzzy*`; tra più giocatori i più vicini, poi quello del livello).
+- Gli step: `player.sequenza` (v8.5.0, [nome, [campi]]; i campi in `impostazioni.CAMPI`, tutti una volta sola: `u5` è il riquadro Ultime 5, `mp` Migliore e Peggiore), `sequenza()`/`n_step()`/`nome_step()`; secondi e punti uno per step da `player.indizi_secondi`, `player.punti` (se la lunghezza non torna: quelli di partenza o l'ultimo valore, con un avviso nel log). `avanza(pid, passo)` una volta sola per indizio; `prova(pid, uid, testo)` un messaggio di chi gioca (`riconosci`: 1-4 parole del nome, apici; se nessuna esatta `distanza`: suono, errori contati anche sul suono, somiglianza, inizio della parola, ognuna nelle impostazioni `player.fuzzy*`; tra più giocatori i più vicini, poi quello del livello).
 - `handlers`: `_APERTE` (chat, uid) → partita, per scartare gli altri messaggi senza database; `_ritmo_player` il tempo; `_aggiorna_player` prende il turno nel gruppo, rilegge e ridisegna; `msg_player` (MessageHandler sul testo); `riprendi_player` all'avvio.
 - Nel gruppo: una partita alla volta di questo gioco, da solo o sfida (`occupato`); il bot deve ricevere i messaggi (privacy disattivata in BotFather, o amministratore).
-- La card `player.typ` è una copia di `shared/giocatore.typ` con `su(k)` (scoperto), `evid(k, …)` (bordo verde dell'ultimo indizio) e la striscia di QF Games: se cambia la scheda di /player, cambia anche questa.
+- La card `player.typ` è una copia di `shared/giocatore.typ` con `su(k)` (scoperto), `evid(k, …)` (bordo verde dei campi dello step appena uscito, `dati.nuovi`) e la striscia di QF Games: se cambia la scheda di /player, cambia anche questa.
 
 ## 4d. Archivio delle mosse (`mosse.py`, v8.3.7)
 
@@ -86,6 +86,12 @@ Tabella `giochi_mosse`: una riga per mossa (quando, gioco, modo, tipo partita/sf
 bersaglio, risposta, testo scritto, giusto, esito). Higher or lower: ogni risposta (in sfida alla chiusura del round,
 risposta vuota = tempo). Indovina il /player: ogni tentativo che conta (non gli ambigui né i nomi già provati) e una
 riga per l'esito di ogni card (uid vuoto nelle sfide). `mosse.segna` non ferma mai la partita: errori nel log.
+
+## 4e. Nel gruppo una partita alla volta (`gruppo.py`, v8.3.9)
+
+`gruppo.occupato(chat, uid)`: una partita aperta di un altro (`giochi_partite`, qualsiasi gioco) o una sfida attiva
+(`giochi_sfide`, attesa/domanda/rivelata) occupa il gruppo; Higher or lower da solo fermo da più di
+`hol.gruppo_inattiva` secondi si chiude lì. La usano `hol.nuova`, `player.nuova`, `sfide.apri`, `player.sfida_apri`.
 
 ## 5. Comandi dev
 

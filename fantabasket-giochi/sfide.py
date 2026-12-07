@@ -78,6 +78,10 @@ def apri(gioco: str, modo: str, uid: int, team_id: str | None, chat_id: int) -> 
         raise Errore("Gioco o modalità sconosciuti.")
     if in_corso(uid):
         raise Errore("Hai già una sfida in corso o in attesa.")
+    import gruppo                                      # v8.3.9: nel gruppo una partita alla volta, di qualsiasi gioco
+    chi_c = gruppo.occupato(chat_id)
+    if chi_c:
+        raise Errore(gruppo.messaggio(chi_c))
     seme = secrets.token_hex(4)
     st = g.sfida_inizio(modo, seme)
     return db.q("""INSERT INTO giochi_sfide (gioco, modo, chat_id, uid1, team1, seme, stato_gioco, scadenza)
