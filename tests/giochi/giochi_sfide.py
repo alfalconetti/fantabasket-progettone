@@ -150,7 +150,7 @@ async def prova():
     ok("Vince Alfa contro Beta, 2 a 1" in fine[2] and fine[3].inline_keyboard[0][0].callback_data == "qf:s:hol:attuale",
        "fine: il verdetto e la rivincita")
     d = sfide.carta(s)
-    ok(d["sfida"]["verdetto"] == "Vince Alfa · 2 a 1" and d["sfida"]["giocatori"][1]["testo"] == "tempo scaduto · 1", "card finale")
+    ok(d["sfida"]["verdetto"] == f"Vince Alfa · 2 a 1 · sfida SH-{s['numero']}" and d["sfida"]["giocatori"][1]["testo"] == "tempo scaduto · 1", "card finale")
     ok(hol.immagine(d)[:4] == b"\x89PNG", "l'immagine della card della sfida")
     ok(hol.record(GM, "attuale") == 2 and hol.record(GM2, "attuale") == 1, "la serie della sfida conta per il record")
 
@@ -178,7 +178,7 @@ async def prova():
     b = {r["team_id"]: (r["v"], r["p"], r["n"]) for r in sfide.bilancio("hol")}
     ok(b == {"team01": (1, 0, 2), "team02": (0, 1, 1), "team03": (0, 0, 1)}, f"vinte-perse-pari per GM ({b})")
     t = H.testo_classifiche()
-    ok("1 contro 1" in t and "Alfa · <b>1-0-2</b>" in t, "le sfide in /classifica_giochi")
+    ok("1 contro 1" in t and "Alfa · <b>5 pt</b> · 1-0-2" in t and "3 la vittoria, 1 il pari" in t, "le sfide in /classifica_giochi (v8.6.0: a punti)")
 
     # nessuno accetta: scade
     await premi("qf:s:hol:media", GM, H.cb_menu)

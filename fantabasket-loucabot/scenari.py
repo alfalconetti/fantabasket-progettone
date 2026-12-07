@@ -39,7 +39,6 @@ import statistics
 import classifica as C
 import config
 import db
-from numeri import ottavi
 from shared import lottery as LT
 from shared import regole
 
@@ -353,7 +352,7 @@ def simula(sit: dict, n: int = SIMULAZIONI, seme: str | None = None) -> dict:
             k = len(p)
             fatti, subiti = sum(x["fatti"] for x in p), sum(x["subiti"] for x in p)
             vinte = sum(x["vinta"] for x in p)
-            st[t] = {"team": t, "w": vinte, "l": k - vinte, "media": ottavi(fatti / k) if k else 0.0,
+            st[t] = {"team": t, "w": vinte, "l": k - vinte, "media": fatti / k if k else 0.0,
                      "diff": fatti - subiti, "partite": p}
         ordine = C.ordina(st, camp, nomi)
         dentro = set()

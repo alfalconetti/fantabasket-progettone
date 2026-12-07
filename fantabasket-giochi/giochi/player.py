@@ -205,7 +205,9 @@ def distanza(parola: str, w: str) -> int | None:
     sp, sw = suono(parola), suono(w)
     if IMP.get("player.fuzzy_suono") and sp == sw:
         return 0
-    m = _max_errori(len(parola))
+    # v8.6.0 (Luca, 07/12: «Ammazzafi» preso per Maxey): gli errori ammessi dalla parola più corta, cioè di solito quella
+    # del nome (5 lettere: uno), non da quella scritta (9 lettere: tre, che bastavano per arrivare a «maxey»)
+    m = _max_errori(min(len(parola), len(w)))
     e = min(errori_battitura(parola, w), errori_battitura(sp, sw) if IMP.get("player.fuzzy_suono") else 99)
     if m and e <= m:
         return e
@@ -477,7 +479,9 @@ def testo_fine(p: dict) -> str:
     tot = int(p["serie"] or 0)
     rec = record(p["uid"], p["modo"])
     coda = " · 🏆 record!" if tot and tot >= rec else f" · record {rec}"
-    return f"🏁 {chi(p)} · {NOME}, {MODI.get(p['modo'], p['modo']).lower()}: {somma} = {tot} punti{coda}"
+    import codici
+    return (f"🏁 {chi(p)} · {NOME}, {MODI.get(p['modo'], p['modo']).lower()}: {somma} = {tot} punti{coda}"
+            f" · partita {codici.di_partita(p)}")
 
 
 def testo_fine_sfida(s: dict) -> str:
@@ -485,10 +489,12 @@ def testo_fine_sfida(s: dict) -> str:
     n1, n2 = nome(s["uid1"], s["team1"]), nome(s["uid2"], s["team2"])
     v, p_ = (n1, n2) if s["esito"] == "1" else (n2, n1)
     st = s["stato_gioco"]
+    import codici
+    cod = f" · sfida {codici.di_sfida(s)}"                       # v8.6.0: l'ID
     if st.get("resa"):
-        return f"🏳️ {p_} si è arreso: vince {v} la sfida a {NOME} ({MODI.get(s['modo'], s['modo']).lower()})"
+        return f"🏳️ {p_} si è arreso: vince {v} la sfida a {NOME} ({MODI.get(s['modo'], s['modo']).lower()}){cod}"
     return (f"🏆 {v} vince la sfida a {NOME} ({MODI.get(s['modo'], s['modo']).lower()}, al meglio di {st.get('meglio_di', 3)}): "
-            f"{max(s['punti1'], s['punti2'])}–{min(s['punti1'], s['punti2'])} contro {p_}")
+            f"{max(s['punti1'], s['punti2'])}–{min(s['punti1'], s['punti2'])} contro {p_}{cod}")
 
 
 def riprendi() -> list[dict]:

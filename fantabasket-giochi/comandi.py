@@ -14,12 +14,13 @@ def liste_comandi() -> dict:
           BotCommand("indovina", "Indovina il /player [facile|medio|difficile|impossibile]"),
           BotCommand("classifica_giochi", "Record e sfide 1 contro 1"),
           BotCommand("guida", "Come si gioca")]
-    dev = gm + [BotCommand("dev_giochi", "Impostazioni dei giochi e giocatori in gioco"),
+    admin = gm + [BotCommand("admin_partite", "Storico delle partite: [giorni:N] [squadra:NOME] [gioco:…] [sfide] o un ID")]
+    dev = admin + [BotCommand("dev_giochi", "Impostazioni dei giochi e giocatori in gioco"),
                 BotCommand("dev_giochi_imposta", "Cambia un'impostazione: CHIAVE VALORE"),
                 BotCommand("dev_log", "Ultime righe di log [N]"),
                 BotCommand("dev_pg", "Connessione a PostgreSQL"),
                 BotCommand("reboot", "Riavvia il bot")]
-    return {"gm": gm, "dev": dev}
+    return {"gm": gm, "admin": admin, "dev": dev}
 
 
 def comandi_pubblici() -> set[str]:
@@ -32,6 +33,12 @@ async def registra_comandi(bot) -> None:
         await bot.set_my_commands(c["gm"], scope=BotCommandScopeDefault())
         await bot.set_my_commands(c["gm"], scope=BotCommandScopeAllPrivateChats())
         await bot.set_my_commands(c["gm"], scope=BotCommandScopeAllGroupChats())
+        for a in config.admin_ids():                  # v8.6.0: /admin_partite nel menu degli admin
+            if a != config.dev_id():
+                try:
+                    await bot.set_my_commands(c["admin"], scope=BotCommandScopeChat(chat_id=a))
+                except Exception:
+                    pass
         if config.dev_id():
             try:
                 await bot.set_my_commands(c["dev"], scope=BotCommandScopeChat(chat_id=config.dev_id()))

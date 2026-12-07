@@ -432,7 +432,7 @@ async def flusso():
        "Alfa arriva a 2: vince al meglio di 3")
     ok(await aspetta(lambda: any(x[0] == "media" and "Vince Alfa" in (x[2] or "") for x in bot.log)), "la card finale: vince Alfa " + str([x[2] for x in bot.log if x[0] in ("media", "foto")][-3:]))
     ok(PL.carta_sfida(s)["sfida"]["verdetto"] == "🏆 Vince Alfa · 2 a 1", "il verdetto nella card")
-    ok(await aspetta(lambda: any(x[0] == "msg" and x[2] == "🏆 Alfa vince la sfida a Indovina il /player (facile, al meglio di 3): 2–1 contro Beta"
+    ok(await aspetta(lambda: any(x[0] == "msg" and x[2] == f"🏆 Alfa vince la sfida a Indovina il /player (facile, al meglio di 3): 2–1 contro Beta · sfida SI-{s['numero']}"
                                  and x[3].inline_keyboard[0][0].callback_data == "qf:s:player:facile" for x in bot.log)),
        "v8.3.3: il messaggio conclusivo della sfida, con la rivincita")
     b = {r["team_id"]: (r["v"], r["p"], r["n"]) for r in sfide.bilancio("player")}
@@ -472,4 +472,19 @@ async def flusso():
         t.cancel()
 
 asyncio.run(flusso())
+# v8.6.0 (Luca, 07/12: «Ammazzafi» preso per Maxey): gli errori ammessi dalla parola più corta
+ok(PL.distanza("ammazzafi", "maxey") is None and PL.distanza("dosommu", "dosunmu") is not None and PL.distanza("barns", "barnes") is not None,
+   "fuzzy: una parola lunga non arriva a un cognome corto con tre errori; «dosommu», «barns» sì")
+import storico, codici
+_pp = db.q("SELECT * FROM giochi_partite WHERE gioco = 'player' AND id IN (SELECT ident FROM giochi_mosse WHERE tipo = 'partita' AND risposta IS NOT NULL) ORDER BY id LIMIT 1", one=True)
+_d = storico.dati(storico.leggi_filtri([codici.di_partita(_pp)]))
+_r = _d["partite"][0]["righe"]
+ok(_d["partite"][0]["titolo"].startswith("Indovina il /player") and any(x[3].startswith("«") and "→ Gioco" in x[3] for x in _r)
+   and codici.di_partita(_pp).startswith("I-"), f"lo storico di Indovina: card, tentativi scritti e riconosciuti {_r[:3]}")
+_ss = db.q("SELECT * FROM giochi_sfide WHERE gioco = 'player' AND id IN (SELECT ident FROM giochi_mosse WHERE tipo = 'sfida') ORDER BY id LIMIT 1", one=True)
+if _ss:
+    _d = storico.dati(storico.leggi_filtri([codici.di_sfida(_ss)]))
+    ok(_d["partite"][0]["titolo"].startswith("1 contro 1 · Indovina") and _d["partite"][0]["righe"], f"lo storico di una sfida di Indovina {_d['partite'][0]['righe'][:2]}")
+    ok(storico.crea(_d)[:4] == b"\x89PNG", "e la sua immagine")
+ok(" · partita I-" in PL.testo_fine({**_pp, "stato_gioco": {"punti": [5]}, "serie": 5}), "il messaggio finale con l'ID")
 pulizia()

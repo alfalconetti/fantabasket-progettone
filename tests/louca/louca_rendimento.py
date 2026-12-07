@@ -54,7 +54,7 @@ ok([x["sq"] for x in p] == ["team01"] * 4 + ["_libero"] * 2 + ["team02"] * 4, "s
 ok([(f["sq"], f["g"]) for f in d["fasce"]] == [("team01", 3), ("_libero", 1), ("team02", 4)], f"fasce con le partite che contano {d['fasce']}")
 ok(abs(p[4]["prog"] - (20 + 30 + 25 + 35) / 4) < 1e-6 and p[4]["mobile"] is None and abs(p[8]["mobile"] - (25 + 35 + 40 + 28 + 33) / 5) < 1e-6,
    "media dall'inizio e delle ultime 5 (solo con 5 partite che contano)")
-ok(d["media_big"] == "29,63" and "playoff 39,00 (2)" in d["media_sotto"], f"in alto la media di regular season e play-in (come /player) {d['media_big']} · {d['media_sotto']}")
+ok(d["media_big"] == "29,67" and "playoff 39,00 (2)" in d["media_sotto"], f"in alto la media di regular season e play-in (come /player) {d['media_big']} · {d['media_sotto']}")
 ok(d["migliore"]["fp"] == 45 and "vs RDB" in d["migliore"]["t"], "la migliore, con l'avversario")
 ok(d["y_min"] == 0 and d["y_max"] >= 50, "asse y da 0 a sopra la migliore")
 # v7.24.0 (Luca, 22/11): la distribuzione e il decile nella lega
@@ -76,11 +76,11 @@ ok(R.testo_ruolo(30, "x", _tutte, _pos) == "" and R.testo_ruolo(30, "c1", _tutte
    "percentile nel ruolo: niente senza posizioni, «i centri»")
 # v7.6.2 (Luca, 11/11): i riquadri, i mesi, la media tratteggiata, le barre da 0
 _rq = {r["t"]: r for r in d["riquadri"]}
-ok(list(_rq) == ["Fantamedia", "Ultime 5", "Migliore", "Peggiore"] and _rq["Fantamedia"]["v"] == "29,63"
+ok(list(_rq) == ["Fantamedia", "Ultime 5", "Migliore", "Peggiore"] and _rq["Fantamedia"]["v"] == "29,67"
    and _rq["Migliore"]["v"] == "45,00" and _rq["Migliore"]["s"].startswith("vs RDB · ") and _rq["Ultime 5"]["s"][0] in "▲▼",
    f"i quattro riquadri {d['riquadri']}")
 ok(d["mesi"] and d["mesi"][0]["i"] == 0 and all(m["lbl"] in R.MESI for m in d["mesi"]), f"i mesi sull'asse {d['mesi']}")
-ok(d["media_val"] == 29.625 and d["y_barre"] >= 50 and d["giocate"] == sum(1 for p in d["partite"] if p["fp"] is not None),
+ok(abs(d["media_val"] - 178 / 6) < 1e-9 and d["y_barre"] >= 50 and d["giocate"] == sum(1 for p in d["partite"] if p["fp"] is not None),
    "media della stagione, asse delle barre, partite giocate")
 # v7.16.0 (Luca, 16/11): l'etichetta del contratto in testata (non più nella riga), le date sull'asse
 ok(d["contratto"]["importo"].endswith("M") and d["contratto"]["anni"].startswith("×") and d["contratto"]["squadra"]
@@ -96,7 +96,7 @@ from shared import periodo as PER
 from datetime import date as _date_cls
 dp = R.dati_stagione(gid, None, PER.Periodo(dal=(t0 + timedelta(days=4)).date()))
 ok([x["fp"] for x in dp["partite"]][:3] == [35, None, 40] and len(dp["partite"]) == 6, "da una data: solo le partite da lì")
-ok(dp["riquadri"][0]["t"] == "Nel periodo" and f"{PER.stagione_txt(S)}: 29,63" in dp["riquadri"][0]["s"] and "dal " in dp["titolo"]
+ok(dp["riquadri"][0]["t"] == "Nel periodo" and f"{PER.stagione_txt(S)}: 29,67" in dp["riquadri"][0]["s"] and "dal " in dp["titolo"]
    and dp["media_lbl"] == "media del periodo", f"riquadro «Nel periodo» con la media della stagione, periodo nel titolo {dp['riquadri'][0]} {dp['titolo']}")
 du = R.dati_stagione(gid, None, PER.Periodo(ultime=6))
 ok(du["giocate"] == 6 and du["partite"][0]["fp"] == 25 and "ultime 6" in du["titolo"], f"ultime 6 giocate: dalla sesta giocata dalla fine, DNP in mezzo come tacche {[x['fp'] for x in du['partite']]}")
@@ -114,7 +114,7 @@ for _i in range(3):                                      # tre partite della sta
 dx = R.dati_stagione(gid, None, PER.Periodo(ultime=10))
 ok(dx["stagioni"] == [_P, S] and dx["stagioni_sep"] == [{"i": 2, "lbl": PER.stagione_txt(S)}] and dx["titolo"].startswith("Stagioni ")
    and dx["post_inizi"][0] == 1, f"ultime 10: a cavallo, linea dove inizia la stagione nuova, playoff NBA di ognuna {dx['stagioni_sep']} {dx['post_inizi']} {dx['titolo']}")
-ok(f"{PER.stagione_txt(S)}: 29,63" in dx["riquadri"][0]["s"], f"media della stagione con più partite nel periodo {dx['riquadri'][0]}")
+ok(f"{PER.stagione_txt(S)}: 29,67" in dx["riquadri"][0]["s"], f"media della stagione con più partite nel periodo {dx['riquadri'][0]}")
 dt = R.dati_stagione(gid, None, PER.Periodo(ultime=50))
 ok("tutte le 11 partite giocate nei dati del bot" in dt["titolo"], f"ultime 50 con 11 giocate: lo dice {dt['titolo']}")
 _v10 = sorted(p["fp"] for p in dx["partite"] if p["fp"] is not None and p["media_player"])
@@ -154,7 +154,7 @@ st = dc["stagioni"]
 ok([x["lbl"] for x in st] == ["23-24", "24-25", f"{(int(S)) % 100:02d}-{(int(S) + 1) % 100:02d}"], f"stagioni in ordine, quella in corso una volta {[x['lbl'] for x in st]}")
 ok(st[0]["g"] == 60 and st[0]["fm"] == 15.0, "l'ultima istantanea di Basketball-Reference (fantamedia = pts × 0,5 qui)")
 ok(st[1]["g"] == 70 and st[1]["fm"] == 20.0 and st[1]["team"] == ["SAC·MIA"], "cambio di squadra: la riga del totale e le squadre in ordine")
-ok(st[2]["in_corso"] and st[2]["g"] == 6 and st[2]["fm_t"] == "29,63" and [f["id"] for f in st[2]["fanta"]] == ["team01", "team02"],
+ok(st[2]["in_corso"] and st[2]["g"] == 6 and st[2]["fm_t"] == "29,67" and [f["id"] for f in st[2]["fanta"]] == ["team01", "team02"],
    "stagione in corso dai tabellini (regular season e play-in, come /player), con tutte le squadre del fantabasket in ordine (libero in mezzo no)")
 tot = 60 + 70 + 6
 ok(dc["media_big"] == R._t((15 * 60 + 20 * 70 + 178 / 6 * 6) / tot) and f"{tot} partite in 3 stagioni" in dc["media_sotto"], "media in carriera pesata sulle partite")
@@ -284,7 +284,7 @@ ok(dcs and len(dcs["punti_a"]) == 10 and len(dcs["punti_b"]) == 5 and dcs["punti
    and dcs["punti_b"][1]["x"] == dcs["punti_a"][2]["x"], "stagione: punti sulle date, allineati tra i due")
 rq = {r["t"]: r for r in dcs["riquadri"]}
 tb = {r["t"]: r for r in dcs["tabella"]}
-ok(rq["Fantamedia"]["a"] == "29,63" and rq["Fantamedia"]["m"] == "a" and tb["Partite"]["b"] == "4"
+ok(rq["Fantamedia"]["a"] == "29,67" and rq["Fantamedia"]["m"] == "a" and tb["Partite"]["b"] == "4"
    and tb["Play-in e playoff NBA"]["a"] == "39,00 (2)" and rq["Migliore"]["a"] == "45,00" and "Peggiore" in rq,
    f"v7.9.7: riquadri a due valori e tabella col resto, il migliore segnato {dcs['riquadri']} {dcs['tabella']}")
 ok(dcs["post_x"] is not None and dcs["fanta"] is None, "play-in e playoff NBA in fondo; senza calendario dei playoff niente fascia")

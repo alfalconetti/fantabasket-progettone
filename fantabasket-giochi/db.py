@@ -148,5 +148,28 @@ def migra():
             giusto     BOOLEAN,
             esito      TEXT)""")
     q("CREATE INDEX IF NOT EXISTS idx_giochi_mosse_gioco ON giochi_mosse (gioco, uid)")
+    # v8.6.0 (Luca, 07/12): l'archivio più ricco (Higher or lower: il primo giocatore e i due valori; le pause)
+    q("ALTER TABLE giochi_mosse ADD COLUMN IF NOT EXISTS dettaglio JSONB")
+    q("CREATE INDEX IF NOT EXISTS idx_giochi_mosse_ident ON giochi_mosse (tipo, ident)")
+    # v8.6.0: il numero della partita e della sfida, uno per gioco (H-12, I-5, SH-3, SI-2), dato da un trigger
+    q("""CREATE OR REPLACE FUNCTION giochi_numero() RETURNS trigger AS $$
+         BEGIN
+           IF NEW.numero IS NULL THEN
+             PERFORM pg_advisory_xact_lock(hashtext(TG_TABLE_NAME || ':' || NEW.gioco));
+             EXECUTE format('SELECT COALESCE(MAX(numero), 0) + 1 FROM %I WHERE gioco = $1', TG_TABLE_NAME)
+               INTO NEW.numero USING NEW.gioco;
+           END IF;
+           RETURN NEW;
+         END $$ LANGUAGE plpgsql""")
+    for t in ("giochi_partite", "giochi_sfide"):
+        q(f"ALTER TABLE {t} ADD COLUMN IF NOT EXISTS numero INT")
+        q(f"""UPDATE {t} x SET numero = s.n FROM (
+                SELECT id, ROW_NUMBER() OVER (PARTITION BY gioco ORDER BY id)
+                           + COALESCE((SELECT MAX(numero) FROM {t} y WHERE y.gioco = z.gioco), 0) AS n
+                FROM {t} z WHERE numero IS NULL) s
+              WHERE x.id = s.id""")
+        q(f"CREATE INDEX IF NOT EXISTS idx_{t}_numero ON {t} (gioco, numero)")
+        q(f"DROP TRIGGER IF EXISTS {t}_numero ON {t}")
+        q(f"CREATE TRIGGER {t}_numero BEFORE INSERT ON {t} FOR EACH ROW EXECUTE FUNCTION giochi_numero()")
     for t in ("giochi_partite", "giochi_record", "giochi_sfide"):
         q(f"UPDATE {t} SET modo = 'impossibile' WHERE gioco = 'player' AND modo = 'attuale'")

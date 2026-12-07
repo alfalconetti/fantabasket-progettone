@@ -17,6 +17,7 @@ import asyncio
 import json
 import html
 import io
+from datetime import datetime
 import logging
 import math
 import time
@@ -91,11 +92,11 @@ def testo_classifiche() -> str:
         if not getattr(g, "SFIDA", False):
             continue
         b = sfide.bilancio(gid)
-        out.append("\n<i>⚔️ 1 contro 1 · vinte-perse-pari</i>")
+        out.append("\n<i>⚔️ 1 contro 1 · punti (3 la vittoria, 1 il pari) · vinte-perse-pari</i>")
         if not b:
             out.append("nessuna sfida ancora")
         for i, r in enumerate(b[:12], 1):
-            out.append(f"{i}. {e(sfide.nome(r['uid'], r['team_id']))} · <b>{r['v']}-{r['p']}-{r['n']}</b>")
+            out.append(f"{i}. {e(sfide.nome(r['uid'], r['team_id']))} · <b>{r['punti']} pt</b> · {r['v']}-{r['p']}-{r['n']}")
     return "\n".join(out)
 
 
@@ -1013,6 +1014,33 @@ def testo_impostazioni() -> str:
     return "\n".join(righe)
 
 
+async def cmd_admin_partite(update, context):
+    """/admin_partite [giorni:N] [squadra:NOME] [gioco:hol|indovina] [sfide] → PDF; /admin_partite ID → immagine
+    (v8.6.0, Luca 07/12). Solo admin e dev."""
+    msg, uid = update.effective_message, update.effective_user.id
+    if not (config.is_dev(uid) or int(uid) in config.admin_ids()):
+        return
+    import storico
+    try:
+        f = storico.leggi_filtri(context.args or [])
+        d = await asyncio.to_thread(storico.dati, f)
+        out = await asyncio.to_thread(storico.crea, d)
+    except storico.Errore as err:
+        await msg.reply_text(f"❌ {err}")
+        return
+    if d["singola"]:
+        p = d["partite"][0]
+        cap = f"🎮 {p['id']} · {p['titolo']}"
+        w, h = int.from_bytes(out[16:20], "big"), int.from_bytes(out[20:24], "big")     # dall'intestazione del PNG
+        if h <= 19 * w and w + h <= 9500:
+            await msg.reply_photo(io.BytesIO(out), caption=cap)
+        else:                                          # troppo alta per una foto di Telegram
+            await msg.reply_document(io.BytesIO(out), filename=f"partita_{p['id']}.png", caption=cap)
+        return
+    await msg.reply_document(io.BytesIO(out), filename=f"storico_partite_{datetime.now():%Y%m%d_%H%M}.pdf",
+                             caption=f"🎮 Storico delle partite · {d['sotto']}")
+
+
 async def cmd_dev_giochi(update, context):
     if not config.is_dev(update.effective_user.id):
         return
@@ -1084,7 +1112,7 @@ async def cmd_guida(update, context):
 def get_handlers() -> list:
     return [CommandHandler(["start", "giochi"], cmd_giochi), CommandHandler("classifica_giochi", cmd_classifica),
             CommandHandler("hol", cmd_hol), CommandHandler("guida", cmd_guida),
-            CommandHandler("dev_giochi", cmd_dev_giochi), CommandHandler("dev_giochi_imposta", cmd_dev_giochi_imposta),
+            CommandHandler("dev_giochi", cmd_dev_giochi), CommandHandler("admin_partite", cmd_admin_partite), CommandHandler("dev_giochi_imposta", cmd_dev_giochi_imposta),
             CallbackQueryHandler(cb_menu, pattern=r"^qf:"), CallbackQueryHandler(cb_hol, pattern=r"^hol:"),
             CallbackQueryHandler(cb_sfida, pattern=r"^sf:"),
             CommandHandler("indovina", cmd_indovina), CallbackQueryHandler(cb_player, pattern=r"^player:"),

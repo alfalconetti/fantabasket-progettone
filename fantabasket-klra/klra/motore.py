@@ -26,7 +26,7 @@ import classifica as CL
 import config
 import db
 import risultati as RIS
-from numeri import ottavi
+from numeri import esatto, ottavi
 
 from klra import basi
 from klra import regole as KR
@@ -217,7 +217,7 @@ def precedente(atleti: list[str], stagione: str, prima_del) -> dict[str, tuple[f
                             WHERE g.espn_id = ANY(%s) AND b.stagione = %s AND b.fantamedia IS NOT NULL
                             ORDER BY g.espn_id, b.timestamp DESC""", (resto, stagione), many=True) or []
             for r in righe:
-                out[r["espn_id"]] = (ottavi(float(r["fantamedia"])),
+                out[r["espn_id"]] = (float(r["fantamedia"]),      # v8.5.1: come loucabot, la media bref com'è
                                      f"fantamedie: nessuna partita quest'anno, fantamedia del {prec}-{stagione[-2:]} (basketball-reference)")
         except Exception as err:
             logger.warning("Fantamedia dell'anno prima da bref: %s", err)
@@ -523,7 +523,7 @@ def esito(c_tot: float, t_tot: float, pan_c: list, pan_t: list, P: dict, bonus: 
     pa = P["partita"]
     SC, N = float(pa["scarto"]), int(pa["panchina"])
     c, t = c_tot + bonus, t_tot
-    reg = (ottavi(c), ottavi(t))
+    reg = (esatto(c), esatto(t))
     pari = "trasferta" if pa["pari_finale"] == "trasferta" else "pari"
     supp = 0
     if pa["supplementari"] == "nessuno":
@@ -537,8 +537,8 @@ def esito(c_tot: float, t_tot: float, pan_c: list, pan_t: list, P: dict, bonus: 
             c, t = c + pc[supp], t + pt[supp]
             supp += 1
         vince = ("casa" if c > t else "trasferta") if abs(c - t) >= SC else pari
-    return {"vince": vince, "casa": ottavi(c), "trasferta": ottavi(t), "supplementari": supp, "regolamentari": reg,
-            "punti_supplementari": (ottavi(c - reg[0]), ottavi(t - reg[1])) if supp else None}
+    return {"vince": vince, "casa": esatto(c), "trasferta": esatto(t), "supplementari": supp, "regolamentari": reg,
+            "punti_supplementari": (esatto(c - reg[0]), esatto(t - reg[1])) if supp else None}
 
 
 def _giocatore(x: dict, bonus: dict) -> dict:
@@ -597,9 +597,9 @@ def _calcolo_completo(P: dict, stagione: str, n: int, sch: dict | None = None) -
     cc = P["partita"]["chi_conta"]
     if cc != "titolari":                                   # Fantapanchine (v2): i panchinari nel totale
         for s in sq.values():
-            pan = ottavi(sum(float(x["fp"]) for x in s["panchina"]))
+            pan = esatto(sum(float(x["fp"]) for x in s["panchina"]))
             s["totale_titolari"] = s["totale"]
-            s["totale"] = pan if cc == "panchina" else ottavi(s["totale"] + pan)
+            s["totale"] = pan if cc == "panchina" else esatto(s["totale"] + pan)
     S = P["squadra"]
     mvp = set()
     if S["mvp_bonus"]:
@@ -618,7 +618,7 @@ def _calcolo_completo(P: dict, stagione: str, n: int, sch: dict | None = None) -
         if t in mvp:
             e.append(["MVP di giornata", S["mvp_bonus"]])
         s["bonus_squadra"] = e
-        s["totale"] = ottavi(s["totale"] + sum(v for _, v in e))
+        s["totale"] = esatto(s["totale"] + sum(v for _, v in e))
     for r in c["risultati"]:
         senza = cc != "titolari"                           # panchinari già nel totale: nessuno per i supplementari
         es = esito(r["sc"]["totale"], r["st"]["totale"], [] if senza else r["sc"]["panchina"], [] if senza else r["st"]["panchina"], P, bc)
@@ -744,9 +744,9 @@ def tabella(ris: list[dict], P: dict) -> list[dict]:
         n, fatti, subiti = len(p), sum(x["fatti"] for x in p), sum(x["subiti"] for x in p)
         st[t] = {"team": t, "g": n, "w": sum(x["vinta"] for x in p), "p": sum(x["pari"] for x in p),
                  "l": sum(not x["vinta"] and not x["pari"] for x in p), "pt": sum(x["punti"] for x in p),
-                 "pf": fatti, "ps": subiti, "media": ottavi(fatti / n) if n else 0.0, "diff": fatti - subiti,
-                 "striscia": CL._striscia(p), "partite": p, "cumulati": ottavi(sum(x["tot"] for x in p)),
-                 "media_cumulati": ottavi(sum(x["tot"] for x in p) / n) if n else 0.0}
+                 "pf": fatti, "ps": subiti, "media": fatti / n if n else 0.0, "diff": fatti - subiti,
+                 "striscia": CL._striscia(p), "partite": p, "cumulati": esatto(sum(x["tot"] for x in p)),
+                 "media_cumulati": sum(x["tot"] for x in p) / n if n else 0.0}
     if C["modo"] == "cumulativa":                         # punti fatti in totale, niente partite (Luca, 05-06/11)
         st_ = sorted(st, key=lambda t: (-st[t]["cumulati"], -st[t]["media_cumulati"], t))
         return [{**st[t], "pos": i + 1, "pt": st[t]["cumulati"]} for i, t in enumerate(st_)]

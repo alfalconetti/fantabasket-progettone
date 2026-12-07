@@ -26,7 +26,7 @@ from shared import giocatore as G
 from shared import lettura as L
 from shared import non_ufficiale as NU
 from shared import pagine as PG
-from shared.numeri import ottavi, testo as tp
+from shared.numeri import testo as tp
 
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rendimento.typ")
 # /rendimento_carriera resta col disegno di prima (Luca, 11/11): il suo template a parte
@@ -40,7 +40,7 @@ def e(x) -> str:
 
 
 def _t(x: float) -> str:
-    return tp(ottavi(x))
+    return tp(x)        # v8.5.1 (Luca, 07/12): le medie esatte, l'ottavo solo nei punteggi
 
 
 def _iniziali(nome: str) -> str:
@@ -446,7 +446,7 @@ def dati_stagione(gid: int, stagione: str | None = None, periodo=None, distr: bo
     else:
         distr = distribuzione(base, media, g["espn_id"], stagione=stagione, tipi=G.TIPI if reg else TIPI_TUTTE)
     return {"modo": "stagione", **_testata(gid, g["nome_common"], etichetta=True), "distr": distr,
-            "riquadri": riquadri, "mesi": mesi, "date": date_x, "media_val": ottavi(media), "giocate": len(giocate),
+            "riquadri": riquadri, "mesi": mesi, "date": date_x, "media_val": media, "giocate": len(giocate),
             "y_barre": max(40, int(-(-(max(vals, default=0) + 6) // 10) * 10)),
             "titolo": titolo, "media_lbl": media_lbl, "media_big": _t(media) if reg or vals else "—",
             "media_sotto": " · ".join(sotto), "partite": out, "squadre": squadre, "fasce": fasce, "fanta": fanta,
@@ -645,7 +645,7 @@ def dati_carriera(gid: int | None, nome_bref: str, nome: str | None = None) -> d
     medie, sotto_medie = nove_categorie(stagioni)          # v7.26.0: le 9 categorie in carriera
     return {"modo": "carriera", **test, "titolo": "Rendimento in carriera", "media_big": _t(media), "riquadri": riquadri,
             "medie": medie, "sotto_medie": sotto_medie,
-            "media_val": ottavi(media),
+            "media_val": media,
             "media_sotto": f"fantamedia in carriera · {tot_g:,} partite in {len(out)} {'stagione' if len(out) == 1 else 'stagioni'}".replace(",", "."),
             "stagioni": out, "y_max": hi, "y_passo": passo, "nota": nota}
 

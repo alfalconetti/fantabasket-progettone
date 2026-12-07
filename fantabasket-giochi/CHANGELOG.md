@@ -75,3 +75,15 @@
 - **Indovina il /player più corto** (Luca, 07/12: 13 indizi «troppo difficile, noioso»): **8 step**, ognuno scopre un gruppo di campi, tutti bordati di verde: minuti e punti; rimbalzi e assist; il resto delle 9 categorie; stagione scorsa, carriera e ultime 5 (media e partite); fantamedia, migliore e peggiore; età, posizioni e contratto; squadra NBA; squadra del fantabasket. Punti 30, 24, 18, 13, 9, 6, 3, 1; secondi 6, 6, 8, 12, 10, 10, 10, 10 (al massimo 72 secondi a card). Gli step si cambiano dal file (`player.sequenza`), come punti e secondi.
 - **Livelli nuovi**: facile fantamedia 22+, medio 17+, difficile 12+, impossibile tutti.
 - **Higher or lower: ⏸️ Pausa nel gruppo** (Luca, 07/12: «evitare che si blocchi tutto il gruppo per uno che non può temporaneamente»): i due bottoni spariscono e resta ▶️ Riprendi; in pausa la partita non blocca il gruppo e non si chiude dopo 2 minuti. Si riprende solo a gruppo libero, entro 24 ore (`hol.pausa_max`), poi si chiude. In privato non serve e non c'è.
+
+## v17 (2026-12-07, progettone v8.5.1)
+
+- **Fantamedia esatta** (Luca, 07/12): Higher or lower attuale, le soglie dei livelli e la card di Indovina il /player usano la fantamedia vera, non più all'ottavo: niente pari finti tra due giocatori con medie diverse.
+
+## v18 (2026-12-07, progettone v8.6.0)
+
+- **`/admin_partite`** (Luca, 07/12), solo admin e dev: lo storico delle partite con le mani giocate. Più partite in un PDF (gli ultimi 7 giorni, o `giorni:N`, `squadra:NOME`, `gioco:hol|indovina`, `sfide`); una partita sola, col suo ID, in un'immagine grande. Higher or lower: ogni domanda coi due giocatori e i valori, la risposta, le pause; Indovina: card per card i tentativi (scritto → riconosciuto), lo step e i punti; le sfide round per round.
+- **ID delle partite**: H-12, I-5, le sfide SH-3 e SI-2, un numero per gioco (anche le partite di prima). Nella didascalia finale di Higher or lower, nel messaggio conclusivo di Indovina, nel verdetto delle sfide.
+- **L'archivio delle mosse più ricco**: Higher or lower salva anche il primo giocatore e i due valori (cambiano ogni giorno) e le pause.
+- **Classifica delle sfide a punti** (Luca, 07/12): 3 la vittoria, 1 il pari, 0 la sconfitta.
+- **Fix** (Luca, 07/12: «Ammazzafi» preso per Maxey): gli errori di battitura ammessi si contano sulla parola più corta (di solito quella del nome), non su quella scritta: una parola lunga non arriva più con tre errori a un cognome di cinque lettere.

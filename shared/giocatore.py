@@ -9,7 +9,7 @@ e contratti del bot principale, tabellini, roster e infortunati di ESPN già nel
   (o la dichiarazione aperta) e stato del contratto (importo × anni rimasti e fino a quando, rookie,
   10-day, DPE, x0 e RFA); se no free agent o diritti rookie di chi.
 - Stagione: partite di regular season e play-in che contano (come la media del calcolo: uno 0 con
-  0 minuti no), media dei fantapunti all'ottavo, medie per partita e percentuali al tiro, media delle ultime 5.
+  0 minuti no), media dei fantapunti (esatta, v8.5.1: l'ottavo solo nei punteggi), medie per partita e percentuali al tiro, media delle ultime 5.
 - Ultime 5 partite.
 Con più giocatori dallo stesso nome, bottoni (callback pl:<id>). I comandi li fa `handlers(scheda)`: ogni bot
 passa la sua scheda (klra in loucabot la sostituisce per aggiungere il sistema).
@@ -23,7 +23,7 @@ from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as K
 
 from shared import lettura as L
 from shared.parole_nome import senza_apici as PN_senza
-from shared.numeri import ottavi, testo as tp
+from shared.numeri import testo as tp
 from shared import non_ufficiale as NU          # v7.41.0: in klra i fantapunti del sistema (fuori, quelli della lega)
 
 logger = logging.getLogger(__name__)
@@ -240,7 +240,7 @@ def anno_prima(gid: int, stagione: str) -> str | None:
     if not r:
         return None
     a = int(stagione)
-    return (f"🗓️ Stagione {a - 1}-{str(a)[-2:]}: media <b>{tp(ottavi(NU.fm_bref(r)))}</b> fantapunti"
+    return (f"🗓️ Stagione {a - 1}-{str(a)[-2:]}: media <b>{tp(NU.fm_bref(r))}</b> fantapunti"
             + (f" in {r['g']} partite" if r.get("g") else "") + " <i>(Basketball-Reference)</i>")
 
 
@@ -382,7 +382,7 @@ def scheda(gid: int) -> str:
     n = len(contano)
     tot = {k: sum(int(r[k]) for r in contano) for k in ("minuti", "pts", "oreb", "dreb", "ast", "stl", "blk", "tov",
                                                        "fgm", "fga", "tpm", "tpa", "ftm", "fta")}
-    media_fp = ottavi(sum(NU.fp(r) for r in contano) / n)
+    media_fp = sum(NU.fp(r) for r in contano) / n
     righe += [f"📊 <b>Stagione {e(s)}</b>: {n} partite{su} · media <b>{tp(media_fp)}</b> fantapunti",
               f"{_media(tot['minuti'] / n)} min · {_media(tot['pts'] / n)} punti · {_media((tot['oreb'] + tot['dreb']) / n)} rimbalzi "
               f"· {_media(tot['ast'] / n)} assist · {_media(tot['stl'] / n)} recuperi · {_media(tot['blk'] / n)} stoppate "
@@ -391,7 +391,7 @@ def scheda(gid: int) -> str:
     # media delle ultime 5 giocate (Luca, 09/11): solo se ne ha giocate più di 5, se no è la media della stagione
     if n > ULTIME_MEDIA:
         recenti = contano[-ULTIME_MEDIA:]
-        righe.append(f"📈 Ultime {ULTIME_MEDIA} giocate: media <b>{tp(ottavi(sum(NU.fp(r) for r in recenti) / ULTIME_MEDIA))}</b> fantapunti"
+        righe.append(f"📈 Ultime {ULTIME_MEDIA} giocate: media <b>{tp(sum(NU.fp(r) for r in recenti) / ULTIME_MEDIA)}</b> fantapunti"
                      f" · {_media(sum(int(r['minuti']) for r in recenti) / ULTIME_MEDIA)} min")
     if prima:
         righe.append(prima)
@@ -433,7 +433,7 @@ def _piano(t: str) -> str:
 
 
 def _num(x: float) -> str:
-    return tp(ottavi(x))
+    return tp(x)        # v8.5.1 (Luca, 07/12): le medie esatte, l'ottavo solo nei punteggi
 
 
 def dati_scheda(gid: int, foto_di=None) -> dict | None:
@@ -583,7 +583,7 @@ def dati_scheda(gid: int, foto_di=None) -> dict | None:
     wi = min(range(n), key=lambda i: fp[i])
     if n > ULTIME_MEDIA:
         u5 = sum(fp[-ULTIME_MEDIA:]) / ULTIME_MEDIA
-        r5 = {"t": f"Ultime {ULTIME_MEDIA}", "v": _num(u5), "s": "▲ sopra la media" if ottavi(u5) >= ottavi(media) else "▼ sotto la media"}
+        r5 = {"t": f"Ultime {ULTIME_MEDIA}", "v": _num(u5), "s": "▲ sopra la media" if round(u5, 9) >= round(media, 9) else "▼ sotto la media"}
     else:
         r5 = {"t": f"Ultime {ULTIME_MEDIA}", "v": "—", "s": f"servono più di {ULTIME_MEDIA} partite"}
     # v7.28.1 (Luca, 24/11, mockup approvato): il minutaggio in evidenza, secondo riquadro

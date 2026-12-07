@@ -368,14 +368,15 @@ def tabellini_atleti(atleti: list[str], dal, al) -> list[dict]:
                 ORDER BY p.inizio""", (list(atleti), dal, al, [2, 3, 5]), many=True) or []
 
 
-def medie_stagione(atleti: list[str], stagione: str, prima_del) -> dict[str, dict]:
-    """{atleta: {media, partite}} sulle partite giocate della stagione prima del giorno indicato."""
+def medie_stagione(atleti: list[str], stagione: str, prima_del, esatta: bool = False) -> dict[str, dict]:
+    """{atleta: {media, partite}} sulle partite giocate della stagione prima del giorno indicato. All'ottavo per il
+    calcolo (la media presa nella giornata è un punteggio); esatta per le viste (v8.5.1)."""
     righe = q("""SELECT t.atleta, AVG(t.fp)::float AS media, COUNT(*) AS partite FROM nba_tabellini t
                  JOIN nba_partite p ON p.espn_id = t.partita
                  WHERE t.atleta = ANY(%s) AND p.stagione = %s AND p.tipo = ANY(%s) AND p.data_et < %s
                    AND t.giocato AND NOT (t.fp = 0 AND t.minuti = 0) GROUP BY t.atleta""", (list(atleti), stagione, [2, 5], prima_del), many=True) or []
     from numeri import ottavi
-    return {r["atleta"]: {"media": ottavi(r["media"]), "partite": r["partite"]} for r in righe}
+    return {r["atleta"]: {"media": r["media"] if esatta else ottavi(r["media"]), "partite": r["partite"]} for r in righe}
 
 
 # Chi prende la media (squadra NBA senza partite, rinviata, deciso da un admin): dalle giornate che iniziano da

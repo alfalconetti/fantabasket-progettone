@@ -97,7 +97,7 @@ n = nomi("")
 ok(n == ["Elenco Centro Firmato", "Elenco Guardia Fa", "Elenco Jokić Accento", "Elenco Senza Espn", "Elenco Ala Diritti", "Elenco Fa Panchina"],
    "tutti, per media; il FA che non ha mai giocato no: " + str(n))
 c = riga("", "Elenco Centro Firmato")
-ok(c["nba"] == "DEN" and c["media"] == "34,25" and c["sotto_media"] == "7 G · 20,0 min" and c["sotto_media2"] == "ult. 5: 40,00"
+ok(c["nba"] == "DEN" and c["media"] == "34,29" and c["sotto_media"] == "7 G · 20,0 min" and c["sotto_media2"] == "ult. 5: 40,00"
    and c["pos"] == "PF,C", "media ESPN, partite, minuti (v7.52.0), ultime 5 sotto, posizioni " + str(c))
 ok(c["stato"] == "firmati" and c["squadra"] == "Alfa" and c["contratto"] == "30M × 3 anni · ruolo C" and c["colore"].startswith("#"),
    "firmato: squadra col suo colore, contratto e ruolo")

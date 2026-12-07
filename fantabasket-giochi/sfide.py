@@ -8,7 +8,7 @@
   il tempo; chi non risponde sbaglia). Cosa ha scelto l'altro non si vede finché il round non è chiuso.
 - Tutti e due giusti: round dopo. Uno solo giusto: vince lui. **Tutti e due sbagliati: ci si ferma, pari.**
 - Le risposte giuste di ognuno sono la sua serie: conta anche per il suo record della modalità.
-- Classifica delle sfide: vinte, perse, pari per GM.
+- Classifica delle sfide: punti (3 la vittoria, 1 il pari, v8.6.0), vinte, perse, pari per GM.
 - Al riavvio del bot le sfide riprendono (riprendi, v8.1.3): il round si allunga del tempo da spento.
 
 Qui c'è solo lo stato nel database (giochi_sfide) e le regole; i messaggi, i bottoni e il tempo sono in handlers.py.
@@ -166,9 +166,14 @@ def chiudi_round(sid: int, rnd: int, tempo: bool = False) -> dict | None:
         s = db.q("UPDATE giochi_sfide SET fase = 'annullata', finita = NOW() WHERE id = %s RETURNING *", (sid,), one=True)
         return {"s": s, "giusti": (False, False), "pari": False, "fine": True, "errore": str(err)}
     import mosse
+    try:                                               # v8.6.0: i due giocatori coi valori (cambiano ogni giorno)
+        A_, B_ = g._coppia(s["modo"], s["stato_gioco"]) if hasattr(g, "_coppia") else (None, None)
+        det = {"a": s["stato_gioco"].get("a"), "na": A_["nome"], "va": A_["v"], "nb": B_["nome"], "vb": B_["v"]} if A_ else None
+    except Exception:
+        det = None
     for uid_m, team_m, r_m, giusto_m in ((s["uid1"], s["team1"], s["r1"], g1), (s["uid2"], s["team2"], s["r2"], g2)):
         mosse.segna(s["gioco"], s["modo"], "sfida", sid, uid_m, team_m, card=rnd, bersaglio=(s["stato_gioco"] or {}).get("b"),
-                    risposta=r_m, giusto=giusto_m, esito=None if r_m else "tempo")
+                    risposta=r_m, giusto=giusto_m, esito=None if r_m else "tempo", dettaglio=det)
     p1, p2 = s["punti1"] + int(g1), s["punti2"] + int(g2)
     fine = not (g1 and g2)
     esito = None if not fine else ("1" if g1 else "2" if g2 else "pari")
@@ -225,8 +230,10 @@ def carta(s: dict) -> dict:
                             "testo": f"{g.sfida_risposta(s['modo'], r)} · {punti}"})
     sf = {"round": s["round"], "giocatori": caselle}
     if s["fase"] == "finita":
+        import codici
         sf["verdetto"] = (f"Pari · {s['punti1']} a {s['punti2']}" if s["esito"] == "pari" else
                           f"Vince {n1 if s['esito'] == '1' else n2} · {max(s['punti1'], s['punti2'])} a {min(s['punti1'], s['punti2'])}")
+        sf["verdetto"] += f" · sfida {codici.di_sfida(s)}"             # v8.6.0: l'ID
     return g.sfida_carta(s["modo"], s["stato_gioco"], sf, (n1, n2), rivelata)
 
 
@@ -240,4 +247,6 @@ def bilancio(gioco: str) -> list[dict]:
             k = team or f"uid:{uid}"
             x = t.setdefault(k, {"team_id": team, "uid": uid, "v": 0, "p": 0, "n": 0})
             x["n" if r["esito"] == "pari" else "v" if r["esito"] == io else "p"] += 1
-    return sorted(t.values(), key=lambda x: (-x["v"], x["p"], -x["n"]))
+    for x in t.values():                       # v8.6.0 (Luca, 07/12): 3 punti la vittoria, 1 il pari, 0 la sconfitta
+        x["punti"] = 3 * x["v"] + x["n"]
+    return sorted(t.values(), key=lambda x: (-x["punti"], -x["v"], x["p"]))

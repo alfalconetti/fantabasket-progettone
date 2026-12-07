@@ -843,3 +843,7 @@ Il calcolo dei fantapunti.
 ## v177 (2026-12-07, progettone v8.3.1)
 
 - `/team_diff` (dal bot principale, `vista.py`): niente intervalli prima del 26/07/2026 (il 25 c'è la migrazione dei roster), lo dice e non calcola niente.
+
+## v178 (2026-12-07, progettone v8.5.1)
+
+- **L'ottavo solo nei punteggi** (Luca, 07/12: «l'ottavo lo volevo solo nei punteggi, nelle medie di chi gioca più volte e di riflesso nel punteggio finale»): le medie delle viste sono esatte, a due decimali. `/player` (fantamedia, ultime 5, stagione scorsa, carriera), `/giocatori` (media e ultime 5), `/rendimento` e `/confronto`, la media delle squadre in classifica (anche delle ultime partite) e negli scenari, il miglior quintetto. Restano all'ottavo il punteggio della giornata, la media di chi gioca più volte, la media presa nel calcolo e gli xFP di `/xpartita`. Con la media esatta in classifica, a parità di media all'ottavo ora vince la media vera.

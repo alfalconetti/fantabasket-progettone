@@ -34,7 +34,7 @@ import re
 import shlex
 
 from shared import lettura as L
-from shared.numeri import ottavi, testo as tp
+from shared.numeri import testo as tp
 from shared import non_ufficiale as NU          # v7.41.0: in klra i fantapunti del sistema
 
 logger = logging.getLogger(__name__)
@@ -407,8 +407,8 @@ def dati(anno: int, oggi: int) -> list[dict]:
             x["anni"] = int(c["anni_originali"]) - (oggi - int(c["stagione_firma"]))
         fp = espn.get(a) if a else None
         if fp:
-            x.update(media=ottavi(sum(fp) / len(fp)), g=len(fp), fonte="espn",
-                     ult5=ottavi(sum(fp[-ULTIME:]) / ULTIME) if len(fp) > ULTIME else None,
+            x.update(media=sum(fp) / len(fp), g=len(fp), fonte="espn",
+                     ult5=sum(fp[-ULTIME:]) / ULTIME if len(fp) > ULTIME else None,
                      minuti=round(sum(minuti[a]) / len(minuti[a]), 1))
         elif (anno != oggi or not a) and g.get("nome_bref") and (g["nome_bref"].lower() in bref):
             b = bref[g["nome_bref"].lower()]
@@ -583,7 +583,7 @@ def riga_immagine(n: int, x: dict, seguiti: set | None = None) -> dict:
 
 
 def fonte(f: dict, oggi: int) -> str:
-    return ("Media: tabellini ESPN della stagione (regular season e play-in), all'ottavo; Basketball-Reference per chi non è su ESPN"
+    return ("Media: tabellini ESPN della stagione (regular season e play-in); Basketball-Reference per chi non è su ESPN"
             if f["anno"] == oggi else f"Media: Basketball-Reference, stagione {lbl(f['anno'])}; squadra NBA e contratto di oggi") + \
            " · status: ultimo report infortuni · tutti i giocatori nel file .md"
 

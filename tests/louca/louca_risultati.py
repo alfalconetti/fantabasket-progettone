@@ -1405,8 +1405,8 @@ try:
     _sf = PLY.scheda(gid1)
 finally:
     PLY.db.q = _orig_q
-# la 6 con 0 minuti e 0 punti non conta (come nella media della stagione): ultime 5 = 12, 13, 14, 15, 17 → 14,20 → all'ottavo 14,25; minuti 22..25 e 27
-ok("📈 Ultime 5 giocate: media <b>14,25</b> fantapunti · 24,2 min" in _sf, "/player: media delle ultime 5 senza la partita a 0 minuti\n" + _sf)
+# la 6 con 0 minuti e 0 punti non conta (come nella media della stagione): ultime 5 = 12, 13, 14, 15, 17 → 14,20 (esatta, v8.5.1); minuti 22..25 e 27
+ok("📈 Ultime 5 giocate: media <b>14,20</b> fantapunti · 24,2 min" in _sf, "/player: media delle ultime 5 senza la partita a 0 minuti\n" + _sf)
 # data di nascita ed età; partite saltate di fila in una riga sola (Luca, 25/10)
 from datetime import date as _dd, datetime as _dt, timezone as _tz, timedelta as _td
 ok(PLY.eta(_dd(2004, 1, 4), _dd(2026, 1, 3)) == 21 and PLY.eta(_dd(2004, 1, 4), _dd(2026, 1, 4)) == 22, "/player: età giusta il giorno prima e il giorno del compleanno")

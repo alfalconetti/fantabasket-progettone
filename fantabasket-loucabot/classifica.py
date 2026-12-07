@@ -31,7 +31,7 @@ from datetime import date
 
 import config
 import db
-from numeri import ottavi, testo as tp
+from numeri import testo as tp
 
 logger = logging.getLogger(__name__)
 LOGHI = os.path.join(os.path.dirname(os.environ.get("TEAMS_PATH", "/config/teams.json")), "loghi")
@@ -81,7 +81,7 @@ def base(ris: list[dict], squadre: list[str]) -> dict[str, dict]:
         fatti = sum(x["fatti"] for x in p)
         subiti = sum(x["subiti"] for x in p)
         out[t] = {"team": t, "g": n, "w": sum(x["vinta"] for x in p), "l": sum(not x["vinta"] for x in p),
-                  "pf": fatti, "ps": subiti, "media": ottavi(fatti / n) if n else 0.0, "diff": fatti - subiti,
+                  "pf": fatti, "ps": subiti, "media": fatti / n if n else 0.0, "diff": fatti - subiti,
                   "striscia": _striscia(p), "partite": p}
     return out
 
@@ -154,7 +154,7 @@ def extra(ris: list[dict], st: dict[str, dict]) -> None:
         p = s["partite"]
         punti = [x["fatti"] for x in p]
         ult = punti[-ULTIME:]
-        s["media_ult"] = ottavi(sum(ult) / len(ult)) if ult else 0.0
+        s["media_ult"] = sum(ult) / len(ult) if ult else 0.0      # v8.5.1: esatta
         s["n_ult"] = len(ult)
         s["migliore"] = sum(x["fatti"] == massimi[x["giornata"]] for x in p)
         s["max"] = max(punti) if punti else 0.0
@@ -187,7 +187,7 @@ def roster_stats(stagione: str, st: dict[str, dict]) -> None:
                      FROM contratti c JOIN giocatori g ON g.id = c.giocatore_id
                      WHERE c.attivo AND c.tipo <> '10day'""", (stagione,), many=True) or []
     atleti = [r["espn_id"] for r in roster if r["espn_id"]]
-    medie = db.medie_stagione(atleti, stagione, date(2999, 1, 1)) if atleti else {}
+    medie = db.medie_stagione(atleti, stagione, date(2999, 1, 1), esatta=True) if atleti else {}
     squadra_nba = {**db.ultima_squadra(atleti, date(2999, 1, 1)), **db.squadre_roster(atleti)} if atleti else {}
     gare_sq: dict[str, int] = {}
     for r in db.q("""SELECT casa, trasferta FROM nba_partite WHERE stagione = %s AND tipo = ANY(%s) AND stato = 'STATUS_FINAL'""",

@@ -289,6 +289,8 @@ def metti_in_pausa(pid: int, uid: int) -> dict:
                 WHERE id = %s AND stato = 'aperta' AND fase = 'domanda' RETURNING *""", (pid,), one=True)
     if not q:
         raise Errore("Questa partita è già andata avanti o è chiusa.")
+    import mosse
+    mosse.segna(GIOCO, q["modo"], "partita", pid, uid, q["team_id"], esito="pausa")
     return q
 
 
@@ -305,6 +307,8 @@ def togli_pausa(pid: int, uid: int) -> tuple[dict, bool]:
                 WHERE id = %s AND stato = 'in_pausa' AND aggiornata < NOW() - make_interval(secs => %s) RETURNING *""",
              (pid, float(IMP.get("hol.pausa_max"))), one=True)
     if q:
+        import mosse
+        mosse.segna(GIOCO, q["modo"], "partita", pid, uid, q["team_id"], esito="pausa scaduta")
         return q, True
     import gruppo
     chi_c = gruppo.occupato(p["chat_id"])            # anche una partita sua di un altro gioco
@@ -314,6 +318,8 @@ def togli_pausa(pid: int, uid: int) -> tuple[dict, bool]:
                 RETURNING *""", (pid,), one=True)
     if not q:
         raise Errore("Questa partita non è in pausa (è ripresa o chiusa).")
+    import mosse
+    mosse.segna(GIOCO, q["modo"], "partita", pid, uid, q["team_id"], esito="ripresa")
     return q, False
 
 
@@ -337,7 +343,7 @@ def rispondi(pid: int, uid: int, verso: str) -> dict:
         raise Errore("Hai già risposto a questa domanda.")
     import mosse
     mosse.segna(GIOCO, q["modo"], "partita", pid, uid, q["team_id"], indizio=int(p["passo"]) + 1, bersaglio=p["b"],
-                risposta=verso, giusto=giusto)
+                risposta=verso, giusto=giusto, dettaglio={"a": p["a"], "na": A["nome"], "va": A["v"], "nb": B["nome"], "vb": B["v"]})
     rec = _segna_record(uid, q["team_id"], q["modo"], q["serie"]) if q["serie"] else record(uid, q["modo"])
     pari = B["v"] == A["v"]
     if giusto:                                  # v8.4.0 (Luca, 07/12): niente «Avanti», subito la domanda dopo
@@ -435,7 +441,7 @@ def sfida_carta(modo: str, st: dict, sfida: dict, nomi: tuple[str, str], rivelat
 def fonte(modo: str) -> str:
     if modo == "attuale":
         pc = round(float(IMP.get("hol.attuale.soglia_partite")) * 100)
-        return (f"Fantamedia della stagione dai tabellini ESPN (regular season e play-in), all'ottavo · solo chi ha "
+        return (f"Fantamedia della stagione dai tabellini ESPN (regular season e play-in) · solo chi ha "
                 f"giocato almeno il {pc}% delle partite della sua squadra")
     pc = round(float(IMP.get("hol.storica.soglia_partite")) * 100)
     m = IMP.get("hol.storica.min_stagioni")
@@ -475,9 +481,11 @@ def didascalia(p: dict, esito: dict | None = None) -> str:
         return (f"⏸️ {chi(p)} · in pausa · serie {p['serie']} · il gruppo è libero. Riprendi quando nel gruppo non gioca "
                 f"nessuno (entro {ore:g} {'ora' if ore == 1 else 'ore'})")
     if p["stato"] == "abbandonata":
-        return f"🎮 {chi(p)} · partita chiusa · serie {p['serie']}"
+        import codici
+        return f"🎮 {chi(p)} · partita chiusa · serie {p['serie']} · partita {codici.di_partita(p)}"
     if esito and not esito["giusto"]:
-        return f"🎮 {chi(p)} · serie finita a {p['serie']}"
+        import codici
+        return f"🎮 {chi(p)} · serie finita a {p['serie']} · partita {codici.di_partita(p)}"   # v8.6.0: l'ID
     return f"🎮 Gioca {chi(p)} · serie {p['serie']}"
 
 

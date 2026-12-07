@@ -45,7 +45,8 @@ Solo nel gruppo della lega. Da `/giochi` → il gioco → **⚔️ 1 contro 1** 
 - Si va avanti solo quando avete risposto **tutti e due**. Quello che ha scelto l'altro non si vede finché il round non è chiuso; chi non risponde in tempo sbaglia.
 - Tutti e due giusti: round dopo. Uno solo giusto: **vince lui**. Tutti e due sbagliati: ci si ferma, **pari**.
 - Le risposte giuste sono la tua serie: contano anche per il tuo record della modalità.
-- In `/classifica_giochi` le sfide vinte, perse e pari di ogni GM.
+- In `/classifica_giochi` le sfide di ogni GM **a punti**: 3 la vittoria, 1 il pari, 0 la sconfitta (con vinte, perse e pari).
+- Ogni partita e ogni sfida ha un **ID**, scritto a fine partita: H-12 (Higher or lower), I-5 (Indovina il /player), SH-3 e SI-2 le sfide. Se c'è da controllare una partita, gli admin la ritrovano con quello.
 - Nel gruppo la card si aggiorna al massimo ogni 4 secondi: le risposte contano sempre, al massimo la card arriva un attimo dopo.
 - Una sfida alla volta. Se il bot si riavvia la sfida non si perde: riprende da dove era, e il round in corso ti ridà il tempo che mancava.
 

@@ -136,7 +136,7 @@ for f in (lambda: hol.avanti(p["id"], GM), ):
 db.q("UPDATE giochi_partite SET b = 'gq1' WHERE id = %s", (p["id"],))    # 40 contro 30: più alta
 es = hol.rispondi(p["id"], GM, "giu")
 dr = hol.carta(es["p"], es)
-ok(hol.didascalia(es["p"], es) == "🎮 Alfa · serie finita a 1", "didascalia a partita finita")
+ok(hol.didascalia(es["p"], es) == f"🎮 Alfa · serie finita a 1 · partita H-{es['p']['numero']}", "didascalia a partita finita (v8.6.0: con l'ID)")
 ok(not es["giusto"] and es["p"]["stato"] == "finita" and dr["esito"] == "sbagliato"
    and dr["risposta"] == "Sbagliato, era più alta · serie finita a 1 (record 1)", f"risposta sbagliata: la partita finisce ({dr['risposta']})")
 # pari: vanno bene tutte e due
@@ -346,6 +346,86 @@ pz2 = hol.nuova(GM, "team01", "attuale", -7)
 hol.metti_in_pausa(pz2["id"], GM)
 pz3 = hol.nuova(GM, "team01", "attuale", 8)
 ok(hol.partita(pz2["id"])["stato"] == "abbandonata", "una partita nuova dello stesso GM chiude anche quella in pausa")
+db.q("UPDATE giochi_partite SET stato = 'finita' WHERE stato IN ('aperta', 'in_pausa')")
+
+# ── v8.6.0 (Luca, 07/12): numeri per gioco e ID, archivio più ricco, storico per gli admin, sfide a punti ──
+import codici, storico, sfide
+H._PROSSIMO.clear()
+ps = nostra(hol.nuova(GM, "team01", "attuale", -7))
+ps2 = hol.nuova(GM2, "team02", "attuale", 8)
+ok(ps["numero"] and ps2["numero"] == ps["numero"] + 1 and codici.di_partita(ps) == f"H-{ps['numero']}",
+   f"le partite hanno un numero per gioco e l'ID {codici.di_partita(ps)}")
+ok(codici.leggi("h-12") == ("hol", "partita", 12) and codici.leggi("SI-3") == ("player", "sfida", 3) and codici.leggi("sh7") == ("hol", "sfida", 7)
+   and codici.leggi("X-1") is None and codici.leggi("12") is None, "gli ID si leggono (anche minuscoli e senza trattino)")
+hol.rispondi(ps["id"], GM, "giu")
+hol.metti_in_pausa(ps["id"], GM)
+hol.togli_pausa(ps["id"], GM)
+_q = hol.partita(ps["id"])
+db.q("UPDATE giochi_partite SET b = 'gq1' WHERE id = %s", (ps["id"],))       # Gioco Due 30 contro Gioco Uno 40: «giù» è sbagliato
+es = hol.rispondi(ps["id"], GM, "giu")
+_m = db.q("SELECT * FROM giochi_mosse WHERE tipo = 'partita' AND ident = %s ORDER BY id", (ps["id"],), many=True)
+ok([m["esito"] for m in _m] == [None, "pausa", "ripresa", None] and _m[0]["dettaglio"] == {"a": "gq1", "na": "Gioco Uno", "va": 40.0, "nb": "Gioco Due", "vb": 30.0},
+   f"l'archivio: il primo giocatore e i due valori, le pause {[m['esito'] for m in _m]}")
+ok(not es["giusto"] and hol.didascalia(es["p"], es) == f"🎮 Alfa · serie finita a 1 · partita {codici.di_partita(ps)}",
+   "a fine partita la didascalia con l'ID")
+f = storico.leggi_filtri([codici.di_partita(ps).lower()])
+d = storico.dati(f)
+r = d["partite"][0]["righe"]
+ok(d["singola"] and d["partite"][0]["id"] == codici.di_partita(ps) and d["partite"][0]["titolo"] == "Higher or lower · Attuale"
+   and r[0][:6] == ["1", "Gioco Uno 40,00", "vs", "Gioco Due 30,00", "più bassa", "✓"] and r[1][4] == "⏸️ pausa" and r[2][4] == "▶️ ripresa"
+   and r[3][:6] == ["2", "Gioco Due 30,00", "vs", "Gioco Uno 40,00", "più bassa", "✗"] and "serie 1" in d["partite"][0]["sotto"]
+   and "nel gruppo" in d["partite"][0]["sotto"], f"lo storico di una partita: le mani coi valori e le pause {r}")
+png = storico.crea(d)
+ok(png[:4] == b"\x89PNG" and int.from_bytes(png[16:20], "big") > 1200, "una partita sola: un'immagine grande")
+db.q("INSERT INTO giochi_mosse (gioco, modo, tipo, ident, uid, bersaglio, risposta, giusto) VALUES ('hol', 'attuale', 'partita', %s, %s, 'gq2', 'su', TRUE)", (ps2["id"], GM2))
+d2 = storico.dati(storico.leggi_filtri([codici.di_partita(ps2)]))
+ok(d2["partite"][0]["righe"][0][1:4] == ["—", "vs", "Gioco Due"], f"le mosse di prima della v8.6.0: il primo non c'è, il secondo dal nome {d2['partite'][0]['righe'][0]}")
+dd = storico.dati(storico.leggi_filtri(["giorni:1", "squadra:alfa"]))
+ok(not dd["singola"] and dd["partite"] and all("Alfa" in x["sotto"] for x in dd["partite"]) and "Alfa" in dd["sotto"], "più partite: i filtri giorni e squadra")
+pdf = storico.crea(dd)
+ok(pdf[:4] == b"%PDF", "più partite: un PDF")
+for a_, attesa in ((["boh:3"], "Non capisco"), (["squadra:Nessunanosuchteam"], "Nessuna squadra"), (["H-99999"], "non c'è")):
+    try:
+        storico.dati(storico.leggi_filtri(a_)); _e = ""
+    except storico.Errore as err:
+        _e = str(err)
+    ok(attesa in _e, f"filtri sbagliati: {_e}")
+class _Msg:
+    def __init__(s): s.out = []
+    async def reply_photo(s, photo, caption=None): s.out.append(("foto", caption))
+    async def reply_document(s, document, filename=None, caption=None): s.out.append(("doc", filename))
+    async def reply_text(s, t, **k): s.out.append(("testo", t))
+def admin_cmd(uid, args):
+    m = _Msg()
+    asyncio.run(H.cmd_admin_partite(types.SimpleNamespace(effective_message=m, effective_user=types.SimpleNamespace(id=uid)),
+                                    types.SimpleNamespace(args=args)))
+    return m.out
+_dev = config.is_dev
+config.is_dev = lambda u: int(u) == 900
+ok(admin_cmd(GM2, []) == [] or 102 in config.admin_ids(), "chi non è admin: niente")
+ok(admin_cmd(900, [codici.di_partita(ps)]) == [("foto", f"🎮 {codici.di_partita(ps)} · Higher or lower · Attuale")], "/admin_partite ID: la foto")
+_o = admin_cmd(900, ["giorni:2"])
+ok(_o and _o[0][0] == "doc" and _o[0][1].endswith(".pdf"), f"/admin_partite: il PDF {_o}")
+config.is_dev = _dev
+ok("admin_partite" in [c.command for c in comandi.liste_comandi()["admin"]] and "admin_partite" not in comandi.comandi_pubblici(),
+   "/admin_partite nel menu degli admin, non dei GM")
+# le sfide: un numero per gioco; la classifica a punti
+db.q("DELETE FROM giochi_sfide WHERE uid1 IN (101, 102)")
+def _sf(gioco, esito, u1=GM, u2=GM2):
+    return db.q("""INSERT INTO giochi_sfide (gioco, modo, chat_id, uid1, team1, uid2, team2, seme, stato_gioco, fase, esito, punti1, punti2, finita)
+                   VALUES (%s, 'attuale', -7, %s, 'team01', %s, 'team02', 'x', '{}', 'finita', %s, 2, 1, NOW()) RETURNING *""",
+                (gioco, u1, u2, esito), one=True)
+s1, s2, s3 = _sf("hol", "1"), _sf("hol", "pari"), _sf("player", "2")
+ok(s2["numero"] == s1["numero"] + 1 and codici.di_sfida(s1).startswith("SH-") and codici.di_sfida(s3).startswith("SI-"),
+   f"le sfide: la loro numerazione, per gioco ({codici.di_sfida(s1)}, {codici.di_sfida(s2)}, {codici.di_sfida(s3)})")
+_s4 = _sf("hol", "2")
+b = {x["team_id"]: x for x in sfide.bilancio("hol")}
+ok((b["team01"]["v"], b["team01"]["n"], b["team01"]["p"], b["team01"]["punti"]) == (1, 1, 1, 4) and b["team02"]["punti"] == 4,
+   f"sfide: 3 punti la vittoria, 1 il pari, 0 la sconfitta {b}")
+_s5 = _sf("hol", "1")
+ok(sfide.bilancio("hol")[0]["team_id"] == "team01" and sfide.bilancio("hol")[0]["punti"] == 7 and sfide.bilancio("hol")[1]["punti"] == 4,
+   "in testa chi ha più punti")
+db.q("DELETE FROM giochi_sfide WHERE uid1 IN (101, 102)")
 db.q("UPDATE giochi_partite SET stato = 'finita' WHERE stato IN ('aperta', 'in_pausa')")
 
 

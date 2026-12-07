@@ -2617,3 +2617,11 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v8.5.0a (2026-12-07)
 
 Rifacimento dello zip della v8.5.0 (le lettere: correzioni allo stesso rilascio prima di passare alla versione dopo): le modifiche dalla v8.3.8, quindi contiene anche la v8.3.9 e la v8.4.0. Il codice è lo stesso della v8.5.0.
+
+## v8.5.1 (2026-12-07)
+
+- **L'ottavo solo nei punteggi** (Luca, 07/12): `/player`, `/giocatori`, `/rendimento`, la classifica (media delle squadre) e QF Games con le medie esatte, a due decimali; all'ottavo restano solo i punteggi della giornata, la media di chi gioca più volte, la media presa nel calcolo e `/xpartita`. loucabot v178, klra v22 (anche i totali esatti, come loucabot), QF Games v17.
+
+## v8.6.0 (2026-12-07)
+
+- **QF Games v18**: `/admin_partite`, lo storico delle partite per gli admin (PDF, o l'immagine di una partita dal suo ID); ID delle partite e delle sfide (H-, I-, SH-, SI-); archivio delle mosse più ricco; classifica delle sfide a punti (3-1-0); fix del riconoscimento dei nomi («Ammazzafi» non è Maxey). Contiene anche la v8.5.1 (si installa sopra la v8.5.0a).

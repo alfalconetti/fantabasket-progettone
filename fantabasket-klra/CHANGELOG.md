@@ -98,3 +98,7 @@
 ## v21 (2026-12-06, progettone v7.52.0)
 
 - `/giocatori` e `/giocatori_build` come loucabot v176: `pick:` e `draft:`, minuti, draft e 👁 nell'immagine
+
+## v22 (2026-12-07, progettone v8.5.1)
+
+- Come loucabot v178: le medie delle viste e delle classifiche esatte; i totali di squadra e l'esito della partita sono la somma esatta (come loucabot v170), la media di Basketball-Reference com'è, non più all'ottavo.

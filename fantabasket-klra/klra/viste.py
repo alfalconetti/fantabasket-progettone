@@ -273,8 +273,7 @@ def classifica_top(s: dict, stagione: str, solo_firmati: bool = False) -> list[d
         tot = squadre.get(sq, 0)
         if tot and len(x["fp"]) < math.ceil(TG.MINIMO * tot):
             continue
-        from numeri import ottavi
-        out.append({"nome": x["nome"], "media": ottavi(sum(x["fp"]) / len(x["fp"])), "lega": ottavi(sum(x["lega"]) / len(x["lega"])),
+        out.append({"nome": x["nome"], "media": sum(x["fp"]) / len(x["fp"]), "lega": sum(x["lega"]) / len(x["lega"]),
                     "partite": len(x["fp"]), "squadra": sq or "—",
                     "fanta": config.nome(i["team_id"]) if i.get("team_id") else "libero",
                     "pos": (pos.get(i.get("gid")) or "").replace(",", "/")})
