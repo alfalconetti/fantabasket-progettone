@@ -42,3 +42,7 @@
 ## v9 (2026-12-07, progettone v8.3.3)
 
 - **Messaggio conclusivo** (Luca, 07/12: «il messaggio della partita resta su»): a fine partita di Indovina il /player un messaggio nuovo in fondo alla chat coi punti (somma delle card, record) e «🔁 Rigioca»; a fine sfida chi vince e il risultato (o chi si è arreso) e «⚔️ Rivincita». I bottoni passano dall'ultima card a quel messaggio. Una volta sola anche se la fine arriva da più parti insieme.
+
+## v10 (2026-12-07, progettone v8.3.5)
+
+- **Indovina il /player: errori di battitura anche su una parola sola** (Luca, 07/12: «va messo fuzzy»): con la prima lettera giusta, da 5 lettere basta un errore (somiglianza 0,8), da 8 lettere anche due (0,75); sotto le 5 lettere solo parole esatte. Soglie nel file (`player.fuzzy`). Prima l'errore passava solo scrivendo nome e cognome.

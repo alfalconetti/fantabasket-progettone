@@ -386,10 +386,27 @@ async def cmd_set_posizioni(update: Update, context: ContextTypes.DEFAULT_TYPE):
                    f"{titolo}:")
 
 
+def ruolo_fuori_posizioni(gid: int, pos: str) -> dict | None:
+    """Il ruolo della stagione del giocatore a roster, se non è tra le posizioni pos (come la salute del database,
+    «Ruoli»: non per Saedro e cambi forzati dall'admin). v8.3.5 (Luca, 07/12): controllato subito dopo
+    /set_posizioni_eleggibili, invece di aspettare il giro della salute."""
+    import settings
+    r = db._q("""SELECT ra.team_id, u.ruolo FROM roster_attuale ra
+                 JOIN ruolo_attuale u ON u.giocatore_id = ra.giocatore_id AND u.stagione = %s AND u.team_id = ra.team_id
+                 WHERE ra.giocatore_id = %s AND u.tipo NOT IN ('saedro', 'forzato_admin')""",
+              (settings.stagione_corrente(), gid), one=True)
+    if r and r["ruolo"] not in (pos or "").split(","):
+        return r
+    return None
+
+
 async def _applica_set_posizioni(rispondi, g: dict, pos: str, bot=None, user=None):
     vecchie, cambiate = imposta_posizioni_manuali(g["id"], pos)
     if cambiate:
-        await rispondi(f"✅ {g['nome_common']}: {vecchie or 'nessuna'} → <b>{pos}</b>", parse_mode="HTML")
+        fuori = ruolo_fuori_posizioni(g["id"], pos)
+        avviso = (f"\n⚠️ Il suo ruolo <b>{fuori['ruolo']}</b> non è tra le posizioni nuove: controlla (posizioni scritte "
+                  f"bene? serve un cambio di ruolo?)" if fuori else "")
+        await rispondi(f"✅ {g['nome_common']}: {vecchie or 'nessuna'} → <b>{pos}</b>{avviso}", parse_mode="HTML")
         from handlers.registro import segna
         await segna(bot, user, "admin", "posizioni eleggibili corrette", giocatore_id=g["id"], oggetto=g["nome_common"],
                     prima=vecchie or "nessuna", dopo=pos)

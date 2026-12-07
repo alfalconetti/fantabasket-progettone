@@ -126,10 +126,26 @@ def _anagrafica() -> list[dict]:
     return _CACHE[k]
 
 
+def _simile(parola: str, w: str) -> bool:
+    """Una parola scritta e una del nome con un errore di battitura (v8.3.5, Luca 07/12: «va messo fuzzy»): stessa prima
+    lettera e somiglianza almeno la soglia della sua lunghezza (player.fuzzy: [[da quante lettere, soglia], …]; di
+    partenza sotto le 5 lettere solo esatte, da 5 a 7 0,8 = un errore, da 8 0,75 = anche due)."""
+    if not parola or not w or parola[0] != w[0]:
+        return False
+    soglia = None
+    for da, s in IMP.get("player.fuzzy"):
+        if len(parola) >= da:
+            soglia = s
+    if soglia is None:
+        return False
+    m = difflib.SequenceMatcher(None, parola, w)
+    return m.quick_ratio() >= soglia and m.ratio() >= soglia
+
+
 def riconosci(testo: str) -> list[dict]:
     """I giocatori che un messaggio può voler dire. Pensato per la chat (si scrive anche altro): da 1 a 4 parole,
-    ognuna una parola intera del nome (cognome, nome, nome e cognome in qualsiasi ordine; «'Nome Esatto'» tra apici),
-    oppure il nome intero con un errore di battitura. Parole troppo corte da sole («ok», «no») non contano.
+    ognuna una parola intera del nome (cognome, nome, nome e cognome in qualsiasi ordine; «'Nome Esatto'» tra apici);
+    se nessuno, le stesse parole con un errore di battitura (_simile, v8.3.5); se no il nome intero un po' sbagliato. Parole troppo corte da sole («ok», «no») non contano.
     Se tra più giocatori uno solo è tra quelli del gioco, è lui. → [] se il messaggio non è un giocatore."""
     t = (testo or "").strip()
     if not t or len(t) > 40 or t.startswith("/"):
@@ -142,6 +158,8 @@ def riconosci(testo: str) -> list[dict]:
     if not pq or len(pq) > 4 or (len(pq) == 1 and len(pq[0]) < 3):
         return []
     trovati = [g for g in ana if all(p in g["parole"] for p in pq)]
+    if not trovati:                                  # v8.3.5: errori di battitura anche su una parola sola
+        trovati = [g for g in ana if all(any(_simile(p, w) for w in g["parole"]) for p in pq)]
     if not trovati and len(pq) >= 2:
         nomi = {PN.ordinata(g["nome"]): g for g in ana}
         trovati = [nomi[x] for x in difflib.get_close_matches(PN.ordinata(t), list(nomi), n=3, cutoff=0.85)]

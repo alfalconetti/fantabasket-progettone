@@ -153,3 +153,21 @@ SCH._pg_dump = lambda database=None: b"SELECT * FROM tabella_che_non_esiste;"
 okr, riga = SA.prova_ripristino()
 ok(not okr and "NON si ripristina" in riga, f"un backup rotto: 🔴 ({riga[:150]})")
 SCH._pg_dump = _d
+
+# v8.3.5 (Luca, 07/12): subito dopo /set_posizioni_eleggibili, se il ruolo non è più tra le posizioni lo si dice
+from handlers import posizioni as PO
+pz = gioc("Salute Posizioni")
+db._q("INSERT INTO contratti (giocatore_id, team_id, importo, anni_originali, stagione_firma, tipo, attivo) VALUES (%s, 'team01', 5, 2, %s, 'normale', TRUE)", (pz, S))
+db._q("INSERT INTO cambi_ruolo (giocatore_id, team_id, ruolo_a, stagione, tipo) VALUES (%s, 'team01', 'SG', %s, 'iniziale')", (pz, S))
+ok(PO.ruolo_fuori_posizioni(pz, "SF") and PO.ruolo_fuori_posizioni(pz, "SF")["ruolo"] == "SG" and PO.ruolo_fuori_posizioni(pz, "PG,SG,SF") is None,
+   "set_posizioni: il ruolo SG fuori da SF, dentro PG,SG,SF")
+_r = []
+async def _rispondi(t, **k): _r.append(t)
+asyncio.run(PO._applica_set_posizioni(_rispondi, {"id": pz, "nome_common": "Salute Posizioni"}, "SF"))
+ok(_r and "⚠️ Il suo ruolo <b>SG</b> non è tra le posizioni nuove" in _r[0], "set_posizioni: l'avviso subito nella risposta")
+_r.clear()
+asyncio.run(PO._applica_set_posizioni(_rispondi, {"id": pz, "nome_common": "Salute Posizioni"}, "PG,SG,SF"))
+ok(_r and "⚠️" not in _r[0], "set_posizioni: col ruolo tra le posizioni nessun avviso")
+for t in ("cambi_ruolo", "posizioni_eleggibili", "contratti", "registro_azioni"):
+    db._q(f"DELETE FROM {t} WHERE giocatore_id = %s", (pz,))
+db._q("DELETE FROM giocatori WHERE id = %s", (pz,))

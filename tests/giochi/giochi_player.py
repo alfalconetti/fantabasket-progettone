@@ -99,6 +99,14 @@ ok([g["id"] for g in PL.riconosci("Gioco Uno")] == [UNO] and [g["id"] for g in P
    and [g["id"] for g in PL.riconosci("'Gioco Uno'")] == [UNO], "il nome, anche in un altro ordine o tra apici")
 ok([g["id"] for g in PL.riconosci("Gioco Unoo")] == [UNO], "un errore di battitura nel nome intero")
 ok(len(PL.riconosci("Gioco")) == 4, "una parola di più giocatori: tutti")
+# v8.3.5: errori di battitura anche su una parola sola (stessa prima lettera, soglie per lunghezza: player.fuzzy)
+ok([g["id"] for g in PL.riconosci("Quatro")] == [QUATTRO] and [g["id"] for g in PL.riconosci("Gioko Uno")] == [UNO]
+   and [g["id"] for g in PL.riconosci("gioco quatttro")] == [QUATTRO], "un errore di battitura su una parola sola")
+ok(PL.riconosci("Kuattro") == [] and PL.riconosci("Uni") == [] and PL.riconosci("Quarto") == [],
+   "prima lettera sbagliata, parola corta o troppo diversa: niente")
+IMP.imposta("player.fuzzy", "[[5, 0.95]]", 900)
+ok(PL.riconosci("Quatro") == [] and [g["id"] for g in PL.riconosci("Quattro")] == [QUATTRO], "soglia più alta dal file: l'errore non passa più")
+IMP.imposta("player.fuzzy", "default", 900)
 ok(PL.riconosci("ok") == [] and PL.riconosci("no") == [] and PL.riconosci("ma dai che ridere oggi ahah") == []
    and PL.riconosci("/hol") == [] and PL.riconosci("x" * 50) == [], "i messaggi della chat che non sono nomi non contano")
 

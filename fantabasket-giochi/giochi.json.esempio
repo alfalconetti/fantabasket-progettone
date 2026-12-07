@@ -60,6 +60,16 @@
   "player.soglia_facile": 20,
   "player.soglia_medio": 14,
   "player.soglia_difficile": 10,
+  "player.fuzzy": [
+    [
+      5,
+      0.8
+    ],
+    [
+      8,
+      0.75
+    ]
+  ],
   "player.tentativi": 3,
   "player.giocatori": 3,
   "player.pausa": 5,

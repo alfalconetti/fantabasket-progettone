@@ -2583,3 +2583,8 @@ Rifacimento dello zip della v7.37.0 (le lettere: correzioni allo stesso rilascio
 ## v8.3.4 (2026-12-07)
 
 - **`/set_posizioni_eleggibili` con le posizioni separate da spazi** (Luca, 07/12): prendeva solo l'ultima parola, così «Ajay Mitchell PG, SG, SF» diventava solo SF (e «PG, SG,» finiva nel nome, trovato lo stesso). Ora le posizioni sono tutte le ultime parole fatte di posizioni: `PG,SG,SF`, `PG, SG, SF`, `PG SG SF`, `PG/SG/SF`. Anche le posizioni importate accettano spazi e barre. Prova `quale_pagine`.
+
+## v8.3.5 (2026-12-07)
+
+- **`/set_posizioni_eleggibili` controlla subito il ruolo** (Luca, 07/12): se il ruolo del giocatore non è tra le posizioni nuove lo dice nella risposta («⚠️ Il suo ruolo SG non è tra le posizioni nuove: controlla»), invece di aspettare il giro della salute del database (stesso controllo, Saedro e cambi forzati esclusi). Prova `salute`.
+- **QF Games v10**: Indovina il /player accetta errori di battitura anche su una parola sola (prima lettera giusta, soglie per lunghezza in `player.fuzzy`).
