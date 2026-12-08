@@ -104,7 +104,7 @@ async def cmd_watched(update: Update, context: ContextTypes.DEFAULT_TYPE):
             """SELECT a.* FROM aste a
                JOIN aste_watch w ON w.asta_id = a.id
                WHERE w.gm_id=? AND a.stato IN ('APERTA','CHIUSA','PAREGGIO')
-               ORDER BY a.scade_at""",
+               ORDER BY a.scade_at, a.id""",
             (user.id,),
         ).fetchall()
 

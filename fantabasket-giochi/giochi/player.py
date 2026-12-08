@@ -132,10 +132,9 @@ IMP.alla_modifica(svuota)
 def giocatori(modo: str = "impossibile") -> dict[int, dict]:
     """{id anagrafica: {id, nome, atleta, fm}}: i giocatori della modalità attuale di Higher or lower, con la
     fantamedia almeno la soglia del livello (impossibile: tutti)."""
-    from datetime import date
-    k = ("giocatori", date.today().isoformat())
+    from giochi import hol
+    k = ("giocatori", hol.versione_tabellini())        # v8.8.0: come Higher or lower attuale
     if k not in _CACHE:
-        from giochi import hol
         pool = hol.giocatori("attuale")
         righe = db.q("SELECT id, nome_common, espn_id FROM giocatori WHERE espn_id = ANY(%s)", (list(pool),), many=True) or []
         for x in [x for x in _CACHE if x[0] == "giocatori"]:
@@ -714,9 +713,13 @@ def _foto(gid: int) -> str | None:
 
 
 def scheda(gid: int) -> dict:
-    """I dati di /player (shared/giocatore.dati_scheda), in memoria per la giornata."""
-    k = ("scheda", int(gid))
+    """I dati di /player (shared/giocatore.dati_scheda), in memoria finché non arrivano tabellini nuovi (v8.8.0: prima
+    restavano fino al riavvio)."""
+    from giochi import hol
+    k = ("scheda", int(gid), hol.versione_tabellini())
     if k not in _CACHE:
+        for x in [x for x in _CACHE if x[0] == "scheda" and x[1] == int(gid)]:
+            del _CACHE[x]
         from shared import giocatore as G
         d = G.dati_scheda(int(gid), foto_di=_foto)
         if not d:

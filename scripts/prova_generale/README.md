@@ -12,7 +12,7 @@ Mai sul server: si lavora in locale (o in una sessione di Claude) con i file del
 # 1. copia del DB (il dump è di pg_dump 17: via le due righe che psql 16 non capisce)
 grep -v '^\\restrict\|^\\unrestrict\|^SET transaction_timeout' fantabasket.sql > dump.sql
 createdb prodcopia && psql -d prodcopia -f dump.sql
-cp aste.db /tmp/aste_copia.db
+cp aste.db /tmp/aste_copia.db       # dalla v8.7.0 le aste sono già nel dump: il file serve solo al codice di prima
 
 # 2. ambiente: config finta con le 24 squadre, settings veri, DB della copia
 export DATABASE_URL=postgresql://utente:pw@localhost/prodcopia PG_URL=$DATABASE_URL PG_PASSWORD_FILE=/nonesiste

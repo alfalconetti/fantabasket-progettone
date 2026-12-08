@@ -13,8 +13,9 @@ def liste_comandi() -> dict:
           BotCommand("hol", "Higher or lower [attuale|picco|media]"),
           BotCommand("indovina", "Indovina il /player [facile|medio|difficile|impossibile]"),
           BotCommand("classifica_giochi", "Record e sfide 1 contro 1"),
+          BotCommand("stats_giochi", "Le tue statistiche (o di un altro: [SQUADRA o GM])"),
           BotCommand("guida", "Come si gioca")]
-    admin = gm + [BotCommand("admin_partite", "Storico delle partite: [giorni:N] [squadra:NOME] [gioco:…] [sfide] o un ID")]
+    admin = gm + [BotCommand("admin_partite", "Storico delle partite: [giorni:N] [SQUADRA] [gioco:…] [giocatore:…] [sfide], un ID o aiuto")]
     dev = admin + [BotCommand("dev_giochi", "Impostazioni dei giochi e giocatori in gioco"),
                 BotCommand("dev_giochi_imposta", "Cambia un'impostazione: CHIAVE VALORE"),
                 BotCommand("dev_log", "Ultime righe di log [N]"),

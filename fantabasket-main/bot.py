@@ -29,6 +29,7 @@ from handlers.lega        import get_handlers as lega_handlers
 from handlers.admin_panel import get_handlers as admin_panel_handlers
 from handlers.dev_player  import get_handlers as dev_player_handlers
 from handlers.dev         import get_handlers as dev_handlers
+from handlers.ospiti      import get_handlers as ospiti_handlers
 from handlers.palette     import get_handlers as palette_handlers
 from handlers.dpe         import get_handlers as dpe_handlers
 from handlers.decadimento import get_handlers as decadimento_handlers
@@ -457,6 +458,8 @@ def main():
         app.add_handler(h)
 
     for h in dev_handlers():
+        app.add_handler(h)
+    for h in ospiti_handlers():                  # v8.8.0
         app.add_handler(h)
 
     app.add_handler(CommandHandler("backup", cmd_backup))

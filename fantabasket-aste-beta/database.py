@@ -1,10 +1,125 @@
-import sqlite3
+"""
+Il database delle aste.
+
+v8.7.0 (Luca, 19/11 e 08/12): con PG_URL (sul server, sempre) le aste stanno in **PostgreSQL**, nel database
+principale (tabelle aste, aste_offerte, aste_contratti, aste_watch: shared/aste_sqlite.py); senza PG_URL (bot aste da
+solo, prove «isolate») restano nel file SQLite di sempre. Le funzioni qui sotto sono le stesse per tutti e due: le query
+si scrivono come prima (`?`, nomi di tabella del file) e `_Pg` le traduce.
+
+Al primo avvio con Postgres, se le tabelle sono vuote e c'è il vecchio /data/aste.db, il file si importa da solo
+(aste_sqlite.importa: una transazione, conteggi controllati; se non torna, il bot non parte). Il file resta com'è.
+Con PG_URL e Postgres che non risponde il bot **non** torna al file: sarebbero due database diversi.
+"""
+import logging
 import os
+import re
+import sqlite3
+
+logger = logging.getLogger(__name__)
 
 DB_PATH = os.environ.get("DB_PATH", "/data/aste.db")
 
+_pool = None
+
+
+def usa_pg() -> bool:
+    return bool(os.environ.get("PG_URL"))
+
+
+def _pg_pool():
+    global _pool
+    if _pool is None:
+        import psycopg2.pool
+        import pg_client
+        _pool = psycopg2.pool.ThreadedConnectionPool(minconn=1, maxconn=5, dsn=pg_client._build_dsn())
+    return _pool
+
+
+_TAB = [(re.compile(r"\bofferte\b"), "aste_offerte"), (re.compile(r"\bcontratti\b"), "aste_contratti")]
+
+
+def _traduci(sql: str) -> str:
+    """Dalla query scritta per il file a quella per Postgres: segnaposto e nomi delle tabelle. Gli ORDER BY sono scritti
+    per dare lo stesso ordine nei due database: i NULL (in SQLite primi in ASC, ultimi in DESC; in Postgres il
+    contrario) con «(colonna IS NULL)», e l'id in fondo per i pari (prove: tests/aste/migrazione_pg.py)."""
+    sql = sql.replace("?", "%s")
+    for r, t in _TAB:
+        sql = r.sub(t, sql)
+    return sql
+
+
+class _Cur:
+    def __init__(self, cur, nuovo_id=None, padre=None):
+        self._cur, self.lastrowid = cur, nuovo_id
+        self._padre = padre                 # tiene viva la connessione finché serve il cursore (get_conn() senza with)
+
+    def fetchone(self):
+        return self._cur.fetchone()
+
+    def fetchall(self):
+        return self._cur.fetchall()
+
+    @property
+    def rowcount(self):
+        return self._cur.rowcount
+
+
+class _Pg:
+    """Come una connessione sqlite3 (execute, with: commit o rollback), su Postgres. Le righe sono dict
+    (r["colonna"], dict(r), r.keys())."""
+
+    def __init__(self):
+        from psycopg2.extras import RealDictCursor
+        self._pool = _pg_pool()
+        self._c = self._pool.getconn()
+        self._c.autocommit = False
+        self._cur = self._c.cursor(cursor_factory=RealDictCursor)
+
+    def execute(self, sql, params=()):
+        q = _traduci(sql)
+        nuovo = q.lstrip().upper().startswith("INSERT") and "RETURNING" not in q.upper() and "ASTE_WATCH" not in q.upper()
+        if nuovo:
+            q += " RETURNING id"
+        self._cur.execute(q, tuple(params))
+        nid = self._cur.fetchone()["id"] if nuovo else None
+        return _Cur(self._cur, nid, self)
+
+    def commit(self):
+        self._c.commit()
+
+    def _rendi(self):
+        if self._c is not None:
+            try:
+                self._cur.close()
+            finally:
+                self._pool.putconn(self._c)
+                self._c = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, tipo, *_):
+        try:
+            if tipo is None:
+                self._c.commit()
+            else:
+                self._c.rollback()
+        finally:
+            self._rendi()
+        return False
+
+    def __del__(self):                                  # usata senza «with» (le prove): si chiude da sola
+        try:
+            if self._c is not None:
+                self._c.rollback()
+                self._rendi()
+        except Exception:
+            pass
+
 
 def get_conn():
+    if usa_pg():
+        return _Pg()
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
@@ -13,6 +128,9 @@ def get_conn():
 
 
 def init_db():
+    if usa_pg():
+        _init_pg()
+        return
     with get_conn() as conn:
         conn.executescript("""
             CREATE TABLE IF NOT EXISTS aste (
@@ -70,8 +188,33 @@ def init_db():
     _migrate()
 
 
+def _init_pg():
+    """Le tabelle in Postgres; la prima volta, se sono vuote e c'è il vecchio file, l'import (una volta sola)."""
+    from shared import aste_sqlite as AS
+    pool = _pg_pool()
+    c = pool.getconn()
+    try:
+        with c.cursor() as cur:
+            AS.crea_pg(cur)
+            vuote = not any(AS.conteggi_pg(cur).values())
+        c.commit()
+        if vuote and os.path.isfile(DB_PATH) and os.path.getsize(DB_PATH) > 0:
+            n = AS.importa(DB_PATH, c)
+            logger.warning("Aste importate da %s in PostgreSQL: %s (il file resta com'è)", DB_PATH,
+                           {k: v for k, v in n.items() if k != "righe_orfane"})
+            for t, rr in n["righe_orfane"].items():     # v8.7.1: righe di aste cancellate a mano, lasciate fuori
+                for r in rr:
+                    logger.warning("Aste: %s di un'asta che non c'è più, non importata: %s", t, r)
+    except Exception:
+        c.rollback()
+        logger.exception("Database delle aste su PostgreSQL: avvio non riuscito")
+        raise
+    finally:
+        pool.putconn(c)
+
+
 def _migrate():
-    """Aggiunge colonne nuove a DB esistenti senza perdere dati."""
+    """Aggiunge colonne nuove a DB esistenti senza perdere dati (solo il file: in Postgres le tabelle nascono complete)."""
     migrazioni = [
         "ALTER TABLE aste ADD COLUMN anni_contratto INTEGER",
         "ALTER TABLE aste ADD COLUMN firmato_at TEXT",
@@ -119,21 +262,21 @@ def get_asta(asta_id):
 def get_aste_aperte():
     with get_conn() as conn:
         return conn.execute(
-            "SELECT * FROM aste WHERE stato='APERTA' ORDER BY scade_at"
+            "SELECT * FROM aste WHERE stato='APERTA' ORDER BY scade_at, id"
         ).fetchall()
 
 
 def get_aste_chiuse():
     with get_conn() as conn:
         return conn.execute(
-            "SELECT * FROM aste WHERE stato='CHIUSA'"
+            "SELECT * FROM aste WHERE stato='CHIUSA' ORDER BY id"
         ).fetchall()
 
 
 def get_aste_in_pareggio():
     with get_conn() as conn:
         return conn.execute(
-            "SELECT * FROM aste WHERE stato='PAREGGIO' ORDER BY conclusa_at"
+            "SELECT * FROM aste WHERE stato='PAREGGIO' ORDER BY (conclusa_at IS NOT NULL), conclusa_at, id"
         ).fetchall()
 
 
@@ -273,7 +416,7 @@ def get_slot_virtuali(team_id: str) -> int:
 def aste_rfa_in_corso() -> list:
     """Aste RFA non ancora concluse (APERTA/CHIUSA/PAREGGIO)."""
     with get_conn() as conn:
-        return conn.execute("SELECT * FROM aste WHERE tipo='RFA' AND stato IN ('APERTA','CHIUSA','PAREGGIO')").fetchall()
+        return conn.execute("SELECT * FROM aste WHERE tipo='RFA' AND stato IN ('APERTA','CHIUSA','PAREGGIO') ORDER BY id").fetchall()
 
 
 def set_squadra_proprietaria(asta_id: int, team_id: str) -> None:
@@ -297,7 +440,7 @@ def get_rfa_proprietario(team_id: str) -> list:
         return conn.execute(
             """SELECT giocatore, vecchio_compenso FROM aste
                WHERE squadra_proprietaria=? AND tipo='RFA'
-               AND stato IN ('APERTA','CHIUSA','PAREGGIO')""",
+               AND stato IN ('APERTA','CHIUSA','PAREGGIO') ORDER BY id""",
             (team_id,),
         ).fetchall()
 
@@ -308,7 +451,7 @@ def get_offerte_vincenti_team(team_id: str) -> list:
             """SELECT id, tipo, giocatore, offerta_corrente, scade_at
                FROM aste
                WHERE offerente_team_id=? AND stato IN ('APERTA','CHIUSA','PAREGGIO')
-               ORDER BY scade_at""",
+               ORDER BY scade_at, id""",
             (team_id,),
         ).fetchall()
 
@@ -324,7 +467,7 @@ def get_offerte_team_24h(team_id: str) -> list:
                FROM offerte o
                JOIN aste a ON o.asta_id = a.id
                WHERE o.team_id = ? AND o.timestamp >= ?
-               ORDER BY o.timestamp DESC""",
+               ORDER BY o.timestamp DESC, o.id DESC""",
             (team_id, cutoff),
         ).fetchall()
         return [dict(r) for r in rows]
@@ -416,6 +559,7 @@ def preview_annulla_ultima_offerta(asta_id: int) -> dict | None:
 def add_watch(asta_id: int, gm_id: int):
     with get_conn() as conn:
         conn.execute(
+            "INSERT INTO aste_watch (asta_id, gm_id) VALUES (?,?) ON CONFLICT DO NOTHING" if usa_pg() else
             "INSERT OR IGNORE INTO aste_watch (asta_id, gm_id) VALUES (?,?)",
             (asta_id, gm_id),
         )
@@ -441,7 +585,7 @@ def is_watching(asta_id: int, gm_id: int) -> bool:
 def get_watchers(asta_id: int) -> list[int]:
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT gm_id FROM aste_watch WHERE asta_id=?", (asta_id,)
+            "SELECT gm_id FROM aste_watch WHERE asta_id=? ORDER BY gm_id", (asta_id,)
         ).fetchall()
         return [r["gm_id"] for r in rows]
 
@@ -483,7 +627,7 @@ def get_all_watchers() -> list:
             SELECT w.asta_id, w.gm_id AS user_id, a.giocatore, a.stato
             FROM aste_watch w
             JOIN aste a ON a.id = w.asta_id
-            ORDER BY w.asta_id
+            ORDER BY w.asta_id, w.gm_id
             """
         ).fetchall()
         return [dict(r) for r in rows]
@@ -510,7 +654,7 @@ def get_ultime_firme(n: int = 10) -> list:
             """
             SELECT * FROM aste
             WHERE stato='CONCLUSA' AND offerente_team_id IS NOT NULL
-            ORDER BY conclusa_at DESC
+            ORDER BY (conclusa_at IS NULL), conclusa_at DESC, id DESC
             LIMIT ?
             """,
             (n,),
@@ -569,7 +713,7 @@ def get_rifiuto_preimpostato(asta_id: int) -> int:
         row = conn.execute(
             "SELECT rifiuto_preimpostato FROM aste WHERE id=?", (asta_id,)
         ).fetchone()
-        return row[0] if row else 0
+        return row["rifiuto_preimpostato"] if row else 0
 
 
 def set_pareggio_preimpostato(asta_id: int, importo: int, anni: int):
@@ -596,6 +740,6 @@ def get_pareggio_preimpostato(asta_id: int) -> dict | None:
         row = conn.execute(
             "SELECT pareggio_preimpostato FROM aste WHERE id=?", (asta_id,)
         ).fetchone()
-        if row and row[0]:
-            return json.loads(row[0])
+        if row and row["pareggio_preimpostato"]:
+            return json.loads(row["pareggio_preimpostato"])
         return None

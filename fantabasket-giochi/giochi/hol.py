@@ -53,6 +53,32 @@ _CACHE: dict = {}
 
 def svuota() -> None:
     _CACHE.clear()
+    _VERSIONE.update(quando=0.0, v=None)
+
+
+# v8.8.0 (Luca, 08/12): la cache dei giocatori legata ai tabellini, non al giorno. Prima la chiave era la data del
+# container (UTC: cambiava all'1 italiana) e i tabellini della notte arrivano alle 8:30 (loucabot, sync_nba): chi
+# giocava tra l'1 e le 8:30 caricava i giocatori senza l'ultima notte, e restavano così tutto il giorno.
+_VERSIONE = {"quando": 0.0, "v": None}
+CONTROLLO_TABELLINI = 300          # ogni quanti secondi si guarda se sono arrivati tabellini nuovi
+
+
+def versione_tabellini() -> str:
+    """Quando sono stati scaricati gli ultimi tabellini (nba_partite.tabellino), guardato al più ogni 5 minuti; se non
+    si legge, il giorno italiano."""
+    import time
+    ora = time.monotonic()
+    if _VERSIONE["v"] is None or ora - _VERSIONE["quando"] >= CONTROLLO_TABELLINI:
+        try:
+            r = db.q("SELECT MAX(tabellino) AS t FROM nba_partite", one=True)
+            v = str(r["t"]) if r and r["t"] else None
+        except Exception:
+            v = None
+        if v is None:
+            from zoneinfo import ZoneInfo
+            v = datetime.datetime.now(ZoneInfo("Europe/Rome")).date().isoformat()
+        _VERSIONE.update(quando=ora, v=v)
+    return _VERSIONE["v"]
 
 
 IMP.alla_modifica(svuota)
@@ -72,8 +98,9 @@ def etichetta(modo: str) -> str:
 # ── i giocatori in gioco ───────────────────────────────────────────────────────
 
 def giocatori(modo: str) -> dict[str, dict]:
-    """{chiave: giocatore} della modalità, ricalcolati una volta al giorno (e quando il dev cambia le soglie)."""
-    k = (modo, datetime.date.today())
+    """{chiave: giocatore} della modalità. Attuale: ricalcolati quando arrivano tabellini nuovi (v8.8.0); storiche:
+    una volta per stagione (la stagione in corso non c'entra, quindi non cambiano). E quando il dev cambia le soglie."""
+    k = (modo, versione_tabellini() if modo == "attuale" else config.stagione())
     if k not in _CACHE:
         for vecchia in [x for x in _CACHE if x[0] == modo]:
             del _CACHE[vecchia]

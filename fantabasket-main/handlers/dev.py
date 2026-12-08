@@ -42,6 +42,7 @@ async def cmd_dev(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/dev_trade [N] — ultime N trade approvate (default 10)\n"
         "/dev_pg — stato connessione PostgreSQL\n"
         "/dev_roster &lt;team_id&gt; — dump roster raw da DB\n"
+        "/dev_ospiti · /dev_ospite_aggiungi ID Nome [giochi] [loucabot] · /dev_ospite_togli ID — gli ospiti di QF Games e loucabot\n"
         "/dev_player &lt;nome&gt; — anagrafica e contratto di un giocatore, modificabili (/annulla_dev per uscire)\n"
         "/nuovo_giocatore &lt;nome&gt; | &lt;nome_bref&gt; [AAAA-MM-GG] — crea un giocatore in anagrafica\n"
         "/sync_sheets — sincronizza tutti i roster su Google Sheets\n"

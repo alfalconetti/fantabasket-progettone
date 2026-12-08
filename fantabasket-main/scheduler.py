@@ -110,6 +110,29 @@ def _snapshot_aste(path: str, tentativi: int = 3) -> bytes:
     raise RuntimeError(ultimo or "copia non riuscita")
 
 
+def aste_db() -> tuple[bytes, str] | None:
+    """Il file del bot aste per il backup e i controlli: dalla v8.7.0 ricreato da Postgres (stesse tabelle e colonne di
+    sempre), prima la copia verificata del file (shared/aste_sqlite.fonte). → (byte, da dove) o None."""
+    from shared import aste_sqlite as AS
+    import database as _db
+    path = os.environ.get("ASTE_DB_PATH", "/data_aste/aste.db")
+    try:
+        with _db.get_conn() as c:
+            with c.cursor() as cur:
+                f = AS.fonte(cur, path)
+            if f == "pg":
+                return AS.sqlite_da_pg(c), "ricreato da PostgreSQL"
+    except Exception as err:                   # Postgres non risponde: il file, se c'è (come prima)
+        if os.path.isfile(path):
+            logger.warning("Aste da Postgres non lette (%s): uso il file", err)
+            f = "file"
+        else:
+            raise
+    if f == "file":
+        return _snapshot_aste(path), "copia verificata, WAL incluso"
+    return None
+
+
 def _crea_backup_zip(includi_aste_db: bool = True) -> bytes:
     """Zip in memoria con tutto il necessario al ripristino (vedi intestazione).
     includi_aste_db resta per compatibilità: il backup è sempre completo."""
@@ -132,14 +155,14 @@ def _crea_backup_zip(includi_aste_db: bool = True) -> bytes:
             logger.warning("Dump di klra: %s", e)
             contenuto.append(f"⚠️ db/klra.sql NON incluso: {e}")
 
-        aste_db_path = os.environ.get("ASTE_DB_PATH", "/data_aste/aste.db")
-        if os.path.isfile(aste_db_path):
-            try:
-                zf.writestr("db/aste.db", _snapshot_aste(aste_db_path))
-                contenuto.append("db/aste.db (copia verificata, WAL incluso)")
-            except Exception as e:
-                logger.warning("Snapshot aste.db fallito: %s", e)
-                contenuto.append(f"⚠️ db/aste.db NON incluso: {e}")
+        try:                                   # v8.7.0: le aste in Postgres, il file ricreato uguale a prima
+            a = aste_db()
+            if a:
+                zf.writestr("db/aste.db", a[0])
+                contenuto.append(f"db/aste.db ({a[1]})")
+        except Exception as e:
+            logger.warning("Snapshot aste.db fallito: %s", e)
+            contenuto.append(f"⚠️ db/aste.db NON incluso: {e}")
 
         for root, dirs, files in os.walk(config_dir):
             dirs[:] = sorted(d for d in dirs if d not in _SALTA)

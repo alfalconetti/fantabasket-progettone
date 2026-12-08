@@ -732,3 +732,14 @@ Niente cambia per chi usa il bot: codice spostato senza modifiche.
 ## v87 (2026-12-03, progettone v7.49.0)
 
 - Telegram giù col bot acceso (Luca, 03/12: «non dovevano averlo tutti?»): ogni 5 minuti il controllo come in loucabot (`shared/sentinella.py`), avviso sul canale di log quando torna con la durata vera; il controllo del cap stagionale saltato si rifà al ritorno e all'avvio
+
+## v88 (2026-12-08, progettone v8.7.0)
+
+- **Le aste su PostgreSQL** (Luca, 19/11 e 08/12): aste, offerte, firme e chi le segue passano dal file `/data/aste.db` al database principale (tabelle `aste`, `aste_offerte`, `aste_contratti`, `aste_watch`, stesse colonne). Al primo avvio il file si importa da solo, in una transazione coi conteggi controllati e il contatore degli id; se non torna il bot non parte e non cambia niente. Il file resta com'è (si può tornare alla versione di prima). Senza `PG_URL` il bot usa ancora il file.
+- `/backup_ora`: `aste.db` ricreato da Postgres, stesse tabelle e colonne di sempre.
+- `reimporta_aste.py`: le aste da un `aste.db` di prima della v8.7.0 (ripristino di un backup vecchio sul server di sempre, `docs/RECOVERY.md` 3.4).
+- Gli elenchi hanno sempre lo stesso ordine (i NULL e i pari, come col file).
+
+## v89 (2026-12-08, progettone v8.7.1)
+
+- L'import del file nelle tabelle Postgres lascia fuori le righe di aste che non ci sono più (offerte, firme e «segui» di aste cancellate a mano: SQLite non controllava i riferimenti) e le scrive nel log; i numeri scritti come testo o decimali nel file diventano interi. `python3 shared/aste_sqlite.py`: la prova generale sui dati veri (import in una transazione, andata e ritorno, poi annulla).

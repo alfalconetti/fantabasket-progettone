@@ -11,6 +11,11 @@ Ogni bot installa questa guardia prima di tutti gli handler (gruppo -101, prima 
 
 teams.json e globals.json si rileggono quando cambiano: un GM nuovo è autorizzato appena è nel file.
 
+Ospiti (v8.8.0, Luca 08/12): in globals.json `"ospiti": [{"id": 123, "nome": "Marco", "bot": ["giochi"]}]`. Passano
+solo nei bot che li accettano (`installa(app, bot="giochi")`), e di questi solo in quelli della loro lista `bot` (di
+partenza giochi e loucabot: per i GM loucabot è solo viste). Si aggiungono a mano o dal bot principale
+(/dev_ospite_aggiungi, o dalla richiesta di accesso).
+
 Il bot principale installa la guardia con `richiesta=` (v6.26.0, Luca 04/11): allo sconosciuto in privato, insieme a
 «bot riservato», un bottone 🙋 Richiedi accesso (callback `accesso:chiedi`), l'unica cosa che la guardia lascia fare a
 chi non è autorizzato; la richiesta arriva al dev coi bottoni per assegnargli subito una squadra (handlers/accesso.py).
@@ -32,7 +37,8 @@ RISERVATO_RICHIESTA = ("🔒 Questo bot è riservato ai GM della lega.\n"
                        "Se sei un GM nuovo, chiedi l'accesso: la richiesta arriva al dev, che ti assegna la squadra.")
 RISERVATO_ALTRI = RISERVATO + "\nSe sei un GM nuovo, chiedi l'accesso dal bot principale (/start)."
 CHIEDI = "accesso:chiedi"
-_hook = {"richiesta": None}
+_hook = {"richiesta": None, "bot": None}
+BOT_OSPITI = ("giochi", "loucabot")          # i bot che accettano ospiti, e la lista di partenza di ogni ospite
 _cache: dict[str, tuple[float, object]] = {}
 
 
@@ -61,13 +67,33 @@ def _intero(x):
         return None
 
 
-def autorizzati() -> set[int]:
+def ospiti() -> list[dict]:
+    """Gli ospiti di globals.json: [{id, nome, bot}] (bot di partenza: giochi e loucabot)."""
+    g = _leggi("GLOBALS_PATH", "/config/globals.json") or {}
+    out = []
+    for o in g.get("ospiti") or []:
+        if isinstance(o, dict) and _intero(o.get("id")):
+            bot = o.get("bot") or list(BOT_OSPITI)
+            out.append({"id": _intero(o["id"]), "nome": str(o.get("nome") or o["id"]), "bot": [str(b) for b in bot]})
+    return out
+
+
+def ospite(uid, bot: str | None = None) -> dict | None:
+    """L'ospite con quell'id (e che può usare quel bot, se detto), o None."""
+    u = _intero(uid)
+    return next((o for o in ospiti() if o["id"] == u and (bot is None or bot in o["bot"])), None)
+
+
+def autorizzati(bot: str | None = None) -> set[int]:
+    """GM, admin e dev; con `bot`, anche gli ospiti che possono usarlo."""
     g = _leggi("GLOBALS_PATH", "/config/globals.json") or {}
     t = _leggi("TEAMS_PATH", "/config/teams.json") or {}
     squadre = t.get("teams", []) if isinstance(t, dict) else t
     out = {_intero(x) for sq in squadre or [] for x in (sq.get("gm_ids") or [])}
     out |= {_intero(x) for x in g.get("admin_ids") or []}
     out.add(_intero(g.get("dev_id")))
+    if bot:
+        out |= {o["id"] for o in ospiti() if bot in o["bot"]}
     return {x for x in out if x}
 
 
@@ -90,7 +116,7 @@ def chat_della_lega() -> set[int]:
     return out
 
 
-def esito(tipo_chat: str | None, chat_id, user_id) -> str:
+def esito(tipo_chat: str | None, chat_id, user_id, bot: str | None = None) -> str:
     """«ok», «riservato» (privato di uno non autorizzato) o «esci» (gruppo o canale che non è della lega)."""
     if tipo_chat in ("group", "supergroup", "channel"):
         lega = chat_della_lega()
@@ -100,7 +126,7 @@ def esito(tipo_chat: str | None, chat_id, user_id) -> str:
     if tipo_chat == "private" or tipo_chat is None:
         if user_id is None:
             return "ok"
-        return "ok" if _intero(user_id) in autorizzati() else "riservato"
+        return "ok" if _intero(user_id) in autorizzati(bot) else "riservato"
     return "ok"
 
 
@@ -137,7 +163,7 @@ async def guardia(update: Update, context) -> None:
     mcm = update.my_chat_member
     if mcm and mcm.new_chat_member and mcm.new_chat_member.status in ("left", "kicked"):
         return                           # tolto da un gruppo (anche dopo essere uscito da solo): niente da fare
-    e = esito(chat.type if chat else None, chat.id if chat else None, user.id if user else None)
+    e = esito(chat.type if chat else None, chat.id if chat else None, user.id if user else None, _hook["bot"])
     if e == "ok":
         return
     if e == "esci":
@@ -175,7 +201,9 @@ async def guardia(update: Update, context) -> None:
     raise ApplicationHandlerStop
 
 
-def installa(app, richiesta=None) -> None:
-    """richiesta: async (update, context) per il bottone 🙋 Richiedi accesso (solo il bot principale)."""
+def installa(app, richiesta=None, bot: str | None = None) -> None:
+    """richiesta: async (update, context) per il bottone 🙋 Richiedi accesso (solo il bot principale). bot: il nome
+    del bot, se accetta ospiti («giochi», «loucabot»)."""
     _hook["richiesta"] = richiesta
+    _hook["bot"] = bot
     app.add_handler(TypeHandler(Update, guardia), group=GRUPPO_GUARDIA)

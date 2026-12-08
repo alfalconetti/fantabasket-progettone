@@ -87,7 +87,16 @@ def _crea_backup_zip() -> bytes:
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        if os.path.exists(db_path):
+        if db.usa_pg():                                 # v8.7.0: le aste in Postgres, il file ricreato uguale a prima
+            from shared import aste_sqlite as AS
+            pool = db._pg_pool()
+            c = pool.getconn()
+            try:
+                zf.writestr("data/aste.db", AS.sqlite_da_pg(c))
+            finally:
+                c.rollback()
+                pool.putconn(c)
+        elif os.path.exists(db_path):
             # API di backup di sqlite: copia coerente con il WAL già consolidato
             import sqlite3, tempfile
             with tempfile.TemporaryDirectory() as tmp:

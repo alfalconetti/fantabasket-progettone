@@ -9,6 +9,7 @@ storico delle mani giocate per ogni partita, dando un id a ogni partita»): /adm
   prima dell'archivio hanno solo il riepilogo.
 - Solo lettura.
 """
+import html
 import json
 import os
 from datetime import datetime, timedelta, timezone
@@ -21,7 +22,10 @@ from shared.numeri import testo as tp
 
 TPL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "storico.typ")
 ROMA = ZoneInfo("Europe/Rome")
-MASSIMO = 300                       # partite in un PDF
+# v8.8.1 (Luca, 08/12: «MA COME TROPPE», 590 partite in una settimana): niente più tetto basso. Fino a PER_PDF
+# partite in un PDF (600 partite: 4 secondi, 9 MB), oltre più PDF di fila; MASSIMO solo contro richieste assurde.
+PER_PDF = 1000
+MASSIMO = 20000
 GIORNI = 7                          # di partenza
 NOMI_GIOCO = {"hol": "Higher or lower", "player": "Indovina il /player"}
 PAROLE_GIOCO = {"hol": "hol", "higher": "hol", "indovina": "player", "player": "player"}
@@ -29,6 +33,41 @@ PAROLE_GIOCO = {"hol": "hol", "higher": "hol", "indovina": "player", "player": "
 
 class Errore(Exception):
     pass
+
+
+def aiuto() -> str:
+    """L'aiuto di /admin_partite, con una squadra vera della lega come esempio (presa da teams.json, non scritta qui)."""
+    t = (config.squadre() or [{"nome": "Squadra"}])[0]
+    es, pz = _h(t["nome"]), _h(t["nome"].split()[0].lower()[:3])
+    return (
+        "🗂️ <b>/admin_partite</b> · lo storico delle partite (solo admin)\n\n"
+        "<code>/admin_partite</code> → PDF degli ultimi 7 giorni\n"
+        "<code>/admin_partite H-148</code> → una partita sola, in immagine (H Higher or lower, I Indovina, SH e SI le sfide)\n\n"
+        "<b>Filtri</b>, anche insieme:\n"
+        "• <code>giorni:30</code> quanti giorni indietro\n"
+        f"• una squadra o un GM, come in /roster (nome, GM, alias, anche a metà; anche gli ospiti): <code>{es}</code>, "
+        f"<code>{pz}</code>\n"
+        "• <code>gioco:hol</code> o <code>gioco:indovina</code>\n"
+        "• <code>sfide</code> solo le sfide 1 contro 1\n"
+        "• <code>giocatore:Maxey</code> solo le partite in cui è uscito quel giocatore NBA\n"
+        f"• un <code>-</code> davanti esclude: <code>-{es}</code>, <code>-gioco:hol</code>, <code>-giocatore:Maxey</code>, "
+        "<code>-sfide</code>\n\n"
+        f"Es.: <code>/admin_partite giorni:30 {es} gioco:indovina</code> · <code>/admin_partite -{pz} -sfide</code>")
+
+
+PAROLE_AIUTO = {"aiuto", "help", "?", "-h", "--help"}
+
+
+def _h(x) -> str:
+    return html.escape(str(x), quote=False)
+
+
+def _delta(d: dict) -> str:
+    """Quanto il secondo ha più (o meno) del primo (v8.8.0, Luca 08/12)."""
+    if d.get("va") is None or d.get("vb") is None:
+        return "—"
+    x = float(d["vb"]) - float(d["va"])
+    return "0" if abs(x) < 1e-9 else (f"+{tp(x)}" if x > 0 else f"−{tp(-x)}")
 
 
 def _ora(t, data: bool = True) -> str:
@@ -75,33 +114,82 @@ def _spunta(g) -> str:
 
 # ── le partite ────────────────────────────────────────────────────────────────────────────────────────────────
 
+def _squadra(parole: list[str]) -> str:
+    from shared.squadre import cerca_squadra
+    t = cerca_squadra(" ".join(parole), config.squadre_e_ospiti())
+    if not t:
+        raise Errore(f"Nessuna squadra o GM con «{_h(' '.join(parole))}».")
+    return t["id"]
+
+
+def _giocatore_nba(parole: list[str]) -> dict:
+    from giochi import player as PL
+    trovati = PL.riconosci(" ".join(parole))
+    if not trovati:
+        raise Errore(f"Nessun giocatore NBA con «{_h(' '.join(parole))}».")
+    if len(trovati) > 1:
+        raise Errore(f"Più giocatori con «{_h(' '.join(parole))}»: " + ", ".join(_h(g["nome"]) for g in trovati[:8])
+                     + ". Scrivi anche il nome.")
+    return trovati[0]
+
+
 def leggi_filtri(args: list[str]) -> dict:
-    f = {"giorni": GIORNI, "squadra": None, "gioco": None, "solo_sfide": False, "codice": None}
+    """I filtri di /admin_partite. Un «-» (o «!») davanti esclude (v8.8.1, Luca 08/12): -SQUADRA, -gioco:hol,
+    -giocatore:Maxey, -sfide. Le parole senza «chiave:» continuano il filtro di prima (squadra o giocatore)."""
+    f = {"giorni": GIORNI, "squadra": None, "gioco": None, "solo_sfide": False, "codice": None, "giocatore": None,
+         "no_squadre": [], "no_giochi": [], "no_sfide": False, "no_giocatori": []}
+    if any(a.lower() in PAROLE_AIUTO for a in args):
+        raise Errore(aiuto())
     if len(args) == 1 and codici.leggi(args[0]):
         f["codice"] = codici.leggi(args[0])
         return f
-    resto = []
+    gruppi: list[list] = []                      # [tipo («squadra», «giocatore»), escluso, parole]
+    corrente = None
     for a in args:
-        k, _, v = a.partition(":")
+        neg = a[:1] in ("-", "!") and len(a) > 1
+        x = a[1:] if neg else a
+        k, _, v = x.partition(":")
         k = k.lower()
-        if k == "giorni" and v.isdigit():
-            f["giorni"] = max(1, int(v))
+        if k == "giorni" and v.isdigit() and not neg:
+            f["giorni"], corrente = max(1, int(v)), None
         elif k == "gioco" and v.lower() in PAROLE_GIOCO:
-            f["gioco"] = PAROLE_GIOCO[v.lower()]
-        elif k == "squadra" and v:
-            resto.append(v)
-        elif a.lower() == "sfide":
-            f["solo_sfide"] = True
-        elif not v:
-            resto.append(a)                       # «squadra:ZZ Killers» spezzato dagli spazi
+            if neg:
+                f["no_giochi"].append(PAROLE_GIOCO[v.lower()])
+            else:
+                f["gioco"] = PAROLE_GIOCO[v.lower()]
+            corrente = None
+        elif k in ("squadra", "giocatore") and v:
+            corrente = [k, neg, [v]]
+            gruppi.append(corrente)
+        elif x.lower() == "sfide":
+            f["no_sfide" if neg else "solo_sfide"], corrente = True, None
+        elif ":" not in x:
+            if neg or corrente is None:          # «-NOME»: una squadra da escludere; una parola sola: una squadra
+                corrente = ["squadra", neg, [x]]
+                gruppi.append(corrente)
+            else:
+                corrente[2].append(x)
         else:
-            raise Errore(f"Non capisco «{a}». Filtri: giorni:N, squadra:NOME, gioco:hol|indovina, sfide; oppure un ID (H-12).")
-    if resto:
-        nome = " ".join(resto).lower()
-        trovate = [s for s in config.squadre() if nome in (s.get("nome") or "").lower()]
-        if not trovate:
-            raise Errore(f"Nessuna squadra con «{' '.join(resto)}».")
-        f["squadra"] = [s["id"] for s in trovate]
+            raise Errore(f"Non capisco «{_h(a)}».\n\n{aiuto()}")
+    for tipo, neg, parole in gruppi:
+        if tipo == "squadra":
+            t = _squadra(parole)
+            if neg:
+                f["no_squadre"].append(t)
+            elif f["squadra"]:
+                raise Errore("Una squadra sola (per toglierne una: -NOME).")
+            else:
+                f["squadra"] = [t]
+        else:
+            g = _giocatore_nba(parole)
+            if neg:
+                f["no_giocatori"].append(g)
+            elif f["giocatore"]:
+                raise Errore("Un giocatore NBA solo (per toglierne uno: -giocatore:NOME).")
+            else:
+                f["giocatore"] = g
+    if f["solo_sfide"] and f["no_sfide"]:
+        raise Errore("«sfide» e «-sfide» insieme non danno niente.")
     return f
 
 
@@ -117,12 +205,20 @@ def _partite(f: dict) -> tuple[list[dict], list[dict]]:
     cond, par = ["creata >= %s"], [dal]
     if f["gioco"]:
         cond.append("gioco = %s"); par.append(f["gioco"])
-    pp = [] if f["solo_sfide"] else (db.q(
-        f"""SELECT * FROM giochi_partite WHERE {' AND '.join(cond)}{' AND team_id = ANY(%s)' if f['squadra'] else ''}
-            ORDER BY creata""", tuple(par + ([f["squadra"]] if f["squadra"] else [])), many=True) or [])
-    ss = db.q(f"""SELECT * FROM giochi_sfide WHERE {' AND '.join(cond)} AND uid2 IS NOT NULL
-                  {'AND (team1 = ANY(%s) OR team2 = ANY(%s))' if f['squadra'] else ''} ORDER BY creata""",
-              tuple(par + ([f["squadra"], f["squadra"]] if f["squadra"] else [])), many=True) or []
+    if f.get("no_giochi"):
+        cond.append("gioco <> ALL(%s)"); par.append(f["no_giochi"])
+    cp, pp_par = list(cond), list(par)
+    cs, ss_par = list(cond) + ["uid2 IS NOT NULL"], list(par)
+    if f["squadra"]:
+        cp.append("team_id = ANY(%s)"); pp_par.append(f["squadra"])
+        cs.append("(team1 = ANY(%s) OR team2 = ANY(%s))"); ss_par += [f["squadra"], f["squadra"]]
+    if f.get("no_squadre"):
+        cp.append("team_id <> ALL(%s)"); pp_par.append(f["no_squadre"])
+        cs.append("NOT (team1 = ANY(%s) OR COALESCE(team2, '') = ANY(%s))"); ss_par += [f["no_squadre"], f["no_squadre"]]
+    pp = [] if f["solo_sfide"] else (db.q(f"SELECT * FROM giochi_partite WHERE {' AND '.join(cp)} ORDER BY creata",
+                                          tuple(pp_par), many=True) or [])
+    ss = [] if f.get("no_sfide") else (db.q(f"SELECT * FROM giochi_sfide WHERE {' AND '.join(cs)} ORDER BY creata",
+                                            tuple(ss_par), many=True) or [])
     return pp, ss
 
 
@@ -150,19 +246,19 @@ def _hol(p: dict, mm: list[dict]) -> dict:
     for m in mm:
         if m["esito"] in ("pausa", "ripresa", "pausa scaduta"):
             t = {"pausa": "⏸️ pausa", "ripresa": "▶️ ripresa", "pausa scaduta": "⌛ pausa scaduta, chiusa"}[m["esito"]]
-            righe.append(["", "", "", "", t, "", _ora(m["quando"], False)])
+            righe.append(["", "", "", "", "", t, "", _ora(m["quando"], False)])
             continue
         d = m["dettaglio"] or {}
         n += 1
         a = f"{d['na']} {_val(d.get('va'))}" if d.get("na") else (prima or "—")
         b = f"{d['nb']} {_val(d.get('vb'))}" if d.get("nb") else nome(m["bersaglio"])
-        righe.append([str(n), a, "vs", b, _verso(p["modo"], m["risposta"]), _spunta(m["giusto"]), _ora(m["quando"], False)])
+        righe.append([str(n), a, "vs", b, _delta(d), _verso(p["modo"], m["risposta"]), _spunta(m["giusto"]), _ora(m["quando"], False)])
         prima = b
     return {"titolo": f"{NOMI_GIOCO['hol']} · {_modo('hol', p['modo'])}",
             "sotto": f"{_chi(p['uid'], p['team_id'])} · {_dove(p['chat_id'])} · {_ora(p['creata'])} → "
                      f"{_ora(p['finita'] or p['aggiornata'])} · serie {p['serie']}{_stato(p)}",
-            "colonne": ["#", "Primo", "", "Secondo (coperto)", "Risposta", "", "Ora"],
-            "larghezze": ["auto", "1fr", "auto", "1fr", "auto", "auto", "auto"], "righe": righe}
+            "colonne": ["#", "Primo", "", "Secondo (coperto)", "Δ", "Risposta", "", "Ora"],
+            "larghezze": ["auto", "1fr", "auto", "1fr", "auto", "auto", "auto", "auto"], "righe": righe}
 
 
 _FINE_CARD = {"giusto": "indovinato", "tempo": "tempo finito", "tentativi": "tentativi finiti", "passo": "🏳️ passo",
@@ -213,11 +309,11 @@ def _sfida(s: dict, mm: list[dict], nomi: dict) -> dict:
             d = ((m1 or m2) or {}).get("dettaglio") or {}
             dom = (f"{d['na']} {_val(d.get('va'))} vs {d['nb']} {_val(d.get('vb'))}" if d.get("na")
                    else f"coperto: {((m1 or m2) or {}).get('bersaglio') or '—'}")
-            righe.append([str(rnd), dom, _verso(s["modo"], m1 and m1["risposta"]), _spunta(m1 and m1["giusto"]),
+            righe.append([str(rnd), dom, _delta(d), _verso(s["modo"], m1 and m1["risposta"]), _spunta(m1 and m1["giusto"]),
                           _verso(s["modo"], m2 and m2["risposta"]), _spunta(m2 and m2["giusto"])])
         return {"titolo": f"1 contro 1 · {NOMI_GIOCO['hol']} · {_modo('hol', s['modo'])}", "sotto": sotto,
-                "colonne": ["Round", "Domanda", n1, "", n2, ""],
-                "larghezze": ["auto", "1fr", "auto", "auto", "auto", "auto"], "righe": righe}
+                "colonne": ["Round", "Domanda", "Δ", n1, "", n2, ""],
+                "larghezze": ["auto", "1fr", "auto", "auto", "auto", "auto", "auto"], "righe": righe}
     for m in mm:
         target = nomi.get(str(m["bersaglio"]), str(m["bersaglio"] or "—"))
         if m["risposta"]:
@@ -236,8 +332,8 @@ def _sfida(s: dict, mm: list[dict], nomi: dict) -> dict:
 def dati(f: dict) -> dict:
     pp, ss = _partite(f)
     if len(pp) + len(ss) > MASSIMO:
-        raise Errore(f"Sono {len(pp) + len(ss)} partite: troppe per un PDF (al massimo {MASSIMO}). Restringi con giorni:N, "
-                     "squadra:NOME o gioco:hol|indovina.")
+        raise Errore(f"Sono {len(pp) + len(ss)} partite, troppe anche a pezzi (al massimo {MASSIMO}). Restringi con "
+                     "giorni:N, una squadra o gioco:hol|indovina.")
     mp, ms = _mosse("partita", [int(p["id"]) for p in pp]), _mosse("sfida", [int(s["id"]) for s in ss])
     nomi = _nomi_anagrafica() if any(x["gioco"] == "player" for x in pp + ss) else {}
     voci = []
@@ -249,14 +345,40 @@ def dati(f: dict) -> dict:
         voci.append((s["creata"], {"id": codici.di_sfida(s), **_sfida(s, ms.get(int(s["id"]), []), nomi)}))
     voci.sort(key=lambda x: x[0])
     partite = [v for _, v in voci]
+    def con(v, n):
+        return any(isinstance(c, str) and (c == n or c.startswith(n + " ") or f" {n} " in f" {c} " or f"→ {n}" in c)
+                   for r in v["righe"] for c in r)
+    if f.get("giocatore"):                       # v8.8.0: solo le partite in cui è uscito quel giocatore NBA
+        partite = [v for v in partite if con(v, f["giocatore"]["nome"])]
+    for g in f.get("no_giocatori") or []:        # v8.8.1: e senza quelli esclusi
+        partite = [v for v in partite if not con(v, g["nome"])]
     for v in partite:
         if not v["righe"]:
             v["nota"] = "mosse non archiviate (l'archivio parte dal 07/12/2026)"
     chi = "tutte le squadre" if not f["squadra"] else ", ".join(config.nome(t) for t in f["squadra"])
+    if f.get("giocatore"):
+        chi += f" · con {f['giocatore']['nome']}"
+    if f.get("no_squadre"):
+        chi += " · senza " + ", ".join(config.nome(t) for t in f["no_squadre"])
+    if f.get("no_giochi"):
+        chi += " · senza " + ", ".join(NOMI_GIOCO[g] for g in f["no_giochi"])
+    if f.get("no_giocatori"):
+        chi += " · senza partite con " + ", ".join(g["nome"] for g in f["no_giocatori"])
+    if f.get("no_sfide"):
+        chi += " · senza sfide"
     sotto = (f"ultimi {f['giorni']} giorni · {chi}"
              + (f" · {NOMI_GIOCO[f['gioco']]}" if f["gioco"] else "") + (" · solo sfide" if f["solo_sfide"] else "")
              + f" · {len(partite)} partite · creato il {datetime.now(ROMA):%d/%m/%Y %H:%M}")
     return {"sotto": sotto, "partite": partite, "singola": bool(f["codice"])}
+
+
+def pezzi(d: dict) -> list[dict]:
+    """Più partite: un PDF ogni PER_PDF partite (con «parte 1 di 2» nel sottotitolo)."""
+    pp = d["partite"]
+    if d.get("singola") or len(pp) <= PER_PDF:
+        return [d]
+    n = (len(pp) + PER_PDF - 1) // PER_PDF
+    return [{**d, "partite": pp[i * PER_PDF:(i + 1) * PER_PDF], "sotto": f"{d['sotto']} · parte {i + 1} di {n}"} for i in range(n)]
 
 
 def crea(d: dict) -> bytes:

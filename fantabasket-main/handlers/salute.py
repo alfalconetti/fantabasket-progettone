@@ -10,7 +10,8 @@ Ogni voce è 🔴 (da sistemare) o 🟡 (da guardare):
   /dev_coerenza     resta com'era (solo la coerenza)
 
 Le sezioni: Registro (coerenza, movimenti senza la riga del registro delle azioni, firme del bot aste senza contratto),
-Ruoli, Roster e contratti, Pick, Partite, Aste, Richieste ferme, Tecnico. I controlli sono funzioni `_c_*` che
+Ruoli, Roster e contratti, Pick, Partite, Aste (v8.8.4: incrociate coi contratti in SQL, ora che stanno in Postgres),
+Richieste ferme, Tecnico. I controlli sono funzioni `_c_*` che
 restituiscono le voci: una che fallisce diventa una voce 🟡 («controllo non riuscito»), non ferma le altre.
 """
 import html
@@ -84,11 +85,11 @@ def _c_movimenti_senza_registro() -> list[dict]:
 def _aste_db():
     """Una copia del file del bot aste (in WAL e montato in sola lettura qui: aprirlo direttamente non si può, serve
     scrivere il file -shm). La copia è quella verificata del backup (scheduler._snapshot_aste), in memoria."""
-    p = os.environ.get("ASTE_DB_PATH", "/data_aste/aste.db")
-    if not os.path.isfile(p):
-        return None
     import scheduler
-    dati = bytearray(scheduler._snapshot_aste(p))
+    a = scheduler.aste_db()                         # v8.7.0: da Postgres (o dal file, prima del bot aste nuovo)
+    if not a:
+        return None
+    dati = bytearray(a[0])
     dati[18:20] = b"\x01\x01"                       # da WAL a journal normale: in memoria il WAL non si apre
     c = sqlite3.connect(":memory:")
     c.deserialize(bytes(dati))
@@ -96,8 +97,21 @@ def _aste_db():
     return c
 
 
+def _aste_in_pg() -> bool:
+    """Le aste stanno in Postgres (v8.7.x): i controlli le incrociano coi contratti direttamente in SQL."""
+    from shared import aste_sqlite as AS
+    with db.get_conn() as c:
+        with c.cursor() as cur:
+            return AS.fonte(cur, os.environ.get("ASTE_DB_PATH", "/data_aste/aste.db")) == "pg"
+
+
 def _c_firme_aste() -> list[dict]:
     """Aste firmate negli ultimi 7 giorni: il giocatore deve avere il contratto attivo con chi ha vinto e il movimento."""
+    if _aste_in_pg():
+        limite = datetime.now(timezone.utc) - timedelta(days=7)
+        aste = _q("SELECT id, giocatore, giocatore_id, offerente_team_id, firmato_at FROM aste "
+                  "WHERE firmato_at IS NOT NULL AND firmato_at > %s", (limite.isoformat(),))
+        return _firme_senza_contratto(aste)
     c = _aste_db()
     if c is None:
         return []
@@ -107,6 +121,10 @@ def _c_firme_aste() -> list[dict]:
                                            "WHERE firmato_at IS NOT NULL AND firmato_at > ?", (limite,))]
     finally:
         c.close()
+    return _firme_senza_contratto(aste)
+
+
+def _firme_senza_contratto(aste: list[dict]) -> list[dict]:
     out = []
     for a in aste:
         if not a.get("giocatore_id") or not a.get("offerente_team_id"):
@@ -282,7 +300,110 @@ def _c_partite() -> list[dict]:
 
 # ── Aste ──────────────────────────────────────────────────────────────────────
 
+ORE_CHIUSA = 24          # 🟡 il vincitore non ha scelto gli anni
+GIORNI_PAREGGIO = 2      # 🟡 il pareggio dell'RFA non si chiude
+DAL_BOT = "2026-07-26"   # le firme da confrontare coi contratti: da quando c'è il database della lega (team_diff, v8.3.1)
+APERTE = "('APERTA', 'CHIUSA', 'PAREGGIO')"
+
+
 def _c_aste() -> list[dict]:
+    """Le aste (v8.8.4, Luca 08/12: «comandi di controllo database riferiti anche alle aste ora che è tutto sullo
+    stesso»): con le aste in Postgres, incrociate coi contratti e le squadre; prima, dal file, solo le scadute."""
+    if not _aste_in_pg():
+        return _c_aste_file()
+    out = []
+    ora = datetime.now(timezone.utc)
+    # 🔴 scadute e ancora aperte
+    for r in _q("SELECT id, tipo, giocatore, scade_at FROM aste WHERE stato = 'APERTA' AND scade_at < %s",
+                ((ora - timedelta(minutes=30)).isoformat(),)):
+        out.append(v(ROSSO, "Aste", f"asta {r['tipo']} #{r['id']} di {r['giocatore']}: scaduta il "
+                                    f"{datetime.fromisoformat(r['scade_at']):%d/%m %H:%M} e ancora aperta (il bot aste la chiude?)"))
+    # 🔴 asta FA in corso su chi ha già un contratto
+    for r in _q(f"""SELECT a.id, a.giocatore, c.team_id FROM aste a JOIN contratti c ON c.giocatore_id = a.giocatore_id AND c.attivo
+                    WHERE a.tipo = 'FA' AND a.stato IN {APERTE} ORDER BY a.id"""):
+        out.append(v(ROSSO, "Aste", f"asta FA #{r['id']} di {r['giocatore']} in corso, ma ha già un contratto con {_nome(r['team_id'])}"))
+    # 🔴 due aste in corso sullo stesso giocatore
+    for r in _q(f"""SELECT string_agg('#' || id, ', ' ORDER BY id) AS ids, MIN(giocatore) AS giocatore FROM aste
+                    WHERE stato IN {APERTE} GROUP BY COALESCE(giocatore_id::text, lower(giocatore)) HAVING count(*) > 1"""):
+        out.append(v(ROSSO, "Aste", f"due aste in corso su {r['giocatore']}: {r['ids']}"))
+    # 🔴 l'offerta in testa diversa dall'ultima registrata; offerte che scendono
+    for r in _q(f"""SELECT a.id, a.giocatore, a.offerta_corrente, a.offerente_team_id, o.importo, o.team_id FROM aste a
+                    JOIN LATERAL (SELECT importo, team_id FROM aste_offerte WHERE asta_id = a.id ORDER BY id DESC LIMIT 1) o ON TRUE
+                    WHERE a.stato IN {APERTE} AND a.offerta_corrente > 0
+                      AND (o.importo <> a.offerta_corrente OR o.team_id IS DISTINCT FROM a.offerente_team_id) ORDER BY a.id"""):
+        out.append(v(ROSSO, "Aste", f"asta #{r['id']} di {r['giocatore']}: in testa {_nome(r['offerente_team_id'])} a "
+                                    f"{r['offerta_corrente']}M, ma l'ultima offerta è di {_nome(r['team_id'])} a {r['importo']}M"))
+    for r in _q(f"""SELECT a.id, a.giocatore, count(*) AS n FROM aste a JOIN (
+                      SELECT asta_id, importo, LAG(importo) OVER (PARTITION BY asta_id ORDER BY id) AS prima FROM aste_offerte) o
+                      ON o.asta_id = a.id
+                    WHERE a.stato IN {APERTE} AND o.importo < o.prima GROUP BY a.id, a.giocatore ORDER BY a.id"""):
+        out.append(v(ROSSO, "Aste", f"asta #{r['id']} di {r['giocatore']}: {r['n']} offerte più basse di quella prima"))
+    # 🔴 la firma dell'asta diversa dal contratto (squadra, importo, anni)
+    for r in _q("""SELECT a.id, a.giocatore, COALESCE(a.team_firma, a.offerente_team_id) AS team,
+                           COALESCE(a.importo_firma, a.offerta_corrente) AS importo, a.anni_contratto AS anni
+                    FROM aste a WHERE a.stato = 'CONCLUSA' AND a.firmato_at >= %s AND a.giocatore_id IS NOT NULL
+                      AND a.anni_contratto IS NOT NULL
+                      AND NOT EXISTS (SELECT 1 FROM contratti c WHERE c.giocatore_id = a.giocatore_id
+                                        AND c.importo = COALESCE(a.importo_firma, a.offerta_corrente)
+                                        AND c.anni_originali = a.anni_contratto)    -- la squadra no: dopo una trade cambia
+                    ORDER BY a.id""", (DAL_BOT,)):
+        out.append(v(ROSSO, "Aste", f"asta #{r['id']} di {r['giocatore']} firmata con {_nome(r['team'])} a {r['importo']}M per "
+                                    f"{r['anni']} anni: nessun contratto così (importo o anni diversi, o manca)"))
+    for r in _q("""SELECT k.asta_id, k.giocatore, k.team_id, k.importo, k.anni, a.anni_contratto,
+                          COALESCE(a.team_firma, a.offerente_team_id) AS team, COALESCE(a.importo_firma, a.offerta_corrente) AS imp
+                   FROM aste_contratti k JOIN aste a ON a.id = k.asta_id
+                   -- v8.8.5 (Luca, 08/12: «questi sono gli RFA di quest'estate»): in un'RFA pareggiata firma la squadra
+                   -- proprietaria, non chi ha fatto l'offerta più alta (e le aste di allora non hanno team_firma)
+                   WHERE (k.team_id IS DISTINCT FROM COALESCE(a.team_firma, a.offerente_team_id)
+                          AND NOT (a.tipo = 'RFA' AND a.team_firma IS NULL AND k.team_id = a.squadra_proprietaria))
+                      OR k.importo IS DISTINCT FROM COALESCE(a.importo_firma, a.offerta_corrente)
+                      OR k.anni IS DISTINCT FROM a.anni_contratto ORDER BY k.asta_id"""):
+        out.append(v(ROSSO, "Aste", f"asta #{r['asta_id']} di {r['giocatore']}: la firma del bot aste ({_nome(r['team_id'])}, "
+                                    f"{r['importo']}M, {r['anni']} anni) diversa dall'asta ({_nome(r['team'])}, {r['imp']}M, "
+                                    f"{r['anni_contratto']} anni)"))
+    # 🔴 squadre che non esistono
+    sq = _squadre()
+    for sql, cosa in (("SELECT DISTINCT offerente_team_id AS t FROM aste", "aste (in testa)"),
+                      ("SELECT DISTINCT team_firma AS t FROM aste", "aste (firma)"),
+                      ("SELECT DISTINCT squadra_proprietaria AS t FROM aste", "aste (RFA, proprietaria)"),
+                      ("SELECT DISTINCT team_id AS t FROM aste_offerte", "offerte"),
+                      ("SELECT DISTINCT team_id AS t FROM aste_contratti", "firme del bot aste")):
+        strane = sorted(r["t"] for r in _q(sql) if r["t"] and r["t"] not in sq)
+        if strane:
+            out.append(v(ROSSO, "Aste", f"{cosa}: squadre che non esistono {', '.join(strane)}"))
+    # 🟡 ferme: vincitore che non sceglie gli anni, pareggio che non si chiude
+    for stato, limite, testo in (("CHIUSA", timedelta(hours=ORE_CHIUSA), f"chiusa da più di {ORE_CHIUSA} ore: il vincitore non ha scelto gli anni"),
+                                 ("PAREGGIO", timedelta(days=GIORNI_PAREGGIO), f"in pareggio da più di {GIORNI_PAREGGIO} giorni")):
+        for r in _q("SELECT id, giocatore, conclusa_at FROM aste WHERE stato = %s AND conclusa_at < %s ORDER BY id",
+                    (stato, (ora - limite).isoformat())):
+            out.append(v(GIALLO, "Aste", f"asta #{r['id']} di {r['giocatore']} {testo} (dal "
+                                         f"{datetime.fromisoformat(r['conclusa_at']):%d/%m %H:%M})"))
+    # 🟡 giocatore non riconosciuto
+    for r in _q(f"SELECT id, giocatore FROM aste WHERE stato IN {APERTE} AND giocatore_id IS NULL ORDER BY id"):
+        out.append(v(GIALLO, "Aste", f"asta #{r['id']} di {r['giocatore']}: giocatore non riconosciuto (il 10-day e i controlli "
+                                     f"sul contratto non la vedono)"))
+    # 🟡 in testa a più aste oltre il cap libero (offerte vincenti in corso)
+    stagione = str(settings.stagione_corrente())
+    for r in _q(f"""SELECT offerente_team_id AS t, SUM(offerta_corrente) AS tot, count(*) AS n FROM aste
+                    WHERE stato IN {APERTE} AND offerente_team_id IS NOT NULL GROUP BY offerente_team_id"""):
+        team = tm.get_team_by_id(r["t"])
+        if not team:
+            continue
+        libero = settings.cap_limite_team(team) - db.cap_occupato_team(r["t"], stagione) + db.get_cap_anticipato(r["t"])
+        if int(r["tot"]) > libero:
+            out.append(v(GIALLO, "Aste", f"{_nome(r['t'])} in testa a {r['n']} aste per {r['tot']}M, ma ha {libero}M di cap libero "
+                                         f"(cambiato qualcosa dopo le offerte?)"))
+    # 🟡 «segui» di chi non è più nella lega
+    from shared import solo_lega
+    dentro = solo_lega.autorizzati()
+    fuori = sorted({int(r["gm_id"]) for r in _q("SELECT DISTINCT gm_id FROM aste_watch")} - dentro)
+    if fuori:
+        out.append(v(GIALLO, "Aste", f"«segui» di {len(fuori)} utenti che non sono più nella lega: {', '.join(map(str, fuori))}"))
+    return out
+
+
+def _c_aste_file() -> list[dict]:
+    """Prima della v8.7.x (aste nel file del bot aste): solo le aste scadute e ancora aperte."""
     c = _aste_db()
     if c is None:
         return []
@@ -345,6 +466,14 @@ def _c_tecnico() -> list[dict]:
     for r in _q("""SELECT nome_norm, string_agg(nome_common || ' #' || id, ', ' ORDER BY id) AS chi FROM giocatori
                    WHERE nome_norm IS NOT NULL AND nome_norm <> '' GROUP BY nome_norm HAVING count(*) > 1"""):
         out.append(v(GIALLO, "Tecnico", f"giocatori doppi? {r['chi']}"))
+    if _esiste("aste") and _esiste("aste_offerte"):       # v8.8.4: il contatore degli id delle aste (mai un id già usato)
+        for tab in ("aste", "aste_offerte", "aste_contratti"):
+            r = db._q(f"""SELECT (SELECT COALESCE(MAX(id), 0) FROM {tab}) AS m,
+                                 (SELECT CASE WHEN is_called THEN last_value ELSE last_value - 1 END
+                                  FROM {db._qval(f"SELECT pg_get_serial_sequence('{tab}', 'id')")}) AS usato""", one=True)
+            if r and r["usato"] is not None and int(r["usato"]) < int(r["m"]):
+                out.append(v(ROSSO, "Tecnico", f"{tab}: il contatore degli id è a {r['usato']} ma l'id più alto è {r['m']} "
+                                               f"(la prossima riga prenderebbe un id già usato)"))
     for tab in ("contratti", "cambi_ruolo", "transazioni", "rookie", "dpe"):
         n = db._qval(f"SELECT count(*) FROM {tab} x WHERE x.giocatore_id IS NOT NULL "
                      f"AND NOT EXISTS (SELECT 1 FROM giocatori g WHERE g.id = x.giocatore_id)")
@@ -435,7 +564,8 @@ def prova_ripristino() -> tuple[bool, str]:
             # chi scrive mentre si fa il backup (il registro) può avere qualche riga in più adesso: solo meno è strano
             if m < 0 or m > n or (n - m) > max(2, n // 100):
                 diversi.append(f"{t} {m} su {n}")
-        if "db/aste.db" not in z.namelist() and os.path.isfile(os.environ.get("ASTE_DB_PATH", "/data_aste/aste.db")):
+        import scheduler as _sch
+        if "db/aste.db" not in z.namelist() and _sch.aste_db() is not None:
             diversi.append("aste.db non c'è")
         if diversi:
             return False, f"{ROSSO} prova di ripristino: il backup si apre ma le righe non tornano ({'; '.join(diversi)})"

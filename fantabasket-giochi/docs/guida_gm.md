@@ -10,6 +10,8 @@ Il bot dei giochi della lega. Ci giocano solo i 24 GM, in privato col bot e anch
 | `/hol [modalità]` | Higher or lower subito (`attuale`, `picco`, `media`; senza, `attuale`) |
 | `/indovina [livello]` | Indovina il /player (`facile`, `medio`, `difficile`, `impossibile`; senza, la scheda coi livelli) |
 | `/classifica_giochi` | i record di tutti, per gioco e modalità, e le sfide 1 contro 1 |
+| 📋 Recap (a fine partita) | l'immagine della partita mano per mano, per rivederla subito: la chiede chi ha giocato, una volta |
+| `/stats_giochi [SQUADRA o GM]` | le tue statistiche (o di un altro): partite, record, medie, risposte giuste, giocatori indovinati, sfide e **tempo giocato** (senza le pause). Anche nel gruppo |
 | `/guida` | questa guida in breve |
 
 ## ↕️ Higher or lower
@@ -93,3 +95,7 @@ accetta gioca. Stessa card per tutti e due: scrivete il nome in chat, **la card 
 Vince chi arriva prima a 2 card su 3 (o 1 su 1, 3 su 5); 🏳️ chi si arrende perde. Sfide vinte e perse in classifica.
 
 I numeri di questi giochi (tempi, punti, tentativi, giocatori per partita) li può cambiare l'admin del bot.
+
+## 👤 Ospiti
+
+Oltre ai GM possono giocare degli **ospiti**, che il dev aggiunge: compaiono col loro nome, nella stessa classifica dei GM. Gli ospiti possono usare anche loucabot (le viste), non gli altri bot.

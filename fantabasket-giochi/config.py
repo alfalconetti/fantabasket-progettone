@@ -46,16 +46,35 @@ def squadre() -> list[dict]:
         return json.load(f)["teams"]
 
 
+OSPITE = "ospite:"          # v8.8.0: la «squadra» di un ospite, ospite:ID, al posto del team_id nelle tabelle dei giochi
+
+
+def ospiti_come_squadre() -> list[dict]:
+    """Gli ospiti dei giochi (globals.json, shared/solo_lega) come squadre: {id: ospite:ID, nome, gm_nome, ospite}."""
+    from shared import solo_lega
+    return [{"id": f"{OSPITE}{o['id']}", "nome": o["nome"], "gm_nome": o["nome"], "ospite": True, "gm_ids": [o["id"]]}
+            for o in solo_lega.ospiti() if "giochi" in o["bot"]]
+
+
+def squadre_e_ospiti() -> list[dict]:
+    return squadre() + ospiti_come_squadre()
+
+
 def squadra_del_gm(uid) -> dict | None:
-    """La squadra di cui uid è GM, o None: i giochi sono solo per i 24 GM (Luca, 04/12)."""
+    """La squadra di cui uid è GM, o None: i giochi sono per i 24 GM (Luca, 04/12) e, dalla v8.8.0, per gli ospiti
+    (una squadra finta ospite:ID col loro nome: stessa classifica, Luca 08/12)."""
     if uid is None:
         return None
-    return next((t for t in squadre() if int(uid) in [int(x) for x in t.get("gm_ids", [])]), None)
+    return next((t for t in squadre_e_ospiti() if int(uid) in [int(x) for x in t.get("gm_ids", [])]), None)
 
 
 def nome(team_id: str | None) -> str:
-    t = next((t for t in squadre() if t["id"] == team_id), None)
-    return t["nome"] if t else (team_id or "—")
+    t = next((t for t in squadre_e_ospiti() if t["id"] == team_id), None)
+    if t:
+        return t["nome"]
+    if team_id and team_id.startswith(OSPITE):
+        return "Ospite"                  # tolto da globals.json: le sue partite restano
+    return team_id or "—"
 
 
 def versione() -> str:

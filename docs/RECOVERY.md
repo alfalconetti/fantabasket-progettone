@@ -26,7 +26,8 @@ File `backup_progettone_AAAAMMGG_HHMM.zip`:
 ```
 db/fantabasket.sql     database principale (contratti, trade, roster, pick, ruoli, tutto)
 db/klra.sql            se c'è klra: i sistemi di punteggio dei GM (database klra)
-db/aste.db             database del bot aste (aste, offerte, firme), copia verificata e completa
+db/aste.db             le aste (aste, offerte, firme) come file SQLite: dalla v8.7.0 ricreato da Postgres (le
+                       aste sono anche in db/fantabasket.sql), prima la copia del file del bot aste
 config/                tutta la cartella config: globals.json, teams.json, settings.json,
                        divisions.json, tabelle/, loghi/, csv (non config/foto: le foto dei
                        giocatori, loucabot le riscarica da ESPN da solo nelle notti dopo)
@@ -37,7 +38,7 @@ MANIFEST.txt           data, versione del bot, contenuto
 La didascalia del backup dice se i secrets sono inclusi e di che data sono.
 
 Il bot aste non fa più backup suoi: `/backup_ora` (bot aste) resta solo come copia
-d'emergenza del suo database.
+d'emergenza delle aste (dalla v8.7.0 il file ricreato da Postgres).
 
 **Cosa non c'è nel backup, e non serve:**
 - il codice → è su GitHub;
@@ -158,7 +159,21 @@ non potrebbe più scriverle. Poi `docker compose up -d klra`.
 
 ### 3.4 Database del bot aste
 
-Va copiato nel volume **a bot aste fermo**, togliendo prima i file `-wal`/`-shm` del database
+**Backup dalla v8.7.0** (nel MANIFEST la versione, o in `db/fantabasket.sql` c'è `CREATE TABLE public.aste`): le aste
+sono già nel dump del punto 3.3, **non serve altro**. Al primo avvio il bot aste vede le tabelle piene e non importa
+niente.
+
+**Backup di prima della v8.7.0**, su un database **nuovo** (server nuovo, volume vuoto): copia il file nel volume come
+qui sotto; al primo avvio il bot aste lo importa da solo in Postgres (nei log: «Aste importate da /data/aste.db»).
+Sul **server di sempre**, dove le tabelle delle aste ci sono già con le aste di adesso, invece:
+```bash
+docker compose stop bot-aste-beta
+docker compose run --rm --no-deps -v "$PWD/restore/db:/restore:ro" bot-aste-beta python reimporta_aste.py /restore/aste.db --sostituisci
+docker compose start bot-aste-beta
+```
+(una transazione: se qualcosa non torna non cambia niente.)
+
+Il file nel volume, per i backup vecchi su un server nuovo (o per tornare a una versione di prima della v8.7.0), va copiato **a bot aste fermo**, togliendo prima i file `-wal`/`-shm` del database
 vecchio (se restassero, SQLite li applicherebbe al file nuovo rovinandolo):
 ```bash
 docker compose create --build bot-aste-beta
@@ -203,7 +218,7 @@ diversi non ci sono conflitti tecnici, ma i database sono separati.
    In alternativa, dal computer di emergenza:
    ```bash
    docker compose exec -T postgres pg_dump --clean --if-exists --no-owner -U fantabasket fantabasket > db_aggiornato.sql
-   docker compose cp bot-aste-beta:/data/aste.db aste_aggiornato.db
+   docker compose cp bot-aste-beta:/data/aste.db aste_aggiornato.db   # solo prima della v8.7.0: dopo, le aste sono nel dump
    ```
 2. Il dev lo ripristina sul server con la sezione 3.3–3.4.
 3. Spegni l'emergenza (`docker compose down`) **solo dopo** che il dev conferma che il

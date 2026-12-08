@@ -212,13 +212,25 @@ def cerca(nome: str, max_n: int = 8) -> list[dict]:
 
 
 def asta_aperta(gid: int) -> bool:
-    """C'è un'asta in corso su di lui nel bot aste (aste.db in sola lettura; senza file: no)."""
+    """C'è un'asta in corso su di lui nel bot aste: dalla v8.7.0 in Postgres; prima nel file aste.db in sola lettura
+    (senza file: no)."""
     import os
     import sqlite3
+    from shared import aste_sqlite as AS
     path = os.environ.get("ASTE_DB_PATH", "/data_aste/aste.db")
+    nome = (db.get_giocatore(gid) or {}).get("nome_common", "")
+    try:
+        with db.get_conn() as c:
+            with c.cursor() as cur:
+                if AS.fonte(cur, path) == "pg":
+                    cur.execute("""SELECT 1 FROM aste WHERE stato IN ('APERTA', 'CHIUSA', 'PAREGGIO')
+                                   AND (giocatore_id = %s OR giocatore = %s) LIMIT 1""", (gid, nome))
+                    return cur.fetchone() is not None
+    except Exception as err:
+        logger.warning("Aste aperte per il 10-day (Postgres): %s", err)
+        return False
     if not os.path.isfile(path):
         return False
-    nome = (db.get_giocatore(gid) or {}).get("nome_common", "")
     try:
         con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
         try:

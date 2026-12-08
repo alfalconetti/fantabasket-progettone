@@ -27,6 +27,25 @@ ok(L.esito("supergroup", -5, 555) == "ok" and L.esito("supergroup", -2, 555) == 
    "nei gruppi e canali della lega: tutti")
 ok(L.esito("supergroup", -999, 101) == "esci" and L.esito("channel", -998, None) == "esci", "gruppo o canale sconosciuto: esce (anche se a scrivere è un GM)")
 
+# v8.8.0 (Luca, 08/12): gli ospiti, solo nei bot che li accettano e solo in quelli della loro lista
+g = json.load(open(os.path.join(d, "g.json")))
+g["ospiti"] = [{"id": 777, "nome": "Marco"}, {"id": "778", "nome": "Giulia", "bot": ["giochi"]}, {"nome": "senza id"}]
+json.dump(g, open(os.path.join(d, "g.json"), "w"))
+L._cache.clear()
+ok([o["id"] for o in L.ospiti()] == [777, 778] and L.ospiti()[0]["bot"] == ["giochi", "loucabot"], "ospiti letti da globals.json (di partenza: giochi e loucabot)")
+ok(L.esito("private", 777, 777, "giochi") == "ok" and L.esito("private", 777, 777, "loucabot") == "ok"
+   and L.esito("private", 778, 778, "giochi") == "ok" and L.esito("private", 778, 778, "loucabot") == "riservato",
+   "ospite: passa nei bot della sua lista")
+ok(L.esito("private", 777, 777) == "riservato" and L.esito("private", 777, 777, None) == "riservato",
+   "ospite: nei bot che non accettano ospiti (principale, aste, panchinari, klra) no")
+ok(L.chat_della_lega() == {-1, -2, -5}, "gli id degli ospiti non diventano chat della lega")
+for bot, nome in (("fantabasket-giochi", "giochi"), ("fantabasket-loucabot", "loucabot")):
+    ok(f'solo_lega.installa(app, bot="{nome}")' in open(os.path.join(ROOT, bot, "bot.py"), encoding="utf-8").read(), f"{bot}: accetta gli ospiti")
+for bot in ("fantabasket-main", "fantabasket-aste-beta", "fantabasket-ipanchinari", "fantabasket-klra/klra"):
+    ok('bot="' not in open(os.path.join(ROOT, bot, "bot.py"), encoding="utf-8").read().split("solo_lega.installa(")[1].split(")")[0],
+       f"{bot}: niente ospiti")
+g.pop("ospiti"); json.dump(g, open(os.path.join(d, "g.json"), "w")); L._cache.clear()
+
 
 class Bot:
     def __init__(self): self.fatto = []

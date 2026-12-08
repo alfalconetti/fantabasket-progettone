@@ -250,7 +250,7 @@ Se trova qualcosa scrive al dev. Di solito è una modifica fatta a mano sul DB: 
 - **Roster e contratti**: squadra inesistente, stagione di firma futura, 10-day scaduto e attivo secondo `dieci_giorni.scaduto` (v7.44.1: se alla scadenza c'è una giornata non convalidata dura fino alla convalida, come nel bot) (🔴); anni fuori da 1–3 (tranne rookie e 10-day), importo 0, roster oltre il massimo o sotto il minimo (gli slot di `db.slot_occupati`: niente 10-day, niente giocatore in DPE), minimi di ruolo, cap sopra il tetto, tagli dell'ultimo mese senza rate tranne i 1x1 gratuiti (`transazioni.gratuito`) (🟡).
 - **Pick**: 24 per anno e giro, nessuna di una squadra inesistente.
 - **Partite** (tabelle di loucabot e IPanchinari): giornata convalidata con meno risultati delle partite (🔴); classifica salvata diversa dai risultati, in quintetto un giocatore che all'inizio della giornata era di un'altra squadra (ultime 3 settimane), tabellini oltre 65 minuti (🟡).
-- **Aste**: scaduta da 30 minuti e ancora aperta.
+- **Aste**: scaduta da 30 minuti e ancora aperta. Dalla v8.8.4, con le aste in Postgres, incrociate in SQL: 🔴 asta FA in corso su chi ha già un contratto, due aste in corso sullo stesso giocatore, offerta in testa diversa dall'ultima registrata o offerte che scendono, firma dell'asta (dal 26/07/2026) senza un contratto con quell'importo e quegli anni (la squadra no: cambia con le trade) o diversa dalla firma registrata dal bot aste, squadre che non esistono; 🟡 chiusa da più di 24 ore senza gli anni (`ORE_CHIUSA`), pareggio da più di 2 giorni (`GIORNI_PAREGGIO`), giocatore non riconosciuto, squadra in testa ad aste oltre il cap libero, «segui» di chi non è più nella lega. In **Tecnico** anche il contatore degli id delle tabelle delle aste (mai sotto l'id più alto).
 - **Richieste ferme**: richieste agli admin e trade ferme da più di 5 giorni (a 7 scadono: `handlers/scadenze_settimana.py`).
 - **Tecnico**: coda del foglio Google ferma da un'ora, job che non girano (`job_eseguiti`: ora anche `main:backup`, segnato da `scheduler.invia_backup`, e `main:bref`, con `salute.segna_job`; più quelli di loucabot), giocatori doppi, righe di giocatori che non esistono.
 
@@ -584,6 +584,7 @@ Gli errori dei job vanno a `log_job_error`: canale log e privato del dev. `/job_
 | `/dev_trade [N]` | ultime trade approvate |
 | `/dev_pg` | stato della connessione |
 | `/dev_roster <team_id>` | roster grezzo dal DB |
+| `/dev_ospiti` · `/dev_ospite_aggiungi ID Nome [giochi] [loucabot]` · `/dev_ospite_togli ID` | gli ospiti (v8.8.0): non GM, giocano a QF Games e usano le viste di loucabot; in globals.json `ospiti` (`handlers/ospiti.py`, `shared/solo_lega`). Anche dal bottone 👤 Ospite di una richiesta di accesso |
 | `/dev_player <nome>` | anagrafica e contratto con bottoni per modificare ogni campo (i campi contrattuali loggano un avviso); `/annulla_dev` per uscire |
 | `/nuovo_giocatore <nome> \| <nome_bref> [AAAA-MM-GG]` | crea un giocatore |
 | `/dev_coerenza` | controllo di coerenza contratti/pick/diritti contro il registro, subito |

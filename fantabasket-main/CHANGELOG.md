@@ -2629,3 +2629,40 @@ Rifacimento dello zip della v8.5.0 (le lettere: correzioni allo stesso rilascio 
 ## v8.6.1 (2026-12-07)
 
 - **QF Games v19**: `/admin_partite` anche nel gruppo della lega, solo per gli admin.
+
+## v8.7.0 (2026-12-08)
+
+- **Le aste su PostgreSQL** (bot aste v88): il bot aste importa da solo il suo `aste.db` al primo avvio e da lì usa il database principale. Il bot principale legge le aste da Postgres (backup, `/salute`, il 10-day con un'asta in corso; dal file finché il bot aste non è passato); nel backup `db/aste.db` c'è ancora, ricreato da Postgres. `docs/RECOVERY.md` 3.4 per i backup vecchi. Simulazione in `tests/aste/migrazione_pg.py` e `tests/main/aste_pg_main.py`.
+
+## v8.7.1 (2026-12-08)
+
+- **Le aste su PostgreSQL, seconda prova** (bot aste v89). La v8.7.0 non è partita sul server: nel file c'erano un'offerta e quattro «segui» di aste cancellate a mano a luglio (SQLite non controllava i riferimenti, Postgres sì); l'import si è annullato da solo e non ha lasciato niente. Ora le righe di aste che non esistono più non si importano e vanno nel log una per una; i numeri scritti nel file come testo o decimali diventano interi (se non sono numeri, l'import si ferma prima). **Prova generale sui dati veri prima del deploy**: `docker compose exec -T bot-aste-beta python3 - < shared/aste_sqlite.py` importa in una transazione, ricrea il file da Postgres, confronta e annulla.
+
+## v8.7.2 (2026-12-08)
+
+- **La prova generale delle aste** (`shared/aste_sqlite.py`): sul server diceva «andata e ritorno diversi in aste_watch» per un errore suo, non dei dati: confrontava i «segui» del file nell'ordine in cui erano stati messi con quelli da Postgres in ordine di asta e GM. Ora confronta per chiave. L'import vero non confrontava così e non cambia. Per il resto è la v8.7.1.
+
+## v8.8.0 (2026-12-08)
+
+- **Ospiti** (Luca, 08/12): persone non GM che possono giocare a QF Games e usare le viste di loucabot. In globals.json (`ospiti`); dal dev con /dev_ospiti, /dev_ospite_aggiungi, /dev_ospite_togli o col bottone 👤 Ospite di una richiesta di accesso. Il bot principale, il bot aste, IPanchinari e klra restano solo per i GM.
+- **QF Games v20**: /stats_giochi, ospiti, /admin_partite con aiuto, ricerca di /roster, `giocatore:` e Δ; fix della cache dei giocatori (ricaricata coi tabellini nuovi, non all'1 di notte). loucabot v179.
+
+## v8.8.1 (2026-12-08)
+
+- **QF Games v21**: `/admin_partite` senza il tetto delle 300 partite (più PDF oltre le 1000) e con le negazioni (`-SQUADRA`, `-gioco:`, `-giocatore:`, `-sfide`); 📋 Recap a fine partita, l'immagine della partita per chi ha giocato. Contiene anche la v8.8.0 (si installa sopra la v8.7.0).
+
+## v8.8.2 (2026-12-08)
+
+- Le v8.8.0 e v8.8.1 in un rilascio solo, sopra la v8.7.1 (la v8.8.1 chiedeva la v8.7.0, che non è partita): ospiti, `/stats_giochi`, `/admin_partite` con aiuto, ricerca di /roster, `giocatore:`, Δ, negazioni e senza tetto, 📋 Recap a fine partita, fix della cache dei giocatori.
+
+## v8.8.3 (2026-12-08)
+
+- La v8.8.2 sopra la v8.7.2 (invece della v8.7.1): stesso contenuto.
+
+## v8.8.4 (2026-12-08)
+
+- **Controllo di salute delle aste** (Luca, 08/12: «comandi di controllo database riferiti anche alle aste ora che è tutto sullo stesso»): in `/dev_salute` e nel job notturno, con le aste incrociate coi contratti in SQL. 🔴 asta FA in corso su chi ha già un contratto, due aste in corso sullo stesso giocatore, offerta in testa diversa dall'ultima o offerte che scendono, firma senza il contratto corrispondente (importo e anni) o diversa dalla firma del bot aste, squadre che non esistono, contatore degli id indietro; 🟡 chiusa da più di 24 ore senza gli anni, pareggio da più di 2 giorni, giocatore non riconosciuto, squadra in testa ad aste oltre il cap libero, «segui» di chi non è più nella lega.
+
+## v8.8.5 (2026-12-08)
+
+- **Controllo di salute delle aste, RFA** (Luca, 08/12: «questi sono gli RFA di quest'estate»): in un'RFA pareggiata firma la squadra proprietaria, non chi aveva l'offerta più alta, e le aste dell'estate non hanno la squadra della firma (`team_firma`): non è più un 🔴. Una firma con una terza squadra lo resta.

@@ -228,7 +228,8 @@ def tastiera(p: dict, esito: dict | None = None) -> InlineKeyboardMarkup:
         return InlineKeyboardMarkup(righe)
     if esito["giusto"]:
         return InlineKeyboardMarkup([[B("➡️ Avanti", callback_data=f"hol:a:{p['id']}")]])
-    return InlineKeyboardMarkup([[B("🔁 Rigioca", callback_data=f"hol:n:{p['modo']}"), B("🎮 Giochi", callback_data="qf:home")]])
+    return InlineKeyboardMarkup([[B("🔁 Rigioca", callback_data=f"hol:n:{p['modo']}"), B("🎮 Giochi", callback_data="qf:home")],
+                                 [B("📋 Recap", callback_data=f"rec:p:{p['id']}")]])
 
 
 async def _png(d: dict) -> bytes:
@@ -375,7 +376,7 @@ def _kb_round(s: dict) -> InlineKeyboardMarkup:
 
 def _kb_fine(s: dict) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([[B("⚔️ Rivincita", callback_data=f"qf:s:{s['gioco']}:{s['modo']}"),
-                                  B("🎮 Giochi", callback_data="qf:home")]])
+                                  B("🎮 Giochi", callback_data="qf:home")], [B("📋 Recap", callback_data=f"rec:s:{s['id']}")]])
 
 
 def _rimasti(s: dict) -> int:
@@ -589,7 +590,8 @@ def _kb_player(p: dict):
 
 
 def _kb_fine_player(p: dict) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([[B("🔁 Rigioca", callback_data=f"player:n:{p['modo']}"), B("🎮 Giochi", callback_data="qf:home")]])
+    return InlineKeyboardMarkup([[B("🔁 Rigioca", callback_data=f"player:n:{p['modo']}"), B("🎮 Giochi", callback_data="qf:home")],
+                                 [B("📋 Recap", callback_data=f"rec:p:{p['id']}")]])
 
 
 async def _annuncia(bot, chat_id: int, testo: str, kb) -> None:
@@ -737,7 +739,64 @@ def _kb_sfida_player(s: dict):
 
 
 def _kb_fine_sfida_player(s: dict) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([[B("⚔️ Rivincita", callback_data=f"qf:s:player:{s['modo']}"), B("🎮 Giochi", callback_data="qf:home")]])
+    return InlineKeyboardMarkup([[B("⚔️ Rivincita", callback_data=f"qf:s:player:{s['modo']}"), B("🎮 Giochi", callback_data="qf:home")],
+                                 [B("📋 Recap", callback_data=f"rec:s:{s['id']}")]])
+
+
+# v8.8.1 (Luca, 08/12): a fine partita «📋 Recap», l'immagine della partita come in /admin_partite ID, per rivederla
+# subito. Solo chi ha giocato (o un admin); una volta per partita (poi: «già mandato»).
+_RECAP_FATTI: set = set()
+
+
+async def cb_recap(update, context):
+    q = update.callback_query
+    uid = q.from_user.id
+    try:
+        _r, tipo, ident = q.data.split(":")
+        ident = int(ident)
+    except ValueError:
+        await q.answer()
+        return
+    t = "giochi_partite" if tipo == "p" else "giochi_sfide"
+    import db
+    r = await asyncio.to_thread(db.q, f"SELECT * FROM {t} WHERE id = %s", (ident,), True)
+    if not r:
+        await q.answer("Partita non trovata.", show_alert=True)
+        return
+    giocatori = {int(r["uid"])} if tipo == "p" else {int(x) for x in (r["uid1"], r["uid2"]) if x}
+    if uid not in giocatori and not (config.is_dev(uid) or int(uid) in config.admin_ids()):
+        await q.answer("Il recap lo chiede chi ha giocato.", show_alert=True)
+        return
+    if (tipo, ident) in _RECAP_FATTI:
+        await q.answer("📋 Recap già mandato, qui sopra.")
+        return
+    _RECAP_FATTI.add((tipo, ident))
+    await q.answer("📋 Preparo il recap…")
+    import storico
+    try:
+        f = {**storico.leggi_filtri([]), "codice": (r["gioco"], "partita" if tipo == "p" else "sfida", r["numero"])}
+        d = await asyncio.to_thread(storico.dati, f)
+        png = await asyncio.to_thread(storico.crea, d)
+    except Exception as err:
+        _RECAP_FATTI.discard((tipo, ident))
+        logger.warning("Recap non riuscito (%s %s): %s", tipo, ident, err)
+        await q.answer("Recap non riuscito, riprova.", show_alert=True)
+        return
+    p = d["partite"][0]
+    cap = f"📋 Recap · {p['id']} · {p['titolo']}"
+    chat = q.message.chat_id
+    if _in_gruppo(chat):
+        await _nel_turno(chat)                        # il cooldown del gruppo, come le card
+    w, h = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+    try:
+        if h <= 19 * w and w + h <= 9500:
+            await context.bot.send_photo(chat, io.BytesIO(png), caption=cap, reply_to_message_id=q.message.message_id)
+        else:
+            await context.bot.send_document(chat, io.BytesIO(png), filename=f"recap_{p['id']}.png", caption=cap,
+                                            reply_to_message_id=q.message.message_id)
+    except Exception as err:
+        _RECAP_FATTI.discard((tipo, ident))
+        logger.warning("Recap non mandato: %s", err)
 
 
 async def lancia_sfida_player(q, bot, modo: str = PL.MODO_BASE) -> None:
@@ -1014,6 +1073,27 @@ def testo_impostazioni() -> str:
     return "\n".join(righe)
 
 
+async def cmd_stats_giochi(update, context):
+    """/stats_giochi [SQUADRA o GM]: le statistiche di chi scrive, o di un altro (v8.8.0, Luca 08/12). Anche nei gruppi."""
+    msg, uid = update.effective_message, update.effective_user.id
+    import statistiche
+    from shared.squadre import cerca_squadra
+    if context.args:
+        t = cerca_squadra(" ".join(context.args), config.squadre_e_ospiti())
+        if not t:
+            await msg.reply_text(f"Nessuna squadra o GM con «{e(' '.join(context.args))}». Es.: /stats_giochi "
+                                 f"{e(config.squadre()[0]['nome'])}", parse_mode="HTML")
+            return
+    else:
+        t = config.squadra_del_gm(uid)
+        if not t:
+            await msg.reply_text("Non hai una squadra: scrivi di chi vuoi le statistiche, es. /stats_giochi "
+                                 f"{e(config.squadre()[0]['nome'])}", parse_mode="HTML")
+            return
+    testo = await asyncio.to_thread(statistiche.testo, t["id"])
+    await msg.reply_text(testo, parse_mode="HTML")
+
+
 async def cmd_admin_partite(update, context):
     """/admin_partite [giorni:N] [squadra:NOME] [gioco:hol|indovina] [sfide] → PDF; /admin_partite ID → immagine
     (v8.6.0, Luca 07/12). Solo admin e dev."""
@@ -1024,9 +1104,13 @@ async def cmd_admin_partite(update, context):
     try:
         f = storico.leggi_filtri(context.args or [])
         d = await asyncio.to_thread(storico.dati, f)
-        out = await asyncio.to_thread(storico.crea, d)
+        if not d["singola"] and len(d["partite"]) > 100:
+            await msg.reply_text(f"⏳ {len(d['partite'])} partite: preparo il PDF…")
+        pezzi = storico.pezzi(d)
+        out = await asyncio.to_thread(storico.crea, pezzi[0])
     except storico.Errore as err:
-        await msg.reply_text(f"❌ {err}")
+        t = str(err)
+        await msg.reply_text(t if t.startswith("🗂️") else f"❌ {t}", parse_mode="HTML")
         return
     if d["singola"]:
         p = d["partite"][0]
@@ -1037,8 +1121,12 @@ async def cmd_admin_partite(update, context):
         else:                                          # troppo alta per una foto di Telegram
             await msg.reply_document(io.BytesIO(out), filename=f"partita_{p['id']}.png", caption=cap)
         return
-    await msg.reply_document(io.BytesIO(out), filename=f"storico_partite_{datetime.now():%Y%m%d_%H%M}.pdf",
-                             caption=f"🎮 Storico delle partite · {d['sotto']}")
+    for i, pz in enumerate(pezzi):                 # v8.8.1: più PDF se le partite sono tante
+        if i:
+            out = await asyncio.to_thread(storico.crea, pz)
+        coda = f"_{i + 1}" if len(pezzi) > 1 else ""
+        await msg.reply_document(io.BytesIO(out), filename=f"storico_partite_{datetime.now():%Y%m%d_%H%M}{coda}.pdf",
+                                 caption=f"🎮 Storico delle partite · {pz['sotto']}"[:1000])
 
 
 async def cmd_dev_giochi(update, context):
@@ -1111,10 +1199,11 @@ async def cmd_guida(update, context):
 
 def get_handlers() -> list:
     return [CommandHandler(["start", "giochi"], cmd_giochi), CommandHandler("classifica_giochi", cmd_classifica),
+            CommandHandler("stats_giochi", cmd_stats_giochi),
             CommandHandler("hol", cmd_hol), CommandHandler("guida", cmd_guida),
             CommandHandler("dev_giochi", cmd_dev_giochi), CommandHandler("admin_partite", cmd_admin_partite), CommandHandler("dev_giochi_imposta", cmd_dev_giochi_imposta),
             CallbackQueryHandler(cb_menu, pattern=r"^qf:"), CallbackQueryHandler(cb_hol, pattern=r"^hol:"),
             CallbackQueryHandler(cb_sfida, pattern=r"^sf:"),
             CommandHandler("indovina", cmd_indovina), CallbackQueryHandler(cb_player, pattern=r"^player:"),
-            CallbackQueryHandler(cb_sfida_player, pattern=r"^sp:"),
+            CallbackQueryHandler(cb_sfida_player, pattern=r"^sp:"), CallbackQueryHandler(cb_recap, pattern=r"^rec:"),
             MessageHandler(filters.TEXT & ~filters.COMMAND, msg_player)]

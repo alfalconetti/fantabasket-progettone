@@ -223,7 +223,7 @@ ok(H.pezzi("corto") == ["corto"] and all(len(x) <= 50 for x in H.pezzi("\n".join
 ok(H.chi_gioca(GM) == (True, "team01") and H.chi_gioca(900) == (True, None) and H.chi_gioca(555) == (False, None),
    "giocano i GM e il dev; gli altri no")
 c = comandi.liste_comandi()
-ok({x.command for x in c["gm"]} == {"giochi", "hol", "indovina", "classifica_giochi", "guida"} and "dev_giochi_imposta" in {x.command for x in c["dev"]},
+ok({x.command for x in c["gm"]} == {"giochi", "hol", "indovina", "classifica_giochi", "stats_giochi", "guida"} and "dev_giochi_imposta" in {x.command for x in c["dev"]},
    "i comandi dei GM e del dev")
 
 
@@ -372,14 +372,14 @@ f = storico.leggi_filtri([codici.di_partita(ps).lower()])
 d = storico.dati(f)
 r = d["partite"][0]["righe"]
 ok(d["singola"] and d["partite"][0]["id"] == codici.di_partita(ps) and d["partite"][0]["titolo"] == "Higher or lower · Attuale"
-   and r[0][:6] == ["1", "Gioco Uno 40,00", "vs", "Gioco Due 30,00", "più bassa", "✓"] and r[1][4] == "⏸️ pausa" and r[2][4] == "▶️ ripresa"
-   and r[3][:6] == ["2", "Gioco Due 30,00", "vs", "Gioco Uno 40,00", "più bassa", "✗"] and "serie 1" in d["partite"][0]["sotto"]
+   and r[0][:7] == ["1", "Gioco Uno 40,00", "vs", "Gioco Due 30,00", "−10,00", "più bassa", "✓"] and r[1][5] == "⏸️ pausa" and r[2][5] == "▶️ ripresa"
+   and r[3][:7] == ["2", "Gioco Due 30,00", "vs", "Gioco Uno 40,00", "+10,00", "più bassa", "✗"] and "serie 1" in d["partite"][0]["sotto"]
    and "nel gruppo" in d["partite"][0]["sotto"], f"lo storico di una partita: le mani coi valori e le pause {r}")
 png = storico.crea(d)
 ok(png[:4] == b"\x89PNG" and int.from_bytes(png[16:20], "big") > 1200, "una partita sola: un'immagine grande")
 db.q("INSERT INTO giochi_mosse (gioco, modo, tipo, ident, uid, bersaglio, risposta, giusto) VALUES ('hol', 'attuale', 'partita', %s, %s, 'gq2', 'su', TRUE)", (ps2["id"], GM2))
 d2 = storico.dati(storico.leggi_filtri([codici.di_partita(ps2)]))
-ok(d2["partite"][0]["righe"][0][1:4] == ["—", "vs", "Gioco Due"], f"le mosse di prima della v8.6.0: il primo non c'è, il secondo dal nome {d2['partite'][0]['righe'][0]}")
+ok(d2["partite"][0]["righe"][0][1:5] == ["—", "vs", "Gioco Due", "—"], f"le mosse di prima della v8.6.0: il primo non c'è, il secondo dal nome {d2['partite'][0]['righe'][0]}")
 dd = storico.dati(storico.leggi_filtri(["giorni:1", "squadra:alfa"]))
 ok(not dd["singola"] and dd["partite"] and all("Alfa" in x["sotto"] for x in dd["partite"]) and "Alfa" in dd["sotto"], "più partite: i filtri giorni e squadra")
 pdf = storico.crea(dd)
@@ -434,6 +434,160 @@ ok(sfide.bilancio("hol")[0]["team_id"] == "team01" and sfide.bilancio("hol")[0][
    "in testa chi ha più punti")
 db.q("DELETE FROM giochi_sfide WHERE uid1 IN (101, 102)")
 db.q("UPDATE giochi_partite SET stato = 'finita' WHERE stato IN ('aperta', 'in_pausa')")
+
+# ── v8.8.0 (Luca, 08/12): /admin_partite con l'aiuto, la ricerca di /roster e giocatore:; /stats_giochi; ospiti ──
+for a_ in (["aiuto"], ["?"], ["giorni:3", "help"]):
+    try:
+        storico.leggi_filtri(a_); _e = ""
+    except storico.Errore as err:
+        _e = str(err)
+    ok(_e.startswith("🗂️") and "giocatore:Maxey" in _e, f"/admin_partite {' '.join(a_)}: l'aiuto")
+# v8.8.1 (Luca, 08/12): le negazioni
+_sq0, _sq1 = config.squadre()[0], config.squadre()[1]
+f = storico.leggi_filtri(["giorni:2", f"-{_sq0['nome']}", "-gioco:indovina", "-sfide", "-giocatore:Gioco", "Due"])
+ok(f["no_squadre"] == [_sq0["id"]] and f["no_giochi"] == ["player"] and f["no_sfide"] and [g["nome"] for g in f["no_giocatori"]] == ["Gioco Due"]
+   and not f["squadra"] and not f["giocatore"], "un «-» davanti esclude: squadra, gioco, sfide, giocatore (le parole dopo continuano)")
+ok(storico.leggi_filtri(["!" + _sq1["nome"]])["no_squadre"] == [_sq1["id"]], "anche col «!»")
+dn = storico.dati(storico.leggi_filtri(["giorni:2", f"-{_sq0['nome']}"]))
+dt = storico.dati(storico.leggi_filtri(["giorni:2"]))
+ok(dn["partite"] and len(dn["partite"]) < len(dt["partite"]) and not any(x["sotto"].startswith(_sq0["nome"] + " ·") for x in dn["partite"])
+   and f"senza {_sq0['nome']}" in dn["sotto"], f"-{_sq0['nome']}: le sue partite (e sfide) non ci sono")
+dg2 = storico.dati(storico.leggi_filtri(["giorni:2", "-giocatore:Gioco", "Uno"]))
+ok(dg2["partite"] and not any(any("Gioco Uno" in c for r_ in v["righe"] for c in r_) for v in dg2["partite"]), "-giocatore: niente partite con lui")
+ok(all(not x["id"].startswith("S") for x in storico.dati(storico.leggi_filtri(["giorni:2", "-sfide"]))["partite"]), "-sfide: solo le partite")
+ok(all(x["id"].startswith("I-") or x["id"].startswith("SI-") for x in storico.dati(storico.leggi_filtri(["giorni:2", "-gioco:hol"]))["partite"]),
+   "-gioco:hol: solo Indovina")
+for a_, attesa in ((["sfide", "-sfide"], "non danno niente"), ([_sq0["nome"], "squadra:" + _sq1["nome"]], "Una squadra sola")):
+    try:
+        storico.leggi_filtri(a_); _e = ""
+    except storico.Errore as err:
+        _e = str(err)
+    ok(attesa in _e, f"filtri che si contraddicono: {_e}")
+ok(f"<code>-{_sq0['nome']}</code>" in storico.aiuto(), "l'aiuto: l'esempio con una squadra vera presa da teams.json, e le negazioni")
+# v8.8.1 (Luca, 08/12): a fine partita «📋 Recap»
+_kbf = H.tastiera(hol.partita(ps["id"]), {"giusto": False})
+ok(_kbf.inline_keyboard[1][0].callback_data == f"rec:p:{ps['id']}", "a fine partita il bottone 📋 Recap")
+class _QR:
+    def __init__(s, data, uid):
+        s.data, s.from_user, s.risposte = data, types.SimpleNamespace(id=uid), []
+        s.message = types.SimpleNamespace(chat_id=8, message_id=77)
+    async def answer(s, t=None, show_alert=False): s.risposte.append((t, show_alert))
+class _BR:
+    def __init__(s): s.inviati = []
+    async def send_photo(s, c, f, caption=None, reply_to_message_id=None): s.inviati.append(("foto", c, caption, reply_to_message_id))
+    async def send_document(s, c, f, filename=None, caption=None, reply_to_message_id=None): s.inviati.append(("doc", c, caption))
+def recap(data, uid, bot):
+    q = _QR(data, uid)
+    asyncio.run(H.cb_recap(types.SimpleNamespace(callback_query=q), types.SimpleNamespace(bot=bot)))
+    return q
+_b = _BR()
+q = recap(f"rec:p:{ps['id']}", GM2, _b)
+ok(q.risposte[0][1] is True and not _b.inviati, "il recap lo chiede chi ha giocato")
+q = recap(f"rec:p:{ps['id']}", GM, _b)
+ok(_b.inviati == [("foto", 8, f"📋 Recap · {codici.di_partita(ps)} · Higher or lower · Attuale", 77)], f"📋 Recap: l'immagine della partita, in risposta {_b.inviati}")
+q = recap(f"rec:p:{ps['id']}", GM, _b)
+ok(len(_b.inviati) == 1 and "già mandato" in q.risposte[0][0], "una volta sola per partita")
+ok(H._kb_fine_player({"id": 5, "modo": "facile"}).inline_keyboard[1][0].callback_data == "rec:p:5"
+   and H._kb_fine({"id": 6, "gioco": "hol", "modo": "attuale"}).inline_keyboard[1][0].callback_data == "rec:s:6"
+   and H._kb_fine_sfida_player({"id": 7, "modo": "facile"}).inline_keyboard[1][0].callback_data == "rec:s:7",
+   "il recap anche a fine Indovina e a fine sfida")
+_per = storico.PER_PDF; storico.PER_PDF = 2              # v8.8.1 (Luca: «MA COME TROPPE»): tante partite, più PDF
+_dd = storico.dati(storico.leggi_filtri(["giorni:2"]))
+_pz = storico.pezzi(_dd)
+ok(len(_dd["partite"]) > 2 and len(_pz) == (len(_dd["partite"]) + 1) // 2 and sum(len(x["partite"]) for x in _pz) == len(_dd["partite"])
+   and _pz[0]["sotto"].endswith(f"parte 1 di {len(_pz)}"), f"{len(_dd['partite'])} partite: {len(_pz)} PDF, «parte 1 di {len(_pz)}»")
+_o = admin_cmd(900, ["giorni:2"])
+_docs = [x for x in _o if x[0] == "doc"]
+ok(len(_docs) == len(_pz) and _docs[-1][1].endswith(f"_{len(_pz)}.pdf"), f"/admin_partite: arrivano tutti i PDF ({len(_docs)})")
+storico.PER_PDF = _per
+ok(storico.MASSIMO >= 10000 and storico.PER_PDF >= 1000, "niente più tetto a 300 partite")
+_o = admin_cmd(900, ["aiuto"])
+ok(_o and _o[0][0] == "testo" and "giorni:30" in _o[0][1], "/admin_partite aiuto: arriva il testo dell'aiuto")
+_sq = config.squadre()[0]
+f = storico.leggi_filtri(["giorni:2", _sq["nome"][:3].lower()])
+ok(f["squadra"] == [_sq["id"]] and f["giorni"] == 2, f"la squadra con la ricerca di /roster: «{_sq['nome'][:3].lower()}» → {_sq['nome']}")
+if _sq.get("gm_nome"):
+    ok(storico.leggi_filtri([_sq["gm_nome"]])["squadra"] == [_sq["id"]], "anche col nome del GM")
+f = storico.leggi_filtri(["giocatore:Gioco", "Uno", "giorni:2"])
+ok(f["giocatore"] and f["giocatore"]["nome"] == "Gioco Uno" and f["giorni"] == 2 and not f["squadra"],
+   "giocatore:Gioco Uno (le parole dopo continuano il nome)")
+dg = storico.dati(storico.leggi_filtri(["giorni:2", "giocatore:Gioco", "Uno"]))
+ok(dg["partite"] and all(any("Gioco Uno" in c for r_ in v["righe"] for c in r_) for v in dg["partite"]) and "con Gioco Uno" in dg["sotto"],
+   f"solo le partite in cui è uscito Gioco Uno ({len(dg['partite'])})")
+try:
+    storico.leggi_filtri(["giocatore:Zzzyx"]); _e = ""
+except storico.Errore as err:
+    _e = str(err)
+ok("Nessun giocatore NBA" in _e, "giocatore che non c'è: errore")
+# /stats_giochi
+import statistiche
+db.q("UPDATE giochi_partite SET creata = NOW() - INTERVAL '10 minutes', finita = NOW() WHERE id = %s", (ps["id"],))
+db.q("""UPDATE giochi_mosse SET quando = NOW() - INTERVAL '8 minutes' WHERE tipo = 'partita' AND ident = %s AND esito = 'pausa'""", (ps["id"],))
+db.q("""UPDATE giochi_mosse SET quando = NOW() - INTERVAL '5 minutes' WHERE tipo = 'partita' AND ident = %s AND esito = 'ripresa'""", (ps["id"],))
+_p = hol.partita(ps["id"])
+_mm = db.q("SELECT * FROM giochi_mosse WHERE tipo = 'partita' AND ident = %s ORDER BY id", (ps["id"],), many=True)
+ok(abs(statistiche._durata_partita(_p, _mm) - 420) < 5, f"tempo di una partita: 10 minuti meno 3 di pausa ({statistiche._durata_partita(_p, _mm):.0f} s)")
+ok(statistiche.durata(42) == "42 s" and statistiche.durata(420) == "7 min" and statistiche.durata(3 * 3600 + 12 * 60) == "3 h 12 min", "il tempo scritto bene")
+st = statistiche.dati("team01")
+x = st["giochi"]["hol"]["modi"]["attuale"]
+ok(x["partite"] >= 1 and x["record"] >= 1 and x["risposte"] >= 2 and 0 < x["giuste"] < x["risposte"] and st["tempo"] > 0,
+   f"le statistiche di Alfa: partite, record, risposte giuste dall'archivio {x}")
+_t = statistiche.testo("team01")
+ok(_t.startswith("📊 <b>Statistiche giochi · Alfa</b>") and "Tempo giocato" in _t and "Higher or lower" in _t and "giuste" in _t,
+   "il testo delle statistiche")
+ok("Nessuna partita" in statistiche.testo("team04"), "chi non ha mai giocato")
+class _MsgS(_Msg):
+    async def reply_text(s, t, **k): s.out.append(("testo", t))
+def stats_cmd(uid, args):
+    m = _MsgS()
+    asyncio.run(H.cmd_stats_giochi(types.SimpleNamespace(effective_message=m, effective_user=types.SimpleNamespace(id=uid)),
+                                   types.SimpleNamespace(args=args)))
+    return m.out
+ok(stats_cmd(GM, [])[0][1].startswith("📊 <b>Statistiche giochi · Alfa"), "/stats_giochi: le proprie")
+ok("Statistiche giochi · Alfa" in stats_cmd(GM2, ["alfa"])[0][1], "/stats_giochi alfa: quelle di un altro, con la ricerca di /roster")
+ok("Nessuna squadra" in stats_cmd(GM2, ["zzzyyyxxx"])[0][1], "squadra che non c'è")
+ok("stats_giochi" in comandi.comandi_pubblici(), "/stats_giochi è per tutti, anche nei gruppi")
+# gli ospiti: stessa classifica, nome loro
+import json as _json
+from shared import solo_lega as _SL
+_gp = _os.environ["GLOBALS_PATH"]
+_g = _json.load(open(_gp))
+_g["ospiti"] = [{"id": 555, "nome": "Marco Ospite"}, {"id": 556, "nome": "Solo Loucabot", "bot": ["loucabot"]}]
+_json.dump(_g, open(_gp, "w")); _SL._cache.clear()
+ok(config.squadra_del_gm(555) == {"id": "ospite:555", "nome": "Marco Ospite", "gm_nome": "Marco Ospite", "ospite": True, "gm_ids": [555]}
+   and config.squadra_del_gm(556) is None and H.chi_gioca(555) == (True, "ospite:555"), "l'ospite gioca, con la sua «squadra» ospite:ID")
+po = hol.nuova(555, "ospite:555", "attuale", 555)
+ok(hol.chi(po) == "Marco Ospite" and config.nome("ospite:555") == "Marco Ospite", "nelle partite si vede il suo nome")
+db.q("UPDATE giochi_partite SET serie = 99 WHERE id = %s", (po["id"],))
+hol._segna_record(555, "ospite:555", "attuale", 99)
+_cl = H.testo_classifica("hol") if hasattr(H, "testo_classifica") else None
+rec = db.q("SELECT team_id FROM giochi_record WHERE gioco = 'hol' AND modo = 'attuale' ORDER BY record DESC LIMIT 1", one=True)
+ok(rec and rec["team_id"] == "ospite:555", "nella stessa classifica dei GM")
+ok("Statistiche giochi · Marco Ospite" in stats_cmd(GM, ["marco"])[0][1], "/stats_giochi di un ospite, cercato per nome")
+ok(storico.leggi_filtri(["Marco", "Ospite"])["squadra"] == ["ospite:555"], "/admin_partite: anche gli ospiti")
+_g.pop("ospiti"); _json.dump(_g, open(_gp, "w")); _SL._cache.clear()
+ok(config.nome("ospite:555") == "Ospite" and config.squadra_del_gm(555) is None, "ospite tolto: non gioca più, le sue partite restano («Ospite»)")
+db.q("DELETE FROM giochi_record WHERE uid = 555"); db.q("DELETE FROM giochi_mosse WHERE uid = 555"); db.q("DELETE FROM giochi_partite WHERE uid = 555")
+# la cache dei giocatori: ricaricata quando arrivano tabellini nuovi, non quando cambia il giorno UTC
+hol.svuota()
+v1 = hol.versione_tabellini()
+_pool = hol.giocatori("attuale")
+ok(hol.giocatori("attuale") is _pool, "stessa versione dei tabellini: stesso elenco in memoria")
+try:
+    db.q("""INSERT INTO nba_partite (espn_id, stagione, tipo, data_et, inizio, casa, trasferta, stato, tabellino)
+            VALUES ('prova_cache', '2026', 2, CURRENT_DATE, NOW(), 'AAA', 'BBB', 'STATUS_FINAL', NOW() + INTERVAL '1 day')""")
+    _ins = True
+except Exception:
+    _ins = False
+hol._VERSIONE["quando"] = -1e9                     # come se fossero passati i 5 minuti
+v2 = hol.versione_tabellini()
+ok(not _ins or (v2 != v1 and hol.giocatori("attuale") is not _pool), f"tabellini nuovi (loucabot alle 8:30): l'elenco si ricarica ({v1} → {v2})")
+if _ins:
+    db.q("DELETE FROM nba_partite WHERE espn_id = 'prova_cache'")
+k_st = [k for k in hol._CACHE if k[0] == "picco"]
+hol.giocatori("picco")
+ok([k for k in hol._CACHE if k[0] == "picco"] == [("picco", config.stagione())], "storiche: una volta per stagione (non cambiano)")
+hol.svuota()
 
 
 class Bot:

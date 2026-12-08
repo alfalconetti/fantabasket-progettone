@@ -107,7 +107,7 @@ def accetta(sid: int, uid: int, team_id: str | None) -> dict:
         raise Errore("Non puoi accettare la tua sfida: aspetta un altro GM.")
     if in_corso(uid):
         raise Errore("Hai già una sfida in corso o in attesa.")
-    q = db.q("""UPDATE giochi_sfide SET uid2 = %s, team2 = %s, fase = 'domanda', round = 1,
+    q = db.q("""UPDATE giochi_sfide SET uid2 = %s, team2 = %s, fase = 'domanda', round = 1, iniziata = NOW(),
                   scadenza = NOW() + make_interval(secs => %s), aggiornata = NOW(), battito = NOW()
                 WHERE id = %s AND fase = 'attesa' RETURNING *""", (uid, team_id, secondi(), sid), one=True)
     if not q:

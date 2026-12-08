@@ -8,7 +8,7 @@ Promemoria tecnico del bot delle aste FA e RFA. Struttura generale del progetto,
 
 Il bot lavora su **due database**.
 
-**SQLite (`/data/aste.db`, volume `aste_beta_data`).** È il suo database: aste, offerte, chi le segue. Resta SQLite per scelta, così si può sempre tornare al vecchio bot aste standalone (v48). Le modifiche allo schema sono **solo additive**: colonne nuove con default, mai rinominare o togliere.
+**PostgreSQL, dalla v8.7.0 (aste v88).** Aste, offerte, firme e chi le segue stanno nel database principale: tabelle `aste`, `aste_offerte`, `aste_contratti`, `aste_watch` (stesse colonne del vecchio file, date ancora testo ISO; `shared/aste_sqlite.py`). Senza `PG_URL` (bot aste da solo, prove isolate) restano nel file SQLite `/data/aste.db` di sempre: le funzioni di `database.py` sono le stesse, le query si scrivono per SQLite (`?`, nomi del file) e `_Pg` le traduce. **Al primo avvio con Postgres**, se le tabelle sono vuote e c'è `/data/aste.db`, il bot lo importa da solo (una transazione, conteggi controllati, il contatore degli id del file; se non torna il bot non parte); il file resta com'è. Il backup del bot principale contiene ancora `db/aste.db`, ricreato da Postgres con le stesse tabelle e colonne (e il contatore degli id): ripristini vecchi, prova generale e ritorno alla v48 restano possibili. Le righe di aste che non esistono più (offerte, firme, «segui» di aste cancellate a mano dal file) non si importano e vanno nel log (v8.7.1); prima del deploy si può provare sui dati veri con `docker compose exec -T bot-aste-beta python3 - < shared/aste_sqlite.py` (import in una transazione, andata e ritorno, poi annulla). Schema **solo additivo**, nei due posti (`_migrate()` per il file, `aste_sqlite.SCHEMA_PG` e `SCHEMA_SQLITE`).
 
 **PostgreSQL** (lo stesso del bot principale, via `pg_client.py`). Da qui legge contratti, tagli, DPE e roster, cioè cap e slot, e gli RFA dichiarati (`rfa_dichiarati`) per aprire le aste RFA. Ci scrive:
 
@@ -46,7 +46,7 @@ Il bot lavora su **due database**.
 
 ---
 
-## 2. SQLite
+## 2. Il database (PostgreSQL; il file SQLite senza PG_URL)
 
 | Tabella | Contenuto |
 |---|---|
@@ -277,7 +277,7 @@ Visibilità:
 | `/dev_log [N]` | ultime righe di log |
 | `/job_status` | job e prossima esecuzione |
 | `/broadcast <testo>` | messaggio a tutti i GM |
-| `/backup_ora` | copia di aste.db sul canale log |
+| `/backup_ora` | aste.db (ricreato da Postgres) sul canale log |
 | `/reboot` | riavvio |
 
 **Admin:**
@@ -308,7 +308,8 @@ Visibilità:
 | File | Contenuto |
 |---|---|
 | `bot.py` | avvio, handler, job, error handler, `recupera_stati_pendenti`, `/reboot` |
-| `database.py` | SQLite: schema, `_migrate()` additivo, query su aste, offerte e watch, `STATI_IMPEGNO` |
+| `database.py` | PostgreSQL (o il file senza PG_URL): import al primo avvio, `_migrate()` additivo del file, query su aste, offerte e watch, `STATI_IMPEGNO` |
+| `reimporta_aste.py` | a mano: le aste da un aste.db di prima della v8.7.0 in Postgres (`--sostituisci`), RECOVERY 3.4 |
 | `pg_client.py` | PostgreSQL: cap, roster, firme, RFA, 30 giorni, Cam Thomas, anticipati, lista FA, coda GAS |
 | `teams.py` | teams.json (lettura), `check_slot_virtuale`, `libera_cap`/`scala_cap_slot` (no-op su JSON con PostgreSQL attivo) |
 | `settings.py` | settings e regole di cap (`cap_limite`, `penalita_cap`, `offerta_massima`) |
@@ -384,7 +385,7 @@ WHERE c.team_id = 'team07' AND c.attivo ORDER BY c.importo DESC;
 **Leggere il database delle aste:**
 
 ```bash
-docker compose exec bot-aste-beta python3 -c "import sqlite3; c=sqlite3.connect('/data/aste.db'); print(c.execute('SELECT id,giocatore,stato,offerta_corrente,offerente_team_id,scade_at FROM aste ORDER BY id DESC LIMIT 10').fetchall())"
+docker compose exec postgres psql -U fantabasket fantabasket -c "SELECT id, giocatore, stato, offerta_corrente, offerente_team_id, scade_at FROM aste ORDER BY id DESC LIMIT 10"
 ```
 
 ---
@@ -395,7 +396,9 @@ docker compose exec bot-aste-beta python3 -c "import sqlite3; c=sqlite3.connect(
   - quelle "isolate" girano senza PostgreSQL (`PG_URL` vuoto);
   - le altre usano il PostgreSQL locale di prova.
 - Lancio: `tests/run.sh` dalla radice del progetto, in locale, mai sul server.
-- Schema SQLite: solo `ALTER TABLE … ADD COLUMN` in `_migrate()`, con default.
+- Schema: solo colonne nuove con default, in `_migrate()` (file) e in `shared/aste_sqlite.py` (Postgres e file ricreato).
+- Gli ORDER BY danno lo stesso ordine nei due database: i NULL con `(colonna IS NULL)`, l'id in fondo per i pari.
+- `tests/aste/migrazione_pg.py`: la simulazione del passaggio (file a caso importati, andata e ritorno, letture e scritture uguali sul file e su Postgres, import che fallisce, backup e ripristino); per ripeterla su altri file `ASTE_SIM_BASE=1000 ASTE_SIM_N=60 tests/run.sh migrazione_pg`.
 - Ogni rilascio che tocca questo bot aggiunge una voce `## vNN — titolo` al suo CHANGELOG (nello zip `CHANGELOG_aste.md`).
 - Rebuild: `docker compose up --build -d bot-aste-beta`. Se cambia `shared/` (`ruoli_core.py`, `cap.py`, `messaggi.py`), anche `bot-main`.
 - Cap e slot stanno in `shared/cap.py`: una regola nuova su cosa pesa (x0, RFA, DPE) si cambia lì e vale per tutti e due i bot. Prove: `cap_condiviso` (bot principale) e `rfa_dichiarati` (qui).

@@ -91,3 +91,16 @@
 ## v19 (2026-12-07, progettone v8.6.1)
 
 - **`/admin_partite` anche nel gruppo della lega** (Luca, 07/12): eccezione alla regola dei comandi admin solo in privato e nel gruppo admin; risponde solo se lo scrive un admin, l'immagine o il PDF escono nel gruppo.
+
+## v20 (2026-12-08, progettone v8.8.0)
+
+- **`/stats_giochi [SQUADRA o GM]`** (Luca, 08/12), anche nei gruppi: le proprie statistiche o di un altro. Per modalità partite, record e medie; risposte giuste e giocatori indovinati (dall'archivio delle mosse); sfide con punti e posto in classifica; **tempo giocato**, senza le pause.
+- **Ospiti** (Luca, 08/12): chi il dev aggiunge come ospite gioca come i GM, col suo nome, nella stessa classifica.
+- **`/admin_partite`**: `aiuto`; la squadra si cerca come in /roster (nome, GM, alias, anche a metà; anche gli ospiti); `giocatore:NOME` per le partite in cui è uscito quel giocatore NBA; colonna **Δ** tra i due valori di Higher or lower.
+- **Fix** (Luca, 08/12): l'elenco dei giocatori di Higher or lower attuale e dei livelli di Indovina si ricarica quando arrivano i tabellini nuovi. Prima si ricaricava a mezzanotte UTC (l'1 italiana): chi giocava tra l'1 e le 8:30 caricava i giocatori senza l'ultima notte, e restavano così tutto il giorno. Le storiche si caricano una volta per stagione; le schede di Indovina si aggiornano anche loro coi tabellini (prima restavano fino al riavvio).
+
+## v21 (2026-12-08, progettone v8.8.1)
+
+- **`/admin_partite` senza il tetto delle 300 partite** (Luca, 08/12: «MA COME TROPPE», erano 590 in una settimana): tutte nel PDF (600 partite: 4 secondi, 9 MB); oltre le 1000 più PDF di fila, «parte 1 di N». Con tante partite prima un «⏳ preparo il PDF».
+- **Negazioni nei filtri di `/admin_partite`** (Luca, 08/12): un `-` (o `!`) davanti esclude: `-SQUADRA`, `-gioco:hol`, `-giocatore:NOME`, `-sfide`. L'esempio nell'aiuto prende una squadra da teams.json (nel codice niente nomi veri).
+- **📋 Recap a fine partita** (Luca, 08/12): a fine Higher or lower, Indovina e sfide un bottone che manda l'immagine della partita, come `/admin_partite ID`, per rivederla subito. Solo chi ha giocato (o un admin), una volta per partita.

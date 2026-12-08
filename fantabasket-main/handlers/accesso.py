@@ -54,6 +54,11 @@ def in_attesa(giorni: int = 30) -> list[dict]:
                     ORDER BY quando DESC LIMIT 20""", (giorni,), many=True) or []
 
 
+def _is_dev(uid: int) -> bool:
+    d = settings.dev_id()
+    return bool(d) and int(uid) == int(d)
+
+
 def _is_admin(uid: int) -> bool:
     from handlers.admin_panel import is_admin
     return is_admin(uid)
@@ -61,7 +66,8 @@ def _is_admin(uid: int) -> bool:
 
 def _kb_richiesta(uid: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([[InlineKeyboardButton("🔁 Assegna una squadra", callback_data=f"riass:utente:{uid}"),
-                                  InlineKeyboardButton("🙈 Ignora", callback_data=f"riass:ignora:{uid}")]])
+                                  InlineKeyboardButton("🙈 Ignora", callback_data=f"riass:ignora:{uid}")],
+                                 [InlineKeyboardButton("👤 Ospite (giochi e loucabot)", callback_data=f"riass:ospite:{uid}")]])
 
 
 async def richiedi(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -124,6 +130,24 @@ async def cb(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     uid = int(parti[2])
     r = richiesta(uid)
     nome = (r or {}).get("nome") or str(uid)
+    if azione == "ospite":                       # v8.8.0: non GM, ma gioca a QF Games e usa le viste di loucabot
+        if not _is_dev(q.from_user.id):
+            await q.answer("Solo il dev.", show_alert=True)
+            return
+        from handlers import ospiti as OS
+        try:
+            o = OS.aggiungi(uid, nome)
+        except OS.Errore as err:
+            await q.edit_message_text(f"❌ {e(err)}", parse_mode="HTML")
+            return
+        segna_stato(uid, "ospite")
+        await q.edit_message_text(f"👤 <b>{e(nome)}</b> ({uid}) ora è ospite: {', '.join(o['bot'])}.", parse_mode="HTML")
+        try:
+            await context.bot.send_message(uid, "✅ Ora puoi usare il bot dei giochi della lega e loucabot (le viste: "
+                                                "classifica, calendario, roster…). Questo bot invece è per i GM.")
+        except Exception:
+            pass
+        return
     if azione == "ignora":
         segna_stato(uid, "ignorata")
         await q.edit_message_text(f"🙈 Richiesta di {e(nome)} ({uid}) ignorata.", parse_mode="HTML")

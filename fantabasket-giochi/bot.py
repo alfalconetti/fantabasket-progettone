@@ -58,7 +58,7 @@ def main():
     import handlers
     app = ApplicationBuilder().token(_token()).post_init(post_init).build()
     from shared import solo_lega                  # solo i GM della lega (in privato) e i gruppi della lega
-    solo_lega.installa(app)
+    solo_lega.installa(app, bot="giochi")         # v8.8.0: anche gli ospiti
     from shared import solo_gruppo_admin
     from comandi import ANCHE_NEI_GRUPPI, comandi_pubblici
     solo_gruppo_admin.installa(app, comandi_pubblici() | ANCHE_NEI_GRUPPI, config.gruppo_admin)

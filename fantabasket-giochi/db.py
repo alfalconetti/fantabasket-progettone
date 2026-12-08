@@ -150,6 +150,8 @@ def migra():
     q("CREATE INDEX IF NOT EXISTS idx_giochi_mosse_gioco ON giochi_mosse (gioco, uid)")
     # v8.6.0 (Luca, 07/12): l'archivio più ricco (Higher or lower: il primo giocatore e i due valori; le pause)
     q("ALTER TABLE giochi_mosse ADD COLUMN IF NOT EXISTS dettaglio JSONB")
+    # v8.8.0: quando la sfida è partita davvero (accettata), per il tempo giocato di /stats_giochi
+    q("ALTER TABLE giochi_sfide ADD COLUMN IF NOT EXISTS iniziata TIMESTAMPTZ")
     q("CREATE INDEX IF NOT EXISTS idx_giochi_mosse_ident ON giochi_mosse (tipo, ident)")
     # v8.6.0: il numero della partita e della sfida, uno per gioco (H-12, I-5, SH-3, SI-2), dato da un trigger
     q("""CREATE OR REPLACE FUNCTION giochi_numero() RETURNS trigger AS $$
