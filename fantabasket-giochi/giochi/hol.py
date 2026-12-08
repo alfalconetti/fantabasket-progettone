@@ -300,7 +300,7 @@ def _controlla(p: dict | None, uid: int, fase: str) -> None:
     if not p:
         raise Errore("Partita non trovata.")
     if int(p["uid"]) != int(uid):
-        raise Errore(f"È la partita di {config.nome(p['team_id'])}. Per giocare la tua: /giochi")
+        raise Errore(f"È la partita di {chi(p)}. Per giocare la tua: /giochi")
     if p["stato"] != "aperta" or p["fase"] != fase:
         raise Errore("Questa partita è già andata avanti o è chiusa.")
 
@@ -327,7 +327,7 @@ def togli_pausa(pid: int, uid: int) -> tuple[dict, bool]:
     if not p:
         raise Errore("Partita non trovata.")
     if int(p["uid"]) != int(uid):
-        raise Errore(f"È la partita di {config.nome(p['team_id'])}. Per giocare la tua: /giochi")
+        raise Errore(f"È la partita di {chi(p)}. Per giocare la tua: /giochi")
     if p["stato"] != "in_pausa":
         raise Errore("Questa partita non è in pausa (è ripresa o chiusa).")
     q = db.q("""UPDATE giochi_partite SET stato = 'abbandonata', finita = NOW()
@@ -350,10 +350,17 @@ def togli_pausa(pid: int, uid: int) -> tuple[dict, bool]:
     return q, False
 
 
-def rispondi(pid: int, uid: int, verso: str) -> dict:
-    """verso «su» (più alto) o «giu». → {"p", "giusto", "pari", "record"}."""
+class Indietro(Errore):
+    """Il bottone è di una domanda che non c'è più (la card è rimasta indietro: errore di rete, v8.8.6)."""
+
+
+def rispondi(pid: int, uid: int, verso: str, passo: int | None = None) -> dict:
+    """verso «su» (più alto) o «giu»; passo: la domanda del bottone (v8.8.6: i bottoni vecchi non rispondono alla
+    domanda dopo, che chi gioca non ha visto). → {"p", "giusto", "pari", "record"}."""
     p = partita(pid)
     _controlla(p, uid, "domanda")
+    if passo is not None and int(p["passo"]) != int(passo):
+        raise Indietro("La card era rimasta indietro.")
     pool = giocatori(p["modo"])
     A, B = pool.get(p["a"]), pool.get(p["b"])
     if not A or not B:                                     # i giocatori del giorno sono cambiati
@@ -362,10 +369,12 @@ def rispondi(pid: int, uid: int, verso: str) -> dict:
     giusto = (verso == "su" and B["v"] >= A["v"]) or (verso == "giu" and B["v"] <= A["v"])
     if giusto:
         q = db.q("""UPDATE giochi_partite SET serie = serie + 1, fase = 'avanti', aggiornata = NOW()
-                    WHERE id = %s AND fase = 'domanda' AND stato = 'aperta' RETURNING *""", (pid,), one=True)
+                    WHERE id = %s AND fase = 'domanda' AND stato = 'aperta' AND passo = %s RETURNING *""",
+                 (pid, p["passo"]), one=True)
     else:
         q = db.q("""UPDATE giochi_partite SET fase = 'fine', stato = 'finita', finita = NOW(), aggiornata = NOW()
-                    WHERE id = %s AND fase = 'domanda' AND stato = 'aperta' RETURNING *""", (pid,), one=True)
+                    WHERE id = %s AND fase = 'domanda' AND stato = 'aperta' AND passo = %s RETURNING *""",
+                 (pid, p["passo"]), one=True)
     if not q:
         raise Errore("Hai già risposto a questa domanda.")
     import mosse
@@ -499,7 +508,8 @@ def _scheda(x: dict) -> dict:
 
 def chi(p: dict) -> str:
     """Chi sta giocando (v8.1.2: nel gruppo si deve vedere di chi è la partita): la squadra, o «Dev»."""
-    return config.nome(p["team_id"]) if p.get("team_id") else ("Dev" if config.is_dev(p["uid"]) else "?")
+    import persone                                  # v8.9.0: «Squadra (Nome)» se la squadra ha più GM
+    return persone.nome(p.get("uid"), p.get("team_id")) if p.get("team_id") else ("Dev" if config.is_dev(p["uid"]) else "?")
 
 
 def didascalia(p: dict, esito: dict | None = None) -> str:

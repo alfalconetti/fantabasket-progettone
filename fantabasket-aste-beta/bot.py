@@ -260,6 +260,9 @@ def main():
                             nomi={"check_cap_stagionale": "controllo del cap stagionale"})
     sentinella.giornaliero(app, "check_cap_stagionale", _rg.orario("check_cap_stagionale").replace(tzinfo=rome), check_cap_stagionale)
     app.job_queue.run_repeating(sentinella.job, interval=timedelta(minutes=5), first=300)
+    from shared import menu_admin                  # v8.9.0: il menu di chi diventa o non è più admin, una volta al giorno
+    import comandi as _comandi
+    menu_admin.installa(app, lambda bot: _comandi.registra_comandi(bot, forza=True), utils.load_globals)
 
     # Validazione numero_teams vs teams.json all'avvio
     import teams as _tm_check

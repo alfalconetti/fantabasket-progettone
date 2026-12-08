@@ -11,7 +11,7 @@ Il bot dei giochi della lega. Ci giocano solo i 24 GM, in privato col bot e anch
 | `/indovina [livello]` | Indovina il /player (`facile`, `medio`, `difficile`, `impossibile`; senza, la scheda coi livelli) |
 | `/classifica_giochi` | i record di tutti, per gioco e modalità, e le sfide 1 contro 1 |
 | 📋 Recap (a fine partita) | l'immagine della partita mano per mano, per rivederla subito: la chiede chi ha giocato, una volta |
-| `/stats_giochi [SQUADRA o GM]` | le tue statistiche (o di un altro): partite, record, medie, risposte giuste, giocatori indovinati, sfide e **tempo giocato** (senza le pause). Anche nel gruppo |
+| `/stats_giochi [SQUADRA o GM]` | le tue statistiche (o di un altro): partite, record, medie, risposte giuste, giocatori indovinati, sfide e **tempo giocato** (senza le pause e senza i momenti in cui la partita resta ferma). Anche nel gruppo |
 | `/guida` | questa guida in breve |
 
 ## ↕️ Higher or lower
@@ -99,3 +99,5 @@ I numeri di questi giochi (tempi, punti, tentativi, giocatori per partita) li pu
 ## 👤 Ospiti
 
 Oltre ai GM possono giocare degli **ospiti**, che il dev aggiunge: compaiono col loro nome, nella stessa classifica dei GM. Gli ospiti possono usare anche loucabot (le viste), non gli altri bot.
+- **Card ferma** (v8.8.6): se la rete salta e la card non si aggiorna, la risposta è comunque salvata: tocca un bottone qualsiasi della card e torna com'è adesso (la domanda di adesso, oppure la fine della partita). Un bottone vecchio non risponde mai a una domanda che non hai visto.
+- **Squadre con due GM** (v8.9.0): ognuno gioca per sé, con le sue partite, i suoi record e la sua riga in classifica, come «Squadra (Nome)». Due GM della stessa squadra non si sfidano. `/stats_giochi SQUADRA` mostra i due GM uno per uno; col nome di uno, solo lui.

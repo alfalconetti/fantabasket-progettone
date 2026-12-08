@@ -82,6 +82,9 @@ def main():
     tk = _token()
     sentinella = Sentinella("IPanchinari", controllo=lambda: attesa_telegram.risponde(tk), avvisa=_log)
     app.job_queue.run_repeating(sentinella.job, interval=timedelta(minutes=5), first=300)
+    from shared import menu_admin                  # v8.9.0: il menu di chi diventa o non è più admin, una volta al giorno
+    from comandi import registra_comandi
+    menu_admin.installa(app, registra_comandi, config.globali)
     logger.info("IPanchinari %s avviato.", BOT_VERSION)
     attesa_telegram.attendi(_token(), "IPanchinari")       # v7.19.0: niente crash se Telegram non risponde
     app.run_polling(drop_pending_updates=True, allowed_updates=Update.ALL_TYPES)

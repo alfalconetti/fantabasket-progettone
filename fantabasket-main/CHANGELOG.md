@@ -2666,3 +2666,19 @@ Rifacimento dello zip della v8.5.0 (le lettere: correzioni allo stesso rilascio 
 ## v8.8.5 (2026-12-08)
 
 - **Controllo di salute delle aste, RFA** (Luca, 08/12: «questi sono gli RFA di quest'estate»): in un'RFA pareggiata firma la squadra proprietaria, non chi aveva l'offerta più alta, e le aste dell'estate non hanno la squadra della firma (`team_firma`): non è più un 🔴. Una firma con una terza squadra lo resta.
+
+## v8.8.6 (2026-12-08)
+
+- **QF Games v22**: in Higher or lower, se la rete salta la card si riaggiorna da sola o al tocco di un bottone qualsiasi, e un bottone vecchio non risponde più a una domanda non vista.
+
+## v8.8.7 (2026-12-08)
+
+- **QF Games v23**: il tempo giocato di `/stats_giochi` non conta più le partite lasciate aperte e chiuse ore dopo, né i momenti fermi su una domanda (al massimo 2 minuti tra una mossa e l'altra).
+
+## v8.9.0a (2026-12-08)
+
+La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6, v8.8.7 e v8.9.0).
+
+- **Admin della lega dal bot** (Luca, 08/12): `/dev_admin`, `/dev_admin_aggiungi CHI`, `/dev_admin_togli CHI` (CHI: id, squadra o GM come in /roster; squadra con due GM: si sceglie quale), solo il dev, con la conferma. Lo dice nel gruppo admin, nel canale principale e alla persona in privato. I permessi valgono subito in tutti i bot; il menu del bot principale si aggiorna subito, quello degli altri bot una volta al giorno o al riavvio. Il dev non si toglie.
+- **QF Games v24**: i GM doppi della stessa squadra contano per persona (classifiche, sfide, /stats_giochi), con «Squadra (Nome)» quando giocano tutti e due; non si sfidano tra loro.
+- Bot aste v90, loucabot v180, IPanchinari v50: il menu da admin una volta al giorno.

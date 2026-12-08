@@ -234,3 +234,7 @@ Primo rilascio: panchine e quintetti.
 ## v49 (2026-12-03, progettone v7.49.0)
 
 - Telegram giù col bot acceso (Luca, 03/12): ogni 5 minuti il controllo come in loucabot (`shared/sentinella.py`), avviso sul canale di log quando torna, con la durata vera
+
+## v50 (2026-12-08, progettone v8.9.0)
+
+- Il menu da admin si aggiorna una volta al giorno (alle 5:17) e all'avvio: chi il dev fa admin dal bot principale trova i comandi da admin, chi non lo è più torna al menu dei GM (`shared/menu_admin`). I permessi valgono subito.

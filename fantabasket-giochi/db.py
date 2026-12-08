@@ -153,6 +153,11 @@ def migra():
     # v8.8.0: quando la sfida è partita davvero (accettata), per il tempo giocato di /stats_giochi
     q("ALTER TABLE giochi_sfide ADD COLUMN IF NOT EXISTS iniziata TIMESTAMPTZ")
     q("CREATE INDEX IF NOT EXISTS idx_giochi_mosse_ident ON giochi_mosse (tipo, ident)")
+    # v8.9.0 (Luca, 08/12: i GM doppi per persona): il nome Telegram di chi gioca, per «Squadra (Nome)» (persone.py)
+    q("""CREATE TABLE IF NOT EXISTS giochi_nomi (
+           uid     BIGINT PRIMARY KEY,
+           nome    TEXT NOT NULL,
+           quando  TIMESTAMPTZ NOT NULL DEFAULT NOW())""")
     # v8.6.0: il numero della partita e della sfida, uno per gioco (H-12, I-5, SH-3, SI-2), dato da un trigger
     q("""CREATE OR REPLACE FUNCTION giochi_numero() RETURNS trigger AS $$
          BEGIN

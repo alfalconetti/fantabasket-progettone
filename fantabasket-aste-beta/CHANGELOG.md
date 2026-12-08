@@ -743,3 +743,7 @@ Niente cambia per chi usa il bot: codice spostato senza modifiche.
 ## v89 (2026-12-08, progettone v8.7.1)
 
 - L'import del file nelle tabelle Postgres lascia fuori le righe di aste che non ci sono più (offerte, firme e «segui» di aste cancellate a mano: SQLite non controllava i riferimenti) e le scrive nel log; i numeri scritti come testo o decimali nel file diventano interi. `python3 shared/aste_sqlite.py`: la prova generale sui dati veri (import in una transazione, andata e ritorno, poi annulla).
+
+## v90 (2026-12-08, progettone v8.9.0)
+
+- Il menu da admin si aggiorna una volta al giorno (alle 5:17) e all'avvio: chi il dev fa admin dal bot principale trova i comandi da admin, chi non lo è più torna al menu dei GM (`shared/menu_admin`). I permessi valgono subito.

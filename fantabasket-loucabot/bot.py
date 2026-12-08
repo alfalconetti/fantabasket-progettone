@@ -133,6 +133,9 @@ def main():
     avvio.CONTROLLO = lambda: attesa_telegram.risponde(_tk)
     avvio.RECUPERABILI = RECUPERABILI
     app.job_queue.run_repeating(avvio.job_sentinella, interval=timedelta(minutes=5), first=300)
+    from shared import menu_admin                  # v8.9.0: il menu di chi diventa o non è più admin, una volta al giorno
+    from comandi import registra_comandi
+    menu_admin.installa(app, registra_comandi, config.globali)
     app.job_queue.run_daily(formazioni_foglio.job_parziale, time=regole.orario("foglio_parziale").replace(tzinfo=ROME))   # foglio provvisorio a metà giornata
     # snapshot degli infortunati ogni 4 ore (anche di notte) e 30 minuti prima della prima partita
     # del giorno: per il calcolo conta quello subito prima delle partite, il più recente è lo

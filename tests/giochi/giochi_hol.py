@@ -20,7 +20,8 @@ GM, GM2 = 101, 102                       # team01 e team02 della config delle pr
 
 
 def pulizia():
-    db.q("DELETE FROM giochi_mosse WHERE uid IN (101, 102, 900) OR uid IS NULL"); db.q("DELETE FROM giochi_sfide WHERE uid1 IN (101, 102, 103, 900)"); db.q("DELETE FROM giochi_partite WHERE uid IN (101, 102, 900)"); db.q("DELETE FROM giochi_record WHERE uid IN (101, 102, 900)")
+    db.q("DELETE FROM giochi_mosse WHERE uid IN (101, 102, 111, 900) OR uid IS NULL"); db.q("DELETE FROM giochi_sfide WHERE uid1 IN (101, 102, 103, 111, 900)"); db.q("DELETE FROM giochi_partite WHERE uid IN (101, 102, 111, 900)"); db.q("DELETE FROM giochi_record WHERE uid IN (101, 102, 111, 900)")
+    db.q("DELETE FROM giochi_nomi")
     db.q("DELETE FROM giochi_impostazioni")
     if _os.path.exists(IMP.percorso_json()):
         _os.remove(IMP.percorso_json())
@@ -321,7 +322,8 @@ ok(hol.partita(pz["id"])["stato"] == "in_pausa" and [[b.callback_data for b in r
    and q.media[0].caption.startswith("⏸️ Alfa · in pausa · serie 0") and "24 ore" in q.media[0].caption
    and q.risposte == [("⏸️ In pausa: il gruppo è libero", False)], "⏸️ Pausa: spariscono i due bottoni, resta ▶️ Riprendi")
 q = premi(f"hol:r:{pz['id']}:su", GM)
-ok(q.risposte[0][1] is True and q.media is None, "in pausa i vecchi bottoni non rispondono")
+ok(hol.partita(pz["id"])["serie"] == 0 and q.media and q.media[0].caption.startswith("⏸️") and q.media[1].inline_keyboard[0][0].callback_data == f"hol:c:{pz['id']}"
+   and q.risposte == [("🔄 La partita è in pausa", False)], "in pausa i vecchi bottoni non rispondono: la card torna quella della pausa (v8.8.6)")
 db.q("UPDATE giochi_partite SET aggiornata = NOW() - INTERVAL '1 hour' WHERE id = %s", (pz["id"],))
 altra = hol.nuova(GM2, "team02", "attuale", -7)
 ok(altra["stato"] == "aperta" and hol.partita(pz["id"])["stato"] == "in_pausa",
@@ -333,7 +335,7 @@ db.q("UPDATE giochi_partite SET stato = 'finita' WHERE id = %s", (altra["id"],))
 q = premi(f"hol:c:{pz['id']}", GM2)
 ok(q.risposte[0][1] is True and hol.partita(pz["id"])["stato"] == "in_pausa", "riprende solo chi gioca")
 q = premi(f"hol:c:{pz['id']}", GM)
-ok(hol.partita(pz["id"])["stato"] == "aperta" and q.media[1].inline_keyboard[0][0].callback_data == f"hol:r:{pz['id']}:su"
+ok(hol.partita(pz["id"])["stato"] == "aperta" and q.media[1].inline_keyboard[0][0].callback_data == f"hol:r:{pz['id']}:0:su"
    and q.media[1].inline_keyboard[1][0].callback_data == f"hol:p:{pz['id']}" and q.media[0].caption == "🎮 Gioca Alfa · serie 0"
    and q.risposte == [("▶️ Si riprende", False)], "▶️ Riprendi a gruppo libero: tornano i bottoni, la serie resta")
 ok(hol.rispondi(pz["id"], GM, "giu")["giusto"], "e si gioca")
@@ -464,6 +466,60 @@ for a_, attesa in ((["sfide", "-sfide"], "non danno niente"), ([_sq0["nome"], "s
         _e = str(err)
     ok(attesa in _e, f"filtri che si contraddicono: {_e}")
 ok(f"<code>-{_sq0['nome']}</code>" in storico.aiuto(), "l'aiuto: l'esempio con una squadra vera presa da teams.json, e le negazioni")
+# v8.8.6 (Luca, 08/12: «⚠️ errore di rete httpx.ConnectError · bottone hol:r:584:giu», e poi «la partita è finita o è
+# andata avanti?»): la rete che salta si riprova; un bottone di una card rimasta indietro la rimette a posto
+from telegram.error import NetworkError, BadRequest
+db.q("UPDATE giochi_partite SET stato = 'finita' WHERE stato IN ('aperta', 'in_pausa')")
+H._PROSSIMO.clear()
+pr = nostra(hol.nuova(GM, "team01", "attuale", 8))
+class Rete(Q):
+    def __init__(s, data, uid, cadute):
+        super().__init__(data, uid); s.cadute = cadute
+    async def edit_message_media(s, media, reply_markup=None):
+        if s.cadute:
+            s.cadute -= 1
+            raise NetworkError("httpx.ConnectError: ")
+        s.media = (media, reply_markup)
+q = Rete(f"hol:r:{pr['id']}:0:giu", GM, 2)
+asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q), types.SimpleNamespace(bot=None)))
+ok(q.media and q.cadute == 0 and hol.partita(pr["id"])["serie"] == 1, "la rete salta due volte: si riprova e la card si aggiorna")
+pr2 = hol.partita(pr["id"])
+q = Rete(f"hol:r:{pr['id']}:{pr2['passo']}:su", GM, 3)                    # e se salta sempre: la mossa è salvata, la card no
+try:
+    asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q), types.SimpleNamespace(bot=None))); _e = None
+except NetworkError as err:
+    _e = err
+dopo = hol.partita(pr["id"])
+ok(_e is not None and q.media is None and any("tocca di nuovo un bottone" in (t or "") for t, _a in q.risposte) and dopo["passo"] != pr2["passo"] or dopo["stato"] == "finita",
+   "la rete non torna: la mossa è salvata, a chi gioca «tocca di nuovo un bottone», e l'errore agli admin")
+q = Q(f"hol:r:{pr['id']}:{pr2['passo']}:giu", GM)                         # il bottone della card rimasta indietro
+asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q), types.SimpleNamespace(bot=None)))
+dopo2 = hol.partita(pr["id"])
+ok(q.media and q.risposte and q.risposte[0][0].startswith("🔄") and dopo2["serie"] == dopo["serie"] and dopo2["passo"] == dopo["passo"],
+   f"il bottone vecchio non risponde alla domanda dopo (che non si è vista): la card torna quella di adesso ({q.risposte[0][0]})")
+if dopo2["stato"] == "aperta":
+    ok(q.media[1].inline_keyboard[0][0].callback_data == f"hol:r:{pr['id']}:{dopo2['passo']}:su", "coi bottoni della domanda di adesso")
+    db.q("UPDATE giochi_partite SET stato = 'finita', fase = 'fine' WHERE id = %s", (pr["id"],))
+q = Q(f"hol:r:{pr['id']}:{dopo2['passo']}:su", GM)
+asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q), types.SimpleNamespace(bot=None)))
+ok(q.media and "serie finita" in q.media[0].caption and q.media[1].inline_keyboard[0][0].callback_data == "hol:n:attuale"
+   and q.risposte[0][0].startswith("🔄 La partita era già finita"), "partita già finita: la card mostra la fine, con 🔁 Rigioca e 📋 Recap")
+db.q("UPDATE giochi_partite SET fase = 'avanti', stato = 'aperta' WHERE id = %s", (pr["id"],))       # rimasta a metà
+q = Q(f"hol:r:{pr['id']}:{dopo2['passo']}:su", GM)
+asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q), types.SimpleNamespace(bot=None)))
+ok(hol.partita(pr["id"])["fase"] == "domanda" and q.media and q.risposte[0][0].startswith("🔄"), "rimasta a metà tra risposta e domanda dopo: si sblocca")
+q = Q(f"hol:r:{pr['id']}:0:su", GM2)
+asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q), types.SimpleNamespace(bot=None)))
+ok(q.media is None and q.risposte[0][1] is True, "il bottone di un altro: niente rinfresco, solo l'avviso")
+class NonModificato(Q):
+    async def edit_message_media(s, media, reply_markup=None):
+        raise BadRequest("Message is not modified")
+q = NonModificato(f"hol:r:{pr['id']}:0:su", GM)
+asyncio.run(H.cb_hol(types.SimpleNamespace(callback_query=q), types.SimpleNamespace(bot=None)))
+ok(q.risposte and q.risposte[0][0].startswith("🔄"), "«non modificato» non è un errore")
+db.q("UPDATE giochi_partite SET stato = 'finita' WHERE id = %s", (pr["id"],))
+H._PROSSIMO.clear()
+
 # v8.8.1 (Luca, 08/12): a fine partita «📋 Recap»
 _kbf = H.tastiera(hol.partita(ps["id"]), {"giusto": False})
 ok(_kbf.inline_keyboard[1][0].callback_data == f"rec:p:{ps['id']}", "a fine partita il bottone 📋 Recap")
@@ -526,16 +582,33 @@ db.q("""UPDATE giochi_mosse SET quando = NOW() - INTERVAL '8 minutes' WHERE tipo
 db.q("""UPDATE giochi_mosse SET quando = NOW() - INTERVAL '5 minutes' WHERE tipo = 'partita' AND ident = %s AND esito = 'ripresa'""", (ps["id"],))
 _p = hol.partita(ps["id"])
 _mm = db.q("SELECT * FROM giochi_mosse WHERE tipo = 'partita' AND ident = %s ORDER BY id", (ps["id"],), many=True)
-ok(abs(statistiche._durata_partita(_p, _mm) - 420) < 5, f"tempo di una partita: 10 minuti meno 3 di pausa ({statistiche._durata_partita(_p, _mm):.0f} s)")
+# v8.8.7: gli intervalli tra le mosse, al massimo 2 minuti l'uno (giochi.tempo_max_mossa), senza le pause.
+# Qui: 10' fa la partita, 8' fa la pausa (2' di gioco), 5' fa la ripresa (in pausa: niente), poi le mosse di adesso (5' fermo: 2')
+ok(240 <= statistiche._durata_partita(_p, _mm) < 300,                       # + i secondi tra l'ultima mossa e la fine
+   f"tempo di una partita: 2' prima della pausa, la pausa no, 5' fermo contano 2' ({statistiche._durata_partita(_p, _mm):.0f} s)")
+import datetime as _dt
+_t0 = _dt.datetime(2026, 12, 7, 22, 0, tzinfo=_dt.timezone.utc)
+_m = lambda sec, esito=None: {"quando": _t0 + _dt.timedelta(seconds=sec), "esito": esito}
+_ab = {"creata": _t0, "stato": "abbandonata", "finita": _t0 + _dt.timedelta(hours=10), "aggiornata": _t0 + _dt.timedelta(seconds=95)}
+ok(statistiche._durata_partita(_ab, [_m(30), _m(65), _m(95)]) == 95,
+   "Luca, 08/12: lasciata aperta la sera e chiusa la mattina con una partita nuova: conta fino all'ultima mossa, non 10 ore")
+ok(statistiche._durata_partita(_ab, []) == 95, "anche senza l'archivio delle mosse (partite vecchie): fino all'ultima mossa")
+_fi = dict(_ab, stato="finita", finita=_t0 + _dt.timedelta(seconds=3700))
+ok(statistiche._durata_partita(_fi, [_m(30), _m(3600), _m(3700)]) == 30 + 120 + 100,
+   "fermo un'ora su una domanda senza pausa: conta 2 minuti")
+_ps = dict(_ab, stato="in_pausa", aggiornata=_t0 + _dt.timedelta(seconds=40))
+ok(statistiche._durata_partita(_ps, [_m(30), _m(40, "pausa")]) == 40, "in pausa adesso: fino alla pausa")
+_sc = dict(_ab, stato="abbandonata", aggiornata=_t0 + _dt.timedelta(seconds=40))
+ok(statistiche._durata_partita(_sc, [_m(30), _m(40, "pausa")]) == 40, "pausa scaduta: fino alla pausa, non le 24 ore")
 ok(statistiche.durata(42) == "42 s" and statistiche.durata(420) == "7 min" and statistiche.durata(3 * 3600 + 12 * 60) == "3 h 12 min", "il tempo scritto bene")
-st = statistiche.dati("team01")
+st = statistiche.dati(GM, "team01")
 x = st["giochi"]["hol"]["modi"]["attuale"]
 ok(x["partite"] >= 1 and x["record"] >= 1 and x["risposte"] >= 2 and 0 < x["giuste"] < x["risposte"] and st["tempo"] > 0,
    f"le statistiche di Alfa: partite, record, risposte giuste dall'archivio {x}")
-_t = statistiche.testo("team01")
+_t = statistiche.testo(GM, "team01")
 ok(_t.startswith("📊 <b>Statistiche giochi · Alfa</b>") and "Tempo giocato" in _t and "Higher or lower" in _t and "giuste" in _t,
    "il testo delle statistiche")
-ok("Nessuna partita" in statistiche.testo("team04"), "chi non ha mai giocato")
+ok("Nessuna partita" in statistiche.testo(999999, "team04"), "chi non ha mai giocato")
 class _MsgS(_Msg):
     async def reply_text(s, t, **k): s.out.append(("testo", t))
 def stats_cmd(uid, args):
@@ -547,6 +620,41 @@ ok(stats_cmd(GM, [])[0][1].startswith("📊 <b>Statistiche giochi · Alfa"), "/s
 ok("Statistiche giochi · Alfa" in stats_cmd(GM2, ["alfa"])[0][1], "/stats_giochi alfa: quelle di un altro, con la ricerca di /roster")
 ok("Nessuna squadra" in stats_cmd(GM2, ["zzzyyyxxx"])[0][1], "squadra che non c'è")
 ok("stats_giochi" in comandi.comandi_pubblici(), "/stats_giochi è per tutti, anche nei gruppi")
+# v8.9.0 (Luca, 08/12): i GM doppi della stessa squadra contano per persona
+import persone
+CO = 111                                          # il secondo GM di Alfa nella config delle prove
+ok(persone.nome(GM2, "team02") == "Beta", "una squadra con un GM solo: il nome della squadra")
+ok(persone.nome(GM, "team01") == "Alfa", "Alfa ha due GM ma ne gioca uno: «Alfa»")
+db.q("INSERT INTO giochi_partite (gioco, modo, uid, team_id, stato, seme) VALUES ('hol', 'attuale', %s, 'team01', 'finita', 'x')", (CO,))
+ok(persone.nome(CO, "team01") == "Alfa (GM 2)", f"giocano tutti e due, il secondo non ancora visto: «Alfa (GM 2)» ({persone.nome(CO, 'team01')})")
+db.q("DELETE FROM giochi_partite WHERE uid = %s", (CO,))
+persone.segna(GM, "Luca Rossi"); persone.segna(CO, "Marco Bianchi")
+pco = hol.nuova(CO, "team01", "attuale", CO)
+ok(persone.nome(GM, "team01") == "Alfa (Luca)" and persone.nome(CO, "team01") == "Alfa (Marco)", "«Squadra (Nome)» col nome Telegram")
+persone.segna(CO, "Luca Bianchi")
+ok(persone.nome(GM, "team01") == "Alfa (Luca Rossi)" and persone.nome(CO, "team01") == "Alfa (Luca Bianchi)", "stesso nome: nome e cognome")
+persone.segna(CO, "Marco Bianchi")
+ok(hol.chi(pco) == "Alfa (Marco)", "nella card si vede chi gioca")
+hol._segna_record(CO, "team01", "attuale", 1)
+_cl = H.testo_classifiche()
+ok("Alfa (Marco)" in _cl and "Alfa (Luca)" in _cl, "nella classifica ognuno la sua riga")
+_sf = sfide.apri("hol", "attuale", GM, "team01", -1001)
+try:
+    sfide.accetta(_sf["id"], CO, "team01"); _e = None
+except sfide.Errore as err:
+    _e = str(err)
+ok(_e and "tua squadra" in _e, f"due GM della stessa squadra non si sfidano ({_e})")
+sfide.ritira(_sf["id"], GM)
+_o = stats_cmd(GM2, ["alfa"])
+ok(len(_o) == 2 and "Alfa (Luca)" in _o[0][1] and "Alfa (Marco)" in _o[1][1], "/stats_giochi SQUADRA con due GM: uno per uno")
+_o = stats_cmd(GM2, ["marco"])
+ok(len(_o) == 1 and "Statistiche giochi · Alfa (Marco)" in _o[0][1] and "1 partite" in _o[0][1], f"/stats_giochi col nome di uno dei due: solo lui ({_o[0][1][:80]})")
+_o = stats_cmd(CO, [])
+ok(len(_o) == 1 and "Alfa (Marco)" in _o[0][1], "/stats_giochi senza niente: le proprie, non della squadra")
+ok(statistiche.dati(GM, "team01")["partite"] > statistiche.dati(CO, "team01")["partite"] == 1, "le partite di ognuno")
+db.q("DELETE FROM giochi_mosse WHERE uid = %s", (CO,)); db.q("DELETE FROM giochi_partite WHERE uid = %s", (CO,))
+db.q("DELETE FROM giochi_record WHERE uid = %s", (CO,))
+ok(persone.nome(GM, "team01") == "Alfa", "senza le partite del secondo: di nuovo «Alfa»")
 # gli ospiti: stessa classifica, nome loro
 import json as _json
 from shared import solo_lega as _SL

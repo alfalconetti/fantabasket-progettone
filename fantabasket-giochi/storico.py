@@ -88,7 +88,8 @@ def _modo(gioco: str, modo: str) -> str:
 
 
 def _chi(uid, team_id) -> str:
-    return config.nome(team_id) if team_id else ("Dev" if config.is_dev(uid) else str(uid))
+    import persone                                  # v8.9.0: «Squadra (Nome)» se la squadra ha più GM
+    return persone.nome(uid, team_id)
 
 
 def _nomi_anagrafica() -> dict[str, str]:

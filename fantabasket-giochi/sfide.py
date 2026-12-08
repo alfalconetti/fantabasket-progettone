@@ -19,7 +19,6 @@ risposta non contano due volte.
 import json
 import secrets
 
-import config
 import db
 from giochi import GIOCHI
 
@@ -56,7 +55,9 @@ class Errore(Exception):
 
 
 def nome(uid, team_id) -> str:
-    return config.nome(team_id) if team_id else ("Dev" if config.is_dev(uid) else str(uid))
+    """«Squadra», o «Squadra (Nome)» se la squadra ha più GM (v8.9.0, persone.py)."""
+    import persone
+    return persone.nome(uid, team_id)
 
 
 def sfida(sid: int) -> dict | None:
@@ -105,6 +106,8 @@ def accetta(sid: int, uid: int, team_id: str | None) -> dict:
         raise Errore("Questa sfida è già partita o è chiusa.")
     if int(s["uid1"]) == int(uid):
         raise Errore("Non puoi accettare la tua sfida: aspetta un altro GM.")
+    if team_id and team_id == s["team1"]:            # v8.9.0: due GM della stessa squadra non si sfidano
+        raise Errore("È la sfida di un GM della tua squadra: aspetta un GM di un'altra squadra.")
     if in_corso(uid):
         raise Errore("Hai già una sfida in corso o in attesa.")
     q = db.q("""UPDATE giochi_sfide SET uid2 = %s, team2 = %s, fase = 'domanda', round = 1, iniziata = NOW(),
@@ -238,13 +241,14 @@ def carta(s: dict) -> dict:
 
 
 def bilancio(gioco: str) -> list[dict]:
-    """Vinte, perse e pari per GM (per squadra) nelle sfide finite del gioco, tutte le modalità."""
+    """Vinte, perse e pari per GM (per persona, v8.9.0: i GM della stessa squadra hanno ognuno la sua riga) nelle sfide
+    finite del gioco, tutte le modalità."""
     righe = db.q("""SELECT uid1, team1, uid2, team2, esito FROM giochi_sfide WHERE gioco = %s AND fase = 'finita'""",
                  (gioco,), many=True) or []
     t: dict = {}
     for r in righe:
         for io, uid, team in (("1", r["uid1"], r["team1"]), ("2", r["uid2"], r["team2"])):
-            k = team or f"uid:{uid}"
+            k = int(uid)
             x = t.setdefault(k, {"team_id": team, "uid": uid, "v": 0, "p": 0, "n": 0})
             x["n" if r["esito"] == "pari" else "v" if r["esito"] == io else "p"] += 1
     for x in t.values():                       # v8.6.0 (Luca, 07/12): 3 punti la vittoria, 1 il pari, 0 la sconfitta

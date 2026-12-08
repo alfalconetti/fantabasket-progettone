@@ -851,3 +851,7 @@ Il calcolo dei fantapunti.
 ## v179 (2026-12-08, progettone v8.8.0)
 
 - **Ospiti** (Luca, 08/12): anche chi il dev aggiunge come ospite (globals.json `ospiti`, con loucabot nella sua lista) può usare le viste di loucabot. Senza squadra: i comandi che di partenza mostrano la propria squadra gli chiedono quale.
+
+## v180 (2026-12-08, progettone v8.9.0)
+
+- Il menu da admin si aggiorna una volta al giorno (alle 5:17) e all'avvio: chi il dev fa admin dal bot principale trova i comandi da admin, chi non lo è più torna al menu dei GM (`shared/menu_admin`). I permessi valgono subito.

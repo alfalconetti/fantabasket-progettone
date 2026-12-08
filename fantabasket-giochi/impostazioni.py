@@ -44,6 +44,8 @@ DEFAULT = {
                                             "senza mosse una partita da solo non blocca più gli altri (e si chiude)"),
     "hol.pausa_max": (86400, "secondi", "Higher or lower nel gruppo: quanto può restare in pausa una partita (⏸️, v8.5.0) "
                                         "prima di chiudersi (86400 = 24 ore)"),
+    "giochi.tempo_max_mossa": (120, "secondi", "/stats_giochi, tempo giocato: quanto conta al massimo l'intervallo tra una "
+                                               "mossa e l'altra (fermo su una domanda senza pausa non è tempo di gioco)"),
     "gruppo.cooldown": (4, "secondi0", "Nei gruppi: secondi minimi tra un aggiornamento e l'altro delle card (limite di "
                                        "Telegram, circa 20 al minuto per gruppo); 0 = nessun limite"),
     "sfide.secondi": (60, "secondi", "1 contro 1 di Higher or lower: secondi per rispondere a ogni round"),

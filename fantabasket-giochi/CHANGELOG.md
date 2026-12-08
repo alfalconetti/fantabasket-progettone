@@ -104,3 +104,16 @@
 - **`/admin_partite` senza il tetto delle 300 partite** (Luca, 08/12: «MA COME TROPPE», erano 590 in una settimana): tutte nel PDF (600 partite: 4 secondi, 9 MB); oltre le 1000 più PDF di fila, «parte 1 di N». Con tante partite prima un «⏳ preparo il PDF».
 - **Negazioni nei filtri di `/admin_partite`** (Luca, 08/12): un `-` (o `!`) davanti esclude: `-SQUADRA`, `-gioco:hol`, `-giocatore:NOME`, `-sfide`. L'esempio nell'aiuto prende una squadra da teams.json (nel codice niente nomi veri).
 - **📋 Recap a fine partita** (Luca, 08/12): a fine Higher or lower, Indovina e sfide un bottone che manda l'immagine della partita, come `/admin_partite ID`, per rivederla subito. Solo chi ha giocato (o un admin), una volta per partita.
+
+## v22 (2026-12-08, progettone v8.8.6)
+
+- **Card ferma per la rete** (Luca, 08/12: «errore di rete httpx.ConnectError · bottone hol:r:584:giu», e il GM: «la partita è finita o è andata avanti?»): la risposta era salvata ma la card non si aggiornava, e i bottoni restavano quelli vecchi. Ora la modifica della card si riprova se la rete salta; se non torna, chi gioca riceve «⚠️ Problema di rete: la mossa è salvata, tocca di nuovo un bottone». Toccando un bottone della card rimasta indietro la card si rimette a posto (domanda di adesso, fine partita con Rigioca e Recap, pausa). I bottoni portano il numero della domanda: uno vecchio non risponde mai a una domanda che non si è vista.
+
+## v23 (2026-12-08, progettone v8.8.7)
+
+- **Fix del tempo giocato di `/stats_giochi`** (Luca, 08/12: «non è normale che finiscano quelle 10 ore»): una partita chiusa senza finire (lasciata aperta e chiusa ore dopo con una partita nuova, ferma nel gruppo, pausa scaduta) contava fino a quando si chiudeva; ora fino all'ultima mossa. E il tempo è la somma degli intervalli tra una mossa e l'altra, ognuno al massimo 2 minuti (`giochi.tempo_max_mossa` in /dev_giochi): chi resta fermo su una domanda senza mettere in pausa non accumula ore. Vale anche per le partite già giocate (il tempo si ricalcola).
+
+## v24 (2026-12-08, progettone v8.9.0)
+
+- **GM doppi per persona** (Luca, 08/12: «per i GM doppi contare per persona»): due GM della stessa squadra giocano ognuno per sé. Prima le classifiche di Higher or lower e Indovina avevano due righe con lo stesso nome, la classifica delle sfide e /stats_giochi sommavano i due. Ora tutto è per persona e, quando nella squadra giocano tutti e due, il nome è «Squadra (Nome)» (il nome Telegram), nelle card, nelle classifiche, nelle sfide e in /admin_partite. `/stats_giochi SQUADRA` dà i due GM uno per uno, `/stats_giochi Nome` solo lui. Due GM della stessa squadra non possono sfidarsi (prima la sfida contava come vinta e persa dalla stessa squadra).
+- Il menu da admin si aggiorna una volta al giorno (chi diventa o non è più admin, dal bot principale).

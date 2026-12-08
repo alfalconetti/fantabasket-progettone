@@ -23,7 +23,7 @@ import math
 import time
 
 from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup, InputMediaPhoto
-from telegram.error import RetryAfter
+from telegram.error import BadRequest, NetworkError, RetryAfter, TimedOut
 from telegram.ext import CallbackQueryHandler, CommandHandler, MessageHandler, filters
 
 import config
@@ -88,7 +88,7 @@ def testo_classifiche() -> str:
                 out.append("nessuno ancora")
             for i, r in enumerate(righe, 1):
                 tot = f" · totale {r['totale']}" if r.get("totale") is not None else ""
-                out.append(f"{i}. {e(config.nome(r['team_id']))} · <b>{r['record']}</b>{tot}")
+                out.append(f"{i}. {e(sfide.nome(r['uid'], r['team_id']))} · <b>{r['record']}</b>{tot}")
         if not getattr(g, "SFIDA", False):
             continue
         b = sfide.bilancio(gid)
@@ -222,7 +222,8 @@ async def _nel_turno(chat_id) -> None:
 def tastiera(p: dict, esito: dict | None = None) -> InlineKeyboardMarkup:
     if not esito or esito.get("prima"):                 # v8.4.0: dopo una giusta, subito i bottoni della domanda dopo
         su, giu = hol.bottoni_risposta(p["modo"])
-        righe = [[B(su, callback_data=f"hol:r:{p['id']}:su"), B(giu, callback_data=f"hol:r:{p['id']}:giu")]]
+        righe = [[B(su, callback_data=f"hol:r:{p['id']}:{p['passo']}:su"),          # v8.8.6: col numero della domanda
+                  B(giu, callback_data=f"hol:r:{p['id']}:{p['passo']}:giu")]]
         if _in_gruppo(p.get("chat_id")):               # v8.5.0: la pausa, solo nel gruppo (in privato non blocca nessuno)
             righe.append([B("⏸️ Pausa", callback_data=f"hol:p:{p['id']}")])
         return InlineKeyboardMarkup(righe)
@@ -293,7 +294,8 @@ async def cb_hol(update, context):
             return
         pid = int(p[2])
         if p[1] == "r":
-            esito = await asyncio.to_thread(hol.rispondi, pid, uid, p[3])
+            passo, verso = (int(p[3]), p[4]) if len(p) == 5 else (None, p[3])     # i bottoni di prima della v8.8.6: senza
+            esito = await asyncio.to_thread(hol.rispondi, pid, uid, verso, passo)
             partita = esito["p"]
             d = await asyncio.to_thread(hol.carta, partita, esito)
         elif p[1] == "a":
@@ -316,12 +318,41 @@ async def cb_hol(update, context):
             return
     except hol.Errore as err:
         _libera(chat, prima)
+        if p[1] in ("r", "a") and await _rinfresca(q, int(p[2]), uid):    # v8.8.6: la card rimasta indietro si aggiorna
+            return
         await q.answer(str(err), show_alert=True)
         return
     png = await _png(d)
     avviso = f"✅ Giusto! Serie {partita['serie']}" if esito and esito.get("giusto") else None
     await _modifica(lambda: q.edit_message_media(InputMediaPhoto(io.BytesIO(png), caption=hol.didascalia(partita, esito)),
                                               reply_markup=tastiera(partita, esito)), q, avviso)
+
+
+async def _rinfresca(q, pid: int, uid: int) -> bool:
+    """v8.8.6 (Luca, 08/12: un errore di rete a metà, la risposta salvata ma la card no; poi «è già andata avanti o è
+    chiusa» e chi giocava restava lì): un bottone di una card rimasta indietro la rimette com'è la partita adesso.
+    Solo per chi gioca. → True se l'ha fatto."""
+    p = await asyncio.to_thread(hol.partita, pid)
+    if not p or int(p["uid"]) != int(uid):
+        return False
+    if p["stato"] == "aperta" and p["fase"] == "avanti":          # rimasta a metà tra la risposta e la domanda dopo
+        p = await asyncio.to_thread(hol._passa, pid)
+    if p["stato"] == "aperta" and p["fase"] == "domanda":
+        png = await _png(await asyncio.to_thread(hol.carta, p))
+        await _modifica(lambda: q.edit_message_media(InputMediaPhoto(io.BytesIO(png), caption=hol.didascalia(p)),
+                                                  reply_markup=tastiera(p)), q,
+                        "🔄 La card era rimasta indietro (problema di rete): ecco la domanda di adesso")
+        return True
+    if p["stato"] in ("finita", "abbandonata"):
+        fine = {"giusto": False}
+        await _modifica(lambda: q.edit_message_caption(caption=hol.didascalia(p, fine), reply_markup=tastiera(p, fine)), q,
+                        f"🔄 La partita era già finita (problema di rete): serie {p['serie']}")
+        return True
+    if p["stato"] == "in_pausa":
+        await _modifica(lambda: q.edit_message_caption(caption=hol.didascalia(p), reply_markup=InlineKeyboardMarkup(
+            [[B("▶️ Riprendi", callback_data=f"hol:c:{pid}")]])), q, "🔄 La partita è in pausa")
+        return True
+    return False
 
 
 def _secondi(err) -> float:
@@ -347,6 +378,22 @@ async def _modifica(fare, q=None, avviso: str | None = None) -> None:
             if prova == 2:
                 raise
             await asyncio.sleep(sec + 0.5)
+        except BadRequest as err:                    # (è una NetworkError per python-telegram-bot: non si riprova)
+            if "not modified" in str(err).lower():
+                if q is not None:
+                    await q.answer(avviso)
+                return
+            raise
+        except (NetworkError, TimedOut):             # v8.8.6: la rete che salta (httpx.ConnectError): si riprova
+            if prova == 2:
+                if q is not None:
+                    try:
+                        await q.answer("⚠️ Problema di rete: la mossa è salvata, tocca di nuovo un bottone e la card "
+                                       "si aggiorna.", show_alert=True)
+                    except Exception:
+                        pass
+                raise
+            await asyncio.sleep(1 + prova)
 
 
 # ── 1 contro 1 ─────────────────────────────────────────────────────────────────
@@ -1078,10 +1125,18 @@ async def cmd_stats_giochi(update, context):
     msg, uid = update.effective_message, update.effective_user.id
     import statistiche
     from shared.squadre import cerca_squadra
+    import persone
     if context.args:
-        t = cerca_squadra(" ".join(context.args), config.squadre_e_ospiti())
-        if not t:
-            await msg.reply_text(f"Nessuna squadra o GM con «{e(' '.join(context.args))}». Es.: /stats_giochi "
+        cercato = " ".join(context.args)
+        u = persone.cerca(cercato, esatto=True)         # v8.9.0: il nome di uno dei GM di una squadra con più GM
+        t = None if u else cerca_squadra(cercato, config.squadre_e_ospiti())
+        u = u or (None if t else persone.cerca(cercato))
+        if u:
+            chi = [u]
+        elif t:
+            chi = [(g, t["id"]) for g in persone.gm_della_squadra(t["id"])] or [(0, t["id"])]
+        else:
+            await msg.reply_text(f"Nessuna squadra o GM con «{e(cercato)}». Es.: /stats_giochi "
                                  f"{e(config.squadre()[0]['nome'])}", parse_mode="HTML")
             return
     else:
@@ -1090,8 +1145,10 @@ async def cmd_stats_giochi(update, context):
             await msg.reply_text("Non hai una squadra: scrivi di chi vuoi le statistiche, es. /stats_giochi "
                                  f"{e(config.squadre()[0]['nome'])}", parse_mode="HTML")
             return
-    testo = await asyncio.to_thread(statistiche.testo, t["id"])
-    await msg.reply_text(testo, parse_mode="HTML")
+        chi = [(uid, t["id"])]
+    for u, tid in chi:                                  # una squadra con più GM: uno per uno (per persona, v8.9.0)
+        testo = await asyncio.to_thread(statistiche.testo, u, tid)
+        await msg.reply_text(testo, parse_mode="HTML")
 
 
 async def cmd_admin_partite(update, context):

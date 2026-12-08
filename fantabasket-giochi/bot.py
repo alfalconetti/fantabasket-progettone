@@ -59,6 +59,17 @@ def main():
     app = ApplicationBuilder().token(_token()).post_init(post_init).build()
     from shared import solo_lega                  # solo i GM della lega (in privato) e i gruppi della lega
     solo_lega.installa(app, bot="giochi")         # v8.8.0: anche gli ospiti
+    from telegram.ext import TypeHandler
+    import persone
+
+    async def _nome(update, context):              # v8.9.0: il nome di chi gioca, per i GM doppi («Squadra (Nome)»)
+        u = update.effective_user
+        if u and len(persone.gm_della_squadra((config.squadra_del_gm(u.id) or {}).get("id"))) > 1:
+            try:
+                persone.segna(u.id, u.full_name)
+            except Exception as err:
+                logger.warning("Nome di %s: %s", u.id, err)
+    app.add_handler(TypeHandler(Update, _nome), group=-100)
     from shared import solo_gruppo_admin
     from comandi import ANCHE_NEI_GRUPPI, comandi_pubblici
     solo_gruppo_admin.installa(app, comandi_pubblici() | ANCHE_NEI_GRUPPI, config.gruppo_admin)
@@ -74,6 +85,9 @@ def main():
     tk = _token()
     sentinella = Sentinella("QF Games", controllo=lambda: attesa_telegram.risponde(tk), avvisa=_log)
     app.job_queue.run_repeating(sentinella.job, interval=timedelta(minutes=5), first=300)
+    from shared import menu_admin                  # v8.9.0: il menu di chi diventa o non è più admin, una volta al giorno
+    from comandi import registra_comandi
+    menu_admin.installa(app, registra_comandi, config.globali)
     logger.info("QF Games %s avviato.", BOT_VERSION)
     attesa_telegram.attendi(_token(), "QF Games")
     app.run_polling(drop_pending_updates=True, allowed_updates=Update.ALL_TYPES)

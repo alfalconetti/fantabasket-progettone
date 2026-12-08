@@ -702,7 +702,8 @@ def sfide_da_riprendere() -> list[dict]:
 def chi(p: dict | None) -> str:
     if not p:
         return "?"
-    return config.nome(p["team_id"]) if p.get("team_id") else ("Dev" if config.is_dev(p["uid"]) else "?")
+    import persone                                  # v8.9.0: «Squadra (Nome)» se la squadra ha più GM
+    return persone.nome(p.get("uid"), p.get("team_id")) if p.get("team_id") else ("Dev" if config.is_dev(p["uid"]) else "?")
 
 
 def _foto(gid: int) -> str | None:
