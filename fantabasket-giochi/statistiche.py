@@ -81,8 +81,9 @@ def dati(uid: int, team_id: str | None = None) -> dict:
     out = {"uid": int(uid), "team_id": team_id, "giochi": {}, "sfide": {}, "tempo": 0.0, "partite": 0}
     for p in pp:
         g = out["giochi"].setdefault(p["gioco"], {"tempo": 0.0, "modi": {}})
-        x = g["modi"].setdefault(p["modo"], {"partite": 0, "record": 0, "somma": 0, "giuste": 0, "risposte": 0,
-                                             "indovinati": 0, "visti": 0, "step": 0})
+        modo = hol.base(p["modo"]) if p["gioco"] == "hol" else p["modo"]     # v8.10.0: «anno:2016» sotto «anno»
+        x = g["modi"].setdefault(modo, {"partite": 0, "record": 0, "somma": 0, "giuste": 0, "risposte": 0,
+                                        "indovinati": 0, "visti": 0, "step": 0})
         t = _durata_partita(p, mm.get(int(p["id"]), []))
         g["tempo"] += t
         out["tempo"] += t
@@ -127,7 +128,8 @@ def dati(uid: int, team_id: str | None = None) -> dict:
     return out
 
 
-_NOMI_MODO_HOL = {"attuale": "Attuale", "picco": "Storica · picco", "media": "Storica · media"}
+_NOMI_MODO_HOL = {"attuale": "Attuale", "picco": "Storica · picco", "media": "Storica · media", "prime": "Storica · prime",
+                  "anno": "Storica · media di un anno"}
 
 
 def testo(uid: int, team_id: str | None = None) -> str:

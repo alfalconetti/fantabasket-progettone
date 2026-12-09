@@ -159,6 +159,11 @@ async def post_init(application):
             )
         except Exception as e:
             logger.warning("Notifica avvio fallita: %s", e)
+        try:                                       # v8.10.0: il changelog della versione appena installata
+            import rilasci
+            await rilasci.annuncia(application.bot, log_channel_id)
+        except Exception as e:
+            logger.warning("Annuncio del rilascio fallito: %s", e)
     if SENTINELLA is not None:                     # v7.49.0: i job giornalieri saltati mentre il bot era giù
         try:
             nomi = SENTINELLA.recupera(application)

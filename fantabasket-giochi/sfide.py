@@ -75,7 +75,7 @@ def in_corso(uid: int) -> dict | None:
 
 def apri(gioco: str, modo: str, uid: int, team_id: str | None, chat_id: int) -> dict:
     g = GIOCHI.get(gioco)
-    if not g or modo not in g.MODI:
+    if not g or not (g.valido(modo) if hasattr(g, "valido") else modo in g.MODI):   # hol «anno:2016» (v8.10.0)
         raise Errore("Gioco o modalità sconosciuti.")
     if in_corso(uid):
         raise Errore("Hai già una sfida in corso o in attesa.")

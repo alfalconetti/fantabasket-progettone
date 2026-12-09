@@ -2,7 +2,7 @@
 
 > Progetto hobbistico: i bot che gestiscono una lega fantasy NBA tra amici (vedi `README.md`). Questo file è il quaderno di lavoro: stato, regole, decisioni e cose da fare.
 
-**Stato: v8.9.0a · bot aste v90 · loucabot v180 · IPanchinari v50 · klra v22 · QF Games v24** (08/12/2026)
+**Stato: v8.10.0 · bot aste v90 · loucabot v180 · IPanchinari v50 · klra v22 · QF Games v25** (09/12/2026)
 
 Il punto da cui ripartire in una sessione nuova: com'è fatto il progettone oggi, come si lavora, cosa è stato deciso e cosa resta da fare. Solo cose valide adesso; la storia versione per versione è nei CHANGELOG (`fantabasket-main/CHANGELOG.md`, `fantabasket-aste-beta/CHANGELOG.md`, `fantabasket-loucabot/CHANGELOG.md`, `fantabasket-ipanchinari/CHANGELOG.md`, `fantabasket-klra/CHANGELOG.md`, `fantabasket-giochi/CHANGELOG.md`). Le guide dei bot (`docs/guida_gm.md`, `guida_admin.md`, `guida_dev.md` di ognuno) e `docs/RECOVERY.md` sono il riferimento di dettaglio.
 
@@ -51,6 +51,7 @@ fantabasket-progettone/
   ```
   `deploy.sh` controlla lo zip (niente `config/`, `secrets/`, `.db`, `globals.gs`) e che esistano i file di `secrets/` richiesti dal compose, fa il dump del DB, scompatta, riavvia i servizi di `riavvia` e controlla i log, poi commit e push (togliendo comunque dal commit `secrets/`, `config/`, `.db`, `globals.gs`). Se un bot non parte non committa e dice come tornare indietro.
 - `rilascio.json`: `versione`, `messaggio` (commit), `elimina`, `riavvia`, `ferma_aste_prima`, `attesa_main`, `log_attesi`.
+- **Annuncio del rilascio** (v8.10.0, Luca 08/12): al primo avvio dopo il deploy il bot principale manda sul canale log del main la voce del CHANGELOG di ogni versione nuova e, a parte, il messaggio per i GM (in fondo alla voce: `📣 Per i GM:` e le righe `> …`). Per questo `riavvia` ha sempre `bot-main` (il CHANGELOG del main sta nel suo container).
 - Niente accesso a GitHub: niente permessi chiesti né usati. Si consegna solo lo zip.
 - Ogni versione aggiorna il CHANGELOG del bot toccato: la versione mostrata dai bot è l'ultima voce `## v…` del loro CHANGELOG. Numerazione: progettone `vX.Y.Z` (patch per correzioni, minor per funzioni, major per un servizio nuovo); bot aste `vNN`; loucabot e IPanchinari `vN`.
 - Prima di discutere, poi codice, poi zip: niente rilasci di cose non decise.

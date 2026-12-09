@@ -37,6 +37,15 @@ logger = logging.getLogger(__name__)
 e = lambda x: html.escape(str(x), quote=False)
 
 
+def _lbl(g, modo: str) -> str:
+    """Il nome della modalità (anche «anno:2016» di Higher or lower, v8.10.0)."""
+    if hasattr(g, "etichetta"):
+        return g.etichetta(modo)
+    if hasattr(g, "etichetta_modo") and modo in g.MODI:
+        return g.etichetta_modo(modo)
+    return g.MODI.get(modo, modo)
+
+
 def chi_gioca(uid) -> tuple[bool, str | None]:
     """(può giocare, squadra): i GM con la loro squadra; il dev anche senza squadra (per provare)."""
     t = config.squadra_del_gm(uid)
@@ -64,13 +73,18 @@ def scheda(gid: str, uid: int, gruppo: bool = False) -> tuple[str, InlineKeyboar
     """Nel gruppo, accanto a ogni modalità, «⚔️ 1 contro 1» (la sfida si lancia solo nel gruppo)."""
     g = GIOCHI[gid]
     nomi = {m: (g.etichetta_modo(m) if hasattr(g, "etichetta_modo") else lbl) for m, lbl in g.MODI.items()}
-    rec = [f"• {e(nomi[m])}: record <b>{g.record(uid, m)}</b>" for m in g.MODI]
+    rec = [f"• {e(nomi[m])}: record <b>{e(g.record_testo(uid, m) if hasattr(g, 'record_testo') else g.record(uid, m))}</b>"
+           for m in g.MODI]
     t = f"{g.EMOJI} <b>{e(g.NOME)}</b>\n{e(g.DESCRIZIONE)}\n\n<b>I tuoi record</b>\n" + "\n".join(rec)
     sfida = getattr(g, "SFIDA", False)                  # il 1 contro 1 solo nei giochi che lo hanno
     if sfida:
         t += ("\n\n⚔️ <b>1 contro 1</b>: sfida aperta, il primo GM che accetta gioca contro di te, in tempo reale."
               if gruppo else "\n\n<i>⚔️ Il 1 contro 1 si lancia dal gruppo della lega.</i>")
-    righe = [[B(nomi[m], callback_data=f"{gid}:n:{m}")] + ([B("⚔️ 1 contro 1", callback_data=f"qf:s:{gid}:{m}")] if gruppo and sfida else [])
+    def _cb(m, dove):                                   # «anno» di Higher or lower: prima la stagione (v8.10.0)
+        if gid == "hol" and m == "anno":
+            return f"hol:y:{dove}"
+        return f"{gid}:n:{m}" if dove == "n" else f"qf:s:{gid}:{m}"
+    righe = [[B(nomi[m], callback_data=_cb(m, "n"))] + ([B("⚔️ 1 contro 1", callback_data=_cb(m, "s"))] if gruppo and sfida else [])
              for m in g.MODI]
     righe.append([B("🏆 Classifica", callback_data="qf:cls"), B("⬅️ Giochi", callback_data="qf:home")])
     return t, InlineKeyboardMarkup(righe)
@@ -88,7 +102,11 @@ def testo_classifiche() -> str:
                 out.append("nessuno ancora")
             for i, r in enumerate(righe, 1):
                 tot = f" · totale {r['totale']}" if r.get("totale") is not None else ""
+                if r.get("stagione"):                    # v8.10.0: «media di un anno», la stagione del record
+                    tot += f" · {hol.nome_stagione(r['stagione'])}"
                 out.append(f"{i}. {e(sfide.nome(r['uid'], r['team_id']))} · <b>{r['record']}</b>{tot}")
+            if gid == "hol" and m == "anno" and righe:
+                out.append("<i>Per stagione: /classifica_hol_anno</i>")
         if not getattr(g, "SFIDA", False):
             continue
         b = sfide.bilancio(gid)
@@ -139,7 +157,14 @@ async def cb_menu(update, context):
     q = update.callback_query
     p = q.data.split(":")
     if p[1] == "s" and len(p) > 3:
-        await lancia_sfida(q, context.bot, p[2], p[3])
+        modo = ":".join(p[3:])                          # hol «anno:2016» (v8.10.0)
+        if p[2] == "hol" and hol.base(modo) == "anno":
+            modo = _anno_caso(modo)
+            if modo == "anno":
+                await q.answer()
+                await _scegli_anno(q, "s")
+                return
+        await lancia_sfida(q, context.bot, p[2], modo)
         return
     await q.answer()
     if p[1] == "home":
@@ -262,10 +287,18 @@ async def inizia(bot, chat_id: int, uid: int, modo: str) -> str | None:
 
 
 async def cmd_hol(update, context):
-    """/hol [attuale|picco|media]: senza modalità la scheda del gioco."""
+    """/hol [attuale|picco|media|prime|anno [STAGIONE]]: senza modalità la scheda del gioco."""
     msg, uid = update.effective_message, update.effective_user.id
     modo = (context.args[0].lower() if context.args else "")
-    if modo not in hol.MODI:
+    if modo == "anno":                                  # v8.10.0: /hol anno [2015-16]
+        s = hol.leggi_stagione(" ".join(context.args[1:])) if len(context.args) > 1 else None
+        if s not in hol.stagioni_anno():
+            t, kb = testo_anni("n")
+            await msg.reply_text(("Stagione non disponibile. " if len(context.args) > 1 else "") + t, parse_mode="HTML",
+                                 reply_markup=kb)
+            return
+        modo = f"anno:{s}"
+    if not hol.valido(modo):
         t, kb = scheda("hol", uid, _gruppo(msg))
         await msg.reply_text(t, parse_mode="HTML", reply_markup=kb)
         return
@@ -274,11 +307,82 @@ async def cmd_hol(update, context):
         await msg.reply_text(err)
 
 
+# ── media di un anno (v8.10.0, Luca 09/12): la stagione coi bottoni, prima il decennio poi l'anno ────────────────
+# hol:y:DOVE (i decenni) e hol:y:DOVE:DECENNIO (le stagioni); DOVE: n partita, s sfida, c classifica (hol:k:STAGIONE)
+
+def _anno_caso(modo: str) -> str:
+    if modo == "anno:caso":
+        import random
+        ss = hol.stagioni_anno()
+        return f"anno:{random.choice(ss)}" if ss else "anno"
+    return modo
+
+
+def _decennio(s: int) -> int:
+    return (int(s) - 1) // 10 * 10
+
+
+def testo_anni(dove: str, dec: int | None = None) -> tuple[str, InlineKeyboardMarkup]:
+    ss = hol.stagioni_anno()
+    cosa = {"n": "per la partita", "s": "per la sfida", "c": "di cui vedere la classifica"}[dove]
+    if dec is None:
+        decenni = sorted({_decennio(s) for s in ss})
+        bott = [B(f"{d}-{str(d + 9)[-2:]}", callback_data=f"hol:y:{dove}:{d}") for d in decenni]
+        righe = [bott[i:i + 3] for i in range(0, len(bott), 3)]
+        if dove != "c":
+            righe.append([B("🎲 A caso", callback_data="hol:n:anno:caso" if dove == "n" else "qf:s:hol:anno:caso")])
+        return f"📅 <b>Quale stagione?</b> ({cosa})", InlineKeyboardMarkup(righe)
+    anni = [s for s in ss if _decennio(s) == dec]
+    def cb(s):
+        return {"n": f"hol:n:anno:{s}", "s": f"qf:s:hol:anno:{s}", "c": f"hol:k:{s}"}[dove]
+    bott = [B(hol.nome_stagione(s), callback_data=cb(s)) for s in anni]
+    righe = [bott[i:i + 4] for i in range(0, len(bott), 4)] + [[B("↩️ Indietro", callback_data=f"hol:y:{dove}")]]
+    return f"📅 <b>Quale stagione?</b> ({cosa}) · {dec}-{str(dec + 9)[-2:]}", InlineKeyboardMarkup(righe)
+
+
+async def _scegli_anno(q, dove: str, dec: int | None = None) -> None:
+    t, kb = testo_anni(dove, dec)
+    if q.message and q.message.photo:                   # dal bottone sotto una card: un messaggio nuovo
+        await q.message.reply_text(t, parse_mode="HTML", reply_markup=kb)
+    else:
+        await q.edit_message_text(t, parse_mode="HTML", reply_markup=kb)
+
+
+def testo_classifica_anno(s: int) -> str:
+    righe = hol.classifica(f"anno:{s}", 20)
+    out = [f"📅 <b>Higher or lower · media di un anno · {hol.nome_stagione(s)}</b>"]
+    if not righe:
+        out.append("Nessun record su questa stagione, per ora.")
+    for i, r in enumerate(righe, 1):
+        out.append(f"{i}. {e(sfide.nome(r['uid'], r['team_id']))} · <b>{r['record']}</b>")
+    return "\n".join(out)
+
+
+async def cmd_classifica_hol_anno(update, context):
+    """/classifica_hol_anno [STAGIONE] (v8.10.0): la classifica di una stagione di «media di un anno»."""
+    msg = update.effective_message
+    s = hol.leggi_stagione(" ".join(context.args)) if context.args else None
+    if s is None or s not in hol.stagioni_anno():
+        t, kb = testo_anni("c")
+        await msg.reply_text(("Stagione non trovata. " if context.args else "") + t, parse_mode="HTML", reply_markup=kb)
+        return
+    await msg.reply_text(testo_classifica_anno(s), parse_mode="HTML")
+
+
 async def cb_hol(update, context):
     q = update.callback_query
     p = q.data.split(":")
     uid = q.from_user.id
     chat = q.message.chat_id
+    if p[1] == "y":                                     # v8.10.0: la scelta della stagione
+        await q.answer()
+        await _scegli_anno(q, p[2], int(p[3]) if len(p) > 3 else None)
+        return
+    if p[1] == "k":
+        await q.answer()
+        await q.edit_message_text(testo_classifica_anno(int(p[2])), parse_mode="HTML",
+                                  reply_markup=InlineKeyboardMarkup([[B("↩️ Altra stagione", callback_data="hol:y:c")]]))
+        return
     prima = _PROSSIMO.get(int(chat), 0.0) if _in_gruppo(chat) else 0.0
     if p[1] in ("n", "r", "a", "p", "c") and _prenota(chat, aspetta=False) is None:
         await q.answer(f"⏳ Nel gruppo un tocco ogni {_cd():g} secondi (limite di Telegram): riprova tra {_attesa(chat)}. "
@@ -288,7 +392,11 @@ async def cb_hol(update, context):
         if p[1] == "n":
             await q.answer()
             _libera(chat, prima)                         # inizia prenota da sé il suo turno
-            err = await inizia(context.bot, chat, uid, p[2])
+            modo = _anno_caso(":".join(p[2:]))           # «anno:2016», «anno:caso» (v8.10.0)
+            if modo == "anno":
+                await _scegli_anno(q, "n")
+                return
+            err = await inizia(context.bot, chat, uid, modo)
             if err:
                 await q.message.reply_text(err)
             return
@@ -410,7 +518,7 @@ def _lancia(coro) -> None:
 def _testo_lobby(s: dict) -> str:
     g = GIOCHI[s["gioco"]]
     return (f"⚔️ <b>{e(sfide.nome(s['uid1'], s['team1']))}</b> lancia una sfida 1 contro 1\n"
-            f"{g.EMOJI} {e(g.NOME)} · {e(g.MODI[s['modo']])}\n\n"
+            f"{g.EMOJI} {e(g.NOME)} · {e(_lbl(g, s['modo']))}\n\n"
             f"Il primo GM che accetta gioca contro di lui, qui nel gruppo: stessi giocatori, {sfide.secondi():g} secondi "
             f"a round, si va avanti quando avete risposto tutti e due. Scade tra {max(1, round(sfide.lobby() / 60))} minuti.")
 
@@ -567,7 +675,7 @@ async def cb_sfida(update, context):
             g = GIOCHI[s["gioco"]]
             await _nel_turno(s["chat_id"])
             await q.edit_message_text(f"⚔️ <b>{e(n1)}</b> contro <b>{e(n2)}</b> · {g.EMOJI} {e(g.NOME)} · "
-                                      f"{e(g.MODI[s['modo']])}\nSi gioca qui sotto!", parse_mode="HTML")
+                                      f"{e(_lbl(g, s['modo']))}\nSi gioca qui sotto!", parse_mode="HTML")
             await _card(bot, s, _didascalia(s), _kb_round(s), nuova=True)
             _lancia(_orologio(bot, sid, 1))
         elif p[1] == "no":
@@ -1112,7 +1220,10 @@ def testo_impostazioni() -> str:
     for k, v, dove, desc in IMP.tutte():
         righe.append(f"\n<code>{e(k)}</code> = <b>{e(json.dumps(v))}</b> · {icona[dove]}\n<i>{e(desc)}</i>")
     try:
-        conta = " · ".join(f"{e(lbl)}: {len(hol.giocatori(m))}" for m, lbl in hol.MODI.items())
+        conta = " · ".join(f"{e(lbl)}: {len(hol.giocatori(m))}" for m, lbl in hol.MODI.items() if m != "anno")
+        ss = hol.stagioni_anno()
+        if ss:
+            conta += f" · media di un anno: {len(ss)} stagioni ({hol.nome_stagione(ss[0])} – {hol.nome_stagione(ss[-1])})"
         conta2 = " · ".join(f"{e(PL.etichetta_modo(m))}: {len(PL.giocatori(m))}" for m in PL.MODI)
         righe.append(f"\n<b>Giocatori in gioco oggi</b>\nHigher or lower: {conta}\nIndovina il /player: {conta2}")
     except Exception as err:
@@ -1236,14 +1347,16 @@ def testo_guida_player() -> str:
 async def cmd_guida(update, context):
     t = ("🎮 <b>QF Games</b> · guida\n"
          "/giochi — i giochi: scegline uno, poi la modalità\n"
-         "/hol [attuale|picco|media] — Higher or lower subito\n"
+         "/hol [attuale|picco|media|prime|anno] — Higher or lower subito\n/classifica_hol_anno [2015-16] — la classifica di una stagione\n"
          "/indovina [livello] — Indovina il /player subito\n"
          "/classifica_giochi — i record di tutti\n\n"
          "↕️ <b>Higher or lower</b>: il primo giocatore ha il suo valore, il secondo è coperto. Più alto o più basso? "
          "Se indovini il secondo diventa il primo e la serie va avanti, al primo errore finisce; a pari valore vanno "
          "bene tutte e due. <b>Attuale</b>: la fantamedia di quest'anno, tra chi ha giocato almeno una parte delle "
          "partite della sua squadra. <b>Storica</b>: picco in carriera (la stagione migliore) o media in carriera, "
-         "tra i giocatori di ieri e di oggi che sono stati più volte tra i migliori della loro stagione.\n"
+         "tra i giocatori di ieri e di oggi che sono stati più volte tra i migliori della loro stagione. <b>Prime</b>: la "
+         "media migliore su 6 stagioni consecutive, tra chi ha almeno 10 stagioni. <b>Media di un anno</b>: scegli una "
+         "stagione e si gioca sulla fantamedia di quell'anno; in classifica il record migliore con la sua stagione.\n"
          "Si gioca in privato e anche nel gruppo; nel gruppo una partita alla volta per tutti, di qualsiasi gioco (da solo o sfida), i "
          "bottoni sono di chi l'ha iniziata.\n\n"
          "⚔️ <b>1 contro 1</b> (solo nel gruppo): dalla scheda del gioco, «⚔️ 1 contro 1» accanto alla modalità. Il primo "
@@ -1257,7 +1370,7 @@ async def cmd_guida(update, context):
 def get_handlers() -> list:
     return [CommandHandler(["start", "giochi"], cmd_giochi), CommandHandler("classifica_giochi", cmd_classifica),
             CommandHandler("stats_giochi", cmd_stats_giochi),
-            CommandHandler("hol", cmd_hol), CommandHandler("guida", cmd_guida),
+            CommandHandler("hol", cmd_hol), CommandHandler("classifica_hol_anno", cmd_classifica_hol_anno), CommandHandler("guida", cmd_guida),
             CommandHandler("dev_giochi", cmd_dev_giochi), CommandHandler("admin_partite", cmd_admin_partite), CommandHandler("dev_giochi_imposta", cmd_dev_giochi_imposta),
             CallbackQueryHandler(cb_menu, pattern=r"^qf:"), CallbackQueryHandler(cb_hol, pattern=r"^hol:"),
             CallbackQueryHandler(cb_sfida, pattern=r"^sf:"),

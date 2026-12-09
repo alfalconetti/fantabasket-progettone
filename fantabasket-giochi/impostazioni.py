@@ -39,6 +39,12 @@ DEFAULT = {
     "hol.storica.fasce": ([[2005, 30], [2015, 50], [2020, 100], [9999, 150]], "fasce",
                           "Higher or lower, storica: [ultima stagione della fascia (anno di fine), top N]: fino al "
                           "2004-05 top 30, poi fino al 2014-15 top 50, fino al 2019-20 top 100, dopo top 150"),
+    "hol.prime.stagioni": (6, "intero1", "Higher or lower, prime (v8.10.0): quante stagioni consecutive fanno il prime"),
+    "hol.prime.min_carriera": (10, "intero1", "Higher or lower, prime: quante stagioni in carriera servono per entrare"),
+    "hol.anno.top": (80, "intero1", "Higher or lower, media di un anno (v8.10.0): i primi N della stagione per fantamedia "
+                                    "(con almeno hol.storica.soglia_partite delle partite)"),
+    "hol.anno.min_giocatori": (40, "intero1", "Higher or lower, media di un anno: le stagioni con almeno tanti giocatori "
+                                              "si possono scegliere"),
     "hol.visti": (40, "intero0", "Higher or lower: quanti giocatori già usciti non tornano nella stessa partita"),
     "hol.gruppo_inattiva": (120, "secondi", "Higher or lower nel gruppo (una partita alla volta): dopo quanti secondi "
                                             "senza mosse una partita da solo non blocca più gli altri (e si chiude)"),

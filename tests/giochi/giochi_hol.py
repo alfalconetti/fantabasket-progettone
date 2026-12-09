@@ -78,6 +78,95 @@ IMP.imposta("hol.storica.min_stagioni", "default", 900)
 ok(IMP.get("hol.storica.min_stagioni") == 2 and IMP.get("hol.attuale.soglia_partite") == 0.2 and any(c == "json" for _k, _v, c, _d in IMP.tutte()),
    "impostazioni: «default» toglie la chiave dal file; tutte() dice cosa sta nel file")
 
+import sfide
+# ── v8.10.0 (Luca, 09/12): prime (6 stagioni consecutive, almeno 10 in carriera) e media di un anno ──
+for i, s_ in enumerate(range(1980, 1991)):          # 11 stagioni: il prime dal 1982-83 al 1987-88 (fantamedia 60)
+    bref("Gioco Prime", s_, 80, 120 if 1983 <= s_ <= 1988 else 40)
+for s_ in range(1980, 1989):                        # 9 stagioni: niente prime
+    bref("Gioco Corto", s_, 80, 160)
+hol.svuota()
+pr = hol.giocatori("prime")
+x = pr.get("gioco prime")
+ok(x and x["v"] == 60.0 and x["dettaglio"] == "Prime 1982-83 → 1987-88 · 480 partite" and x["coperto"] == "il suo prime di 6 stagioni"
+   and "gioco corto" not in pr and "gioco corto" in hol.giocatori("media"),
+   f"prime: le 6 stagioni consecutive migliori; chi ha meno di 10 stagioni non entra ({x})")
+IMP.imposta("hol.prime.stagioni", "3", 900)
+ok(hol.giocatori("prime")["gioco prime"]["dettaglio"].startswith("Prime 1982-83 → 1984-85"), "prime: quante stagioni si imposta")
+IMP.imposta("hol.prime.stagioni", "default", 900)
+ok(hol.etichetta("prime") == "Storica · prime (6 stagioni)" and "prime di Gioco" in hol.domanda("prime", "Gioco Prime")
+   and not hol.femminile("prime") and "10 stagioni in carriera" in hol.fonte("prime"), "prime: etichetta, domanda, fonte")
+for t, atteso in (("1990-91", 1991), ("90-91", 1991), ("1991", 1991), ("2015/16", 2016), ("1990-92", None), ("boh", None)):
+    ok(hol.leggi_stagione(t) == atteso, f"la stagione scritta: «{t}» → {atteso}")
+IMP.imposta("hol.anno.min_giocatori", "3", 900)
+IMP.imposta("hol.anno.top", "3", 900)
+ss = hol.stagioni_anno()
+ok(1991 in ss and 1990 in ss and (int(S) + 1) not in ss, f"le stagioni da scegliere: con abbastanza giocatori, mai quella in corso ({ss[-3:]})")
+an = hol.giocatori("anno:1991")
+gg = {k for k in an if k.startswith("gioco ")}
+ok(gg == {"gioco alfa", "gioco beta", "gioco delta"} and an["gioco alfa"]["v"] == 52.0
+   and an["gioco alfa"]["sotto"] == "CHI · 1990-91" and an["gioco alfa"]["dettaglio"] == "82 partite",
+   f"media di un anno: i primi della stagione con abbastanza partite (Gamma 10 su 82 no) ({gg})")
+ok(hol.valido("anno:1991") and not hol.valido("anno") and not hol.valido("anno:1850") and hol.valido("prime")
+   and not hol.valido("prime:3"), "le modalità valide: «anno» solo con una stagione che c'è")
+try:
+    hol.nuova(GM, "team01", "anno", 5); _e = None
+except hol.Errore as err:
+    _e = str(err)
+ok(_e and "Stagione" in _e, "«anno» senza stagione: no")
+pa = hol.nuova(GM, "team01", "anno:1991", 5)
+d = hol.carta(pa)
+ok(d["modo"] == "Storica · media di un anno · 1990-91" and "fantamedia 1990-91 più alta" in d["domanda"]
+   and "stagione 1990-91" in d["fonte"], f"la card: la stagione nel titolo e nella domanda ({d['domanda']})")
+db.q("UPDATE giochi_partite SET stato = 'finita' WHERE id = %s", (pa["id"],))
+hol._segna_record(GM, "team01", "anno:1991", 5); hol._segna_record(GM, "team01", "anno:1990", 7)
+hol._segna_record(GM2, "team02", "anno:1991", 6)
+c = [(r["uid"], r["record"], r["stagione"]) for r in hol.classifica("anno")]
+ok(c[:2] == [(GM, 7, 1990), (GM2, 6, 1991)], f"classifica unica: il migliore di ognuno con la sua stagione ({c})")
+ok([(r["uid"], r["record"]) for r in hol.classifica("anno:1991")] == [(GM2, 6), (GM, 5)], "la classifica di una stagione")
+ok(hol.record(GM, "anno") == 7 and hol.record_testo(GM, "anno") == "7 (1989-90)" and hol.record(GM, "anno:1991") == 5,
+   "il record: il migliore, con la stagione nella scheda")
+tc = H.testo_classifiche()
+ok("<b>7</b> · 1989-90" in tc and "/classifica_hol_anno" in tc, "/classifica_giochi: la stagione accanto al record")
+t_, kb_ = H.testo_anni("n")
+cbs = [b.callback_data for r in kb_.inline_keyboard for b in r]
+ok("hol:y:n:1980" in cbs and "hol:y:n:1990" in cbs and "hol:n:anno:caso" in cbs, f"la scelta: i decenni e 🎲 a caso ({cbs})")
+t_, kb_ = H.testo_anni("c", 1990)
+cbs = [b.callback_data for r in kb_.inline_keyboard for b in r]
+ok("hol:k:1991" in cbs and "hol:k:1990" not in cbs and cbs[-1] == "hol:y:c" and "🎲" not in str(kb_),
+   "le stagioni del decennio (1990-91 nei '90), Indietro; per la classifica niente «a caso»")
+t_, kb_ = H.testo_anni("s", 1990)
+ok("qf:s:hol:anno:1991" in [b.callback_data for r in kb_.inline_keyboard for b in r], "per la sfida: lancia la sfida su quella stagione")
+class M_:
+    def __init__(s): s.out = []
+    async def reply_text(s, t, **k): s.out.append((t, k.get("reply_markup")))
+def cmd_(f, args):
+    m = M_()
+    asyncio.run(f(types.SimpleNamespace(effective_message=m, effective_user=types.SimpleNamespace(id=GM2)),
+                  types.SimpleNamespace(args=args, bot=None)))
+    return m.out
+o = cmd_(H.cmd_classifica_hol_anno, ["1990-91"])
+ok("1990-91" in o[0][0] and o[0][0].index("Beta") < o[0][0].index("Alfa"), "/classifica_hol_anno 1990-91")
+o = cmd_(H.cmd_classifica_hol_anno, [])
+ok("Quale stagione" in o[0][0] and o[0][1], "/classifica_hol_anno senza stagione: i bottoni")
+o = cmd_(H.cmd_classifica_hol_anno, ["1850"])
+ok(o[0][0].startswith("Stagione non trovata"), "stagione che non c'è")
+sch, kbs = H.scheda("hol", GM, True)
+cbs = [b.callback_data for r in kbs.inline_keyboard for b in r]
+ok("hol:y:n" in cbs and "hol:y:s" in cbs and "hol:n:prime" in cbs and "record <b>7 (1989-90)</b>" in sch,
+   "la scheda: prime e media di un anno (la stagione prima), il record con la stagione")
+db.q("DELETE FROM giochi_record WHERE modo LIKE 'anno:%%'")
+s_ = sfide.apri("hol", "anno:1991", GM, "team01", -1009)
+ok(s_["modo"] == "anno:1991" and "1990-91" in H._testo_lobby(s_), "la sfida su una stagione: nel messaggio")
+sfide.ritira(s_["id"], GM)
+try:
+    sfide.apri("hol", "anno", GM, "team01", -1009); _e = None
+except sfide.Errore as err:
+    _e = str(err)
+ok(_e, "sfida su «anno» senza stagione: no")
+IMP.imposta("hol.anno.min_giocatori", "default", 900); IMP.imposta("hol.anno.top", "default", 900)
+db.q("DELETE FROM bref_stats WHERE nome_bref IN ('Gioco Prime', 'Gioco Corto')")
+hol.svuota()
+
 # ── attuale: la stagione in corso dai tabellini ESPN ──
 ora = datetime.now(timezone.utc)
 for i in range(10):
@@ -224,7 +313,7 @@ ok(H.pezzi("corto") == ["corto"] and all(len(x) <= 50 for x in H.pezzi("\n".join
 ok(H.chi_gioca(GM) == (True, "team01") and H.chi_gioca(900) == (True, None) and H.chi_gioca(555) == (False, None),
    "giocano i GM e il dev; gli altri no")
 c = comandi.liste_comandi()
-ok({x.command for x in c["gm"]} == {"giochi", "hol", "indovina", "classifica_giochi", "stats_giochi", "guida"} and "dev_giochi_imposta" in {x.command for x in c["dev"]},
+ok({x.command for x in c["gm"]} == {"giochi", "hol", "classifica_hol_anno", "indovina", "classifica_giochi", "stats_giochi", "guida"} and "dev_giochi_imposta" in {x.command for x in c["dev"]},
    "i comandi dei GM e del dev")
 
 
@@ -379,6 +468,11 @@ ok(d["singola"] and d["partite"][0]["id"] == codici.di_partita(ps) and d["partit
    and "nel gruppo" in d["partite"][0]["sotto"], f"lo storico di una partita: le mani coi valori e le pause {r}")
 png = storico.crea(d)
 ok(png[:4] == b"\x89PNG" and int.from_bytes(png[16:20], "big") > 1200, "una partita sola: un'immagine grande")
+import statistiche as _ST
+_atteso = storico.durata(_ST._durata_partita(ps, _m))
+ok(d["partite"][0]["durata"] == _atteso and all("durata" in x for x in d["partite"]),
+   f"v8.10.0: la durata della partita in alto a destra, come /stats_giochi ({_atteso})")
+ok([storico.durata(x) for x in (45, 192, 3900)] == ["45 s", "3 min 12 s", "1 h 05 min"], "la durata scritta")
 db.q("INSERT INTO giochi_mosse (gioco, modo, tipo, ident, uid, bersaglio, risposta, giusto) VALUES ('hol', 'attuale', 'partita', %s, %s, 'gq2', 'su', TRUE)", (ps2["id"], GM2))
 d2 = storico.dati(storico.leggi_filtri([codici.di_partita(ps2)]))
 ok(d2["partite"][0]["righe"][0][1:5] == ["—", "vs", "Gioco Due", "—"], f"le mosse di prima della v8.6.0: il primo non c'è, il secondo dal nome {d2['partite'][0]['righe'][0]}")

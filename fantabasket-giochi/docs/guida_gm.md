@@ -7,7 +7,8 @@ Il bot dei giochi della lega. Ci giocano solo i 24 GM, in privato col bot e anch
 | Comando | Cosa fa |
 |---|---|
 | `/giochi` | il menu: scegli il gioco, poi la modalità |
-| `/hol [modalità]` | Higher or lower subito (`attuale`, `picco`, `media`; senza, `attuale`) |
+| `/hol [modalità]` | Higher or lower subito (`attuale`, `picco`, `media`, `prime`, `anno 2015-16`; senza, la scheda) |
+| `/classifica_hol_anno [stagione]` | Higher or lower, media di un anno: la classifica di una stagione (senza, la scegli coi bottoni) |
 | `/indovina [livello]` | Indovina il /player (`facile`, `medio`, `difficile`, `impossibile`; senza, la scheda coi livelli) |
 | `/classifica_giochi` | i record di tutti, per gioco e modalità, e le sfide 1 contro 1 |
 | 📋 Recap (a fine partita) | l'immagine della partita mano per mano, per rivederla subito: la chiede chi ha giocato, una volta |
@@ -27,6 +28,8 @@ Due giocatori: il primo col suo valore, il secondo coperto. Il valore del second
 - **Attuale**: la fantamedia di questa stagione, tra chi ha giocato almeno il 20% delle partite della sua squadra NBA.
 - **Storica · picco**: la stagione migliore in carriera (fantamedia di quella stagione, con almeno il 20% delle partite).
 - **Storica · media**: la fantamedia di tutta la carriera, pesata sulle partite.
+- **Storica · prime**: la media migliore su 6 stagioni di fila, pesata sulle partite, tra chi ha almeno 10 stagioni in carriera. Sulla card gli anni del prime.
+- **Storica · media di un anno**: scegli una stagione (prima il decennio, poi l'anno, o 🎲 a caso) e si gioca sulla fantamedia di quella stagione, tra i migliori di quell'anno. Il record è per stagione: in classifica c'è il tuo migliore con la sua stagione accanto; la classifica di una stagione con `/classifica_hol_anno 2015-16`. Nel 1 contro 1 la stagione la sceglie chi lancia la sfida.
 
 Nella storica ci sono i giocatori di ieri e di oggi (dati Basketball-Reference dal 1979-80 all'ultima stagione finita: **la stagione in corso non conta**) che sono stati
 **almeno 2 volte tra i migliori della loro stagione** per fantamedia: top 30 fino al 2004-05, top 50 fino al

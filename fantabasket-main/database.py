@@ -349,6 +349,10 @@ def _migra_stagioni() -> None:
     _q("""CREATE TABLE IF NOT EXISTS migrazioni (
             nome     TEXT PRIMARY KEY,
             eseguita TIMESTAMPTZ NOT NULL DEFAULT NOW())""")
+    # v8.10.0 (Luca, 08/12): le versioni già annunciate sul canale log del main (rilasci.py)
+    _q("""CREATE TABLE IF NOT EXISTS rilasci_annunciati (
+            versione TEXT PRIMARY KEY,
+            quando   TIMESTAMPTZ NOT NULL DEFAULT NOW())""")
     # dichiarazioni RFA: una per squadra e stagione; nelle trade decade prima delle aste RFA,
     # segue il giocatore con le aste aperte (settings.rfa_perso_in_trade)
     _q("""CREATE TABLE IF NOT EXISTS rfa_dichiarati (

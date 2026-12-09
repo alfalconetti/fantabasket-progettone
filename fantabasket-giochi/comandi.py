@@ -10,7 +10,8 @@ logger = logging.getLogger(__name__)
 
 def liste_comandi() -> dict:
     gm = [BotCommand("giochi", "I giochi della lega"),
-          BotCommand("hol", "Higher or lower [attuale|picco|media]"),
+          BotCommand("hol", "Higher or lower [attuale|picco|media|prime|anno]"),
+          BotCommand("classifica_hol_anno", "Higher or lower: classifica di una stagione [2015-16]"),
           BotCommand("indovina", "Indovina il /player [facile|medio|difficile|impossibile]"),
           BotCommand("classifica_giochi", "Record e sfide 1 contro 1"),
           BotCommand("stats_giochi", "Le tue statistiche (o di un altro: [SQUADRA o GM])"),

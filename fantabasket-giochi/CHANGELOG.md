@@ -117,3 +117,8 @@
 
 - **GM doppi per persona** (Luca, 08/12: «per i GM doppi contare per persona»): due GM della stessa squadra giocano ognuno per sé. Prima le classifiche di Higher or lower e Indovina avevano due righe con lo stesso nome, la classifica delle sfide e /stats_giochi sommavano i due. Ora tutto è per persona e, quando nella squadra giocano tutti e due, il nome è «Squadra (Nome)» (il nome Telegram), nelle card, nelle classifiche, nelle sfide e in /admin_partite. `/stats_giochi SQUADRA` dà i due GM uno per uno, `/stats_giochi Nome` solo lui. Due GM della stessa squadra non possono sfidarsi (prima la sfida contava come vinta e persa dalla stessa squadra).
 - Il menu da admin si aggiorna una volta al giorno (chi diventa o non è più admin, dal bot principale).
+
+## v25 (2026-12-09, progettone v8.10.0)
+
+- **Higher or lower: due modalità nuove** (Luca, 09/12). **Storica · prime**: la media migliore su 6 stagioni consecutive, pesata sulle partite, tra chi ha almeno 10 stagioni in carriera. **Storica · media di un anno**: si sceglie la stagione coi bottoni (decennio, poi anno, o 🎲 a caso) e si gioca sulla fantamedia di quell'anno; il record è per stagione, la classifica una sola col migliore di ognuno e la sua stagione accanto; `/classifica_hol_anno [2015-16]` la classifica di una stagione. Anche nel 1 contro 1 (la stagione la sceglie chi sfida). Impostazioni `hol.prime.stagioni`, `hol.prime.min_carriera`, `hol.anno.top`, `hol.anno.min_giocatori`.
+- **/admin_partite**: la durata di ogni partita in alto a destra (il tempo effettivo, come /stats_giochi).

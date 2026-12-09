@@ -10,7 +10,13 @@ Modalità:
 - picco e media (la «storica»): il picco in carriera (la stagione migliore tra quelle con almeno
   `hol.storica.soglia_partite` delle partite di quella stagione) e la media in carriera (pesata sulle partite), da
   Basketball-Reference (dal 1979-80, la stagione in corso compresa), tra i giocatori di ieri e di oggi con almeno
-  `hol.storica.min_stagioni` stagioni nella top N per fantamedia dell'anno, N secondo `hol.storica.fasce`.
+  `hol.storica.min_stagioni` stagioni nella top N per fantamedia dell'anno, N secondo `hol.storica.fasce`;
+- prime (v8.10.0, Luca 09/12): la media migliore su `hol.prime.stagioni` (6) stagioni consecutive della carriera,
+  pesata sulle partite, tra quelli della storica con almeno `hol.prime.min_carriera` (10) stagioni;
+- anno (v8.10.0): la fantamedia di una stagione scelta da chi gioca (modo «anno:2016» = 2015-16), tra i primi
+  `hol.anno.top` dell'anno con almeno `hol.storica.soglia_partite` delle partite. Il record è per stagione (modo
+  «anno:2016»); la classifica di /giochi ha il migliore di ognuno con la sua stagione, /classifica_hol_anno quella di
+  una stagione.
 Le partite di una stagione sono quelle di chi ne ha giocate di più quell'anno (le partite di una squadra).
 
 Ogni partita ha un seme: la sequenza dei giocatori viene da lì (random.Random(seme:passo)).
@@ -41,8 +47,51 @@ EMOJI = "↕️"
 DESCRIZIONE = ("Due giocatori: il primo col suo valore, il secondo coperto. Ha il valore più alto o più basso? "
                "Se indovini il secondo diventa il primo e la serie va avanti; al primo errore finisce.")
 MODI = {"attuale": "Attuale · fantamedia di quest'anno", "picco": "Storica · picco in carriera",
-        "media": "Storica · media in carriera"}
-FEMMINILE = {"attuale": True, "picco": False, "media": True}      # «più alta» / «più alto»
+        "media": "Storica · media in carriera", "prime": "Storica · prime", "anno": "Storica · media di un anno"}
+FEMMINILE = {"attuale": True, "picco": False, "media": True, "prime": False, "anno": True}   # «più alta» / «più alto»
+
+
+def base(modo: str) -> str:
+    """La modalità senza la stagione: «anno:2016» → «anno»."""
+    return (modo or "").split(":")[0]
+
+
+def femminile(modo: str) -> bool:
+    return FEMMINILE.get(base(modo), True)
+
+
+def stagione_di(modo: str) -> int | None:
+    """«anno:2016» → 2016 (Basketball-Reference: 2016 = 2015-16), se no None."""
+    p = (modo or "").split(":")
+    return int(p[1]) if base(modo) == "anno" and len(p) == 2 and p[1].isdigit() else None
+
+
+def nome_stagione(s: int) -> str:
+    return f"{int(s) - 1}-{str(int(s))[-2:]}"
+
+
+def leggi_stagione(t: str) -> int | None:
+    """«2015-16», «2015/16», «2016», «15-16» → 2016 (l'anno in cui finisce), se no None."""
+    import re
+    t = (t or "").strip()
+    m = re.fullmatch(r"(\d{2}|\d{4})\s*[-/]\s*(\d{2}|\d{4})", t)
+    if m:
+        fine = int(m[2])
+        inizio = int(m[1])
+        inizio = inizio if inizio > 99 else (1900 + inizio if inizio >= 50 else 2000 + inizio)
+        return inizio + 1 if (fine % 100) == ((inizio + 1) % 100) else None
+    if re.fullmatch(r"\d{4}", t):
+        return int(t)
+    return None
+
+
+def valido(modo: str) -> bool:
+    """Si può giocare: le modalità di MODI, ma «anno» solo con la stagione («anno:2016») e se c'è."""
+    if base(modo) not in MODI:
+        return False
+    if base(modo) == "anno":
+        return stagione_di(modo) in stagioni_anno()
+    return ":" not in modo
 def visti_max() -> int:
     """Quanti giocatori già usciti non tornano nella stessa partita (impostazione hol.visti)."""
     return int(IMP.get("hol.visti"))
@@ -92,7 +141,11 @@ def etichetta(modo: str) -> str:
     if modo == "attuale":
         s = int(config.stagione())
         return f"Attuale · fantamedia {s}-{str(s + 1)[-2:]}"
-    return MODI[modo]
+    if base(modo) == "prime":
+        return f"Storica · prime ({int(IMP.get('hol.prime.stagioni'))} stagioni)"
+    if stagione_di(modo):
+        return f"Storica · media di un anno · {nome_stagione(stagione_di(modo))}"
+    return MODI.get(base(modo), modo)
 
 
 # ── i giocatori in gioco ───────────────────────────────────────────────────────
@@ -104,8 +157,62 @@ def giocatori(modo: str) -> dict[str, dict]:
     if k not in _CACHE:
         for vecchia in [x for x in _CACHE if x[0] == modo]:
             del _CACHE[vecchia]
-        _CACHE[k] = _attuale() if modo == "attuale" else _storica(modo)
+        _CACHE[k] = (_attuale() if modo == "attuale" else _anno(stagione_di(modo)) if stagione_di(modo)
+                     else {} if base(modo) == "anno" else _storica(modo))
     return _CACHE[k]
+
+
+def _bref() -> dict:
+    """stagioni_bref() una volta per stagione (per le modalità storiche, che la rileggono tutte)."""
+    k = ("_bref", config.stagione())
+    if k not in _CACHE:
+        for vecchia in [x for x in _CACHE if x[0] == "_bref"]:
+            del _CACHE[vecchia]
+        _CACHE[k] = stagioni_bref()
+    return _CACHE[k]
+
+
+def _partite_stagione(st: dict) -> dict[int, int]:
+    maxg: dict[int, int] = {}
+    for (s, _n), x in st.items():
+        maxg[s] = max(maxg.get(s, 0), x["g"])
+    return maxg
+
+
+def _pool_anno(st: dict, s: int) -> list[tuple[str, dict]]:
+    """I primi hol.anno.top della stagione s per fantamedia, con almeno hol.storica.soglia_partite delle partite."""
+    soglia = float(IMP.get("hol.storica.soglia_partite"))
+    maxg = _partite_stagione(st).get(s, 0)
+    righe = [(n, x) for (ss, n), x in st.items() if ss == s and maxg and x["g"] >= soglia * maxg]
+    righe.sort(key=lambda t: (-t[1]["fm"], t[0]))
+    return righe[:int(IMP.get("hol.anno.top"))]
+
+
+def stagioni_anno() -> list[int]:
+    """Le stagioni che si possono scegliere: con almeno hol.anno.min_giocatori giocatori."""
+    k = ("_stagioni_anno", config.stagione())
+    if k not in _CACHE:
+        for vecchia in [x for x in _CACHE if x[0] == "_stagioni_anno"]:
+            del _CACHE[vecchia]
+        st = _bref()
+        minimo = int(IMP.get("hol.anno.min_giocatori"))
+        _CACHE[k] = sorted(s for s in {s for s, _n in st} if len(_pool_anno(st, s)) >= minimo)
+    return _CACHE[k]
+
+
+def _anno(s: int) -> dict[str, dict]:
+    st = _bref()
+    anag = {r["n"]: r for r in db.q("""SELECT lower(nome_bref) AS n, nome_common, espn_id FROM giocatori
+                                       WHERE nome_bref IS NOT NULL""", many=True) or []}
+    out = {}
+    lbl = nome_stagione(s)
+    for n, x in _pool_anno(st, s):
+        a = anag.get(n) or {}
+        nome = a.get("nome_common") or x["nome"]
+        out[n] = {"k": n, "nome": nome, "iniziali": _iniziali(nome), "foto": _foto(a.get("espn_id")),
+                  "sotto": " · ".join(t for t in (x["team"], lbl) if t), "v": x["fm"], "valore": _num(x["fm"]),
+                  "dettaglio": f"{x['g']} partite", "coperto": lbl}
+    return out
 
 
 def _iniziali(nome: str) -> str:
@@ -202,7 +309,7 @@ def ammessi_storica(st: dict) -> tuple[set[str], dict[int, int]]:
 
 
 def _storica(modo: str) -> dict[str, dict]:
-    st = stagioni_bref()
+    st = _bref()
     ammessi, maxg = ammessi_storica(st)
     soglia = float(IMP.get("hol.storica.soglia_partite"))
     anag = {r["n"]: r for r in db.q("""SELECT lower(nome_bref) AS n, nome_common, espn_id FROM giocatori
@@ -218,20 +325,38 @@ def _storica(modo: str) -> dict[str, dict]:
         nome = a.get("nome_common") or cc[-1][1]["nome"]
         primo, ultimo = cc[0][0], cc[-1][0]
         arco = f"{primo - 1}-{ultimo}"                   # stagioni finite: fino all'ultima giocata
-        base = {"k": n, "nome": nome, "iniziali": _iniziali(nome), "foto": _foto(a.get("espn_id")), "sotto": arco}
-        if modo == "picco":
+        sch = {"k": n, "nome": nome, "iniziali": _iniziali(nome), "foto": _foto(a.get("espn_id")), "sotto": arco}
+        if modo == "prime":                            # v8.10.0: le N stagioni consecutive migliori, pesate sulle partite
+            lung, minimo = int(IMP.get("hol.prime.stagioni")), int(IMP.get("hol.prime.min_carriera"))
+            if len(cc) < max(minimo, lung):
+                continue
+            migliore = None
+            for i in range(len(cc) - lung + 1):
+                blocco = cc[i:i + lung]
+                g = sum(x["g"] for _s, x in blocco)
+                if not g:
+                    continue
+                fm = sum(x["fm"] * x["g"] for _s, x in blocco) / g
+                if migliore is None or fm > migliore[0]:
+                    migliore = (fm, blocco[0][0], blocco[-1][0], g)
+            if not migliore:
+                continue
+            fm, da, a_, g = migliore
+            out[n] = {**sch, "v": fm, "valore": _num(fm), "coperto": f"il suo prime di {lung} stagioni",
+                      "dettaglio": f"Prime {nome_stagione(da)} → {nome_stagione(a_)} · " + f"{g:,}".replace(",", ".") + " partite"}
+        elif modo == "picco":
             valide = [(x["fm"], s, x) for s, x in cc if maxg.get(s) and x["g"] >= soglia * maxg[s]]
             if not valide:
                 continue
             fm, s, x = max(valide, key=lambda t: (t[0], -t[1]))
-            out[n] = {**base, "v": fm, "valore": _num(fm), "coperto": "la sua stagione migliore",
+            out[n] = {**sch, "v": fm, "valore": _num(fm), "coperto": "la sua stagione migliore",
                       "dettaglio": f"{s - 1}-{str(s)[-2:]} · {x['team']} · {x['g']} partite"}
         else:
             g = sum(x["g"] for _s, x in cc)
             if not g:
                 continue
             fm = sum(x["fm"] * x["g"] for _s, x in cc) / g
-            out[n] = {**base, "v": fm, "valore": _num(fm), "coperto": f"{len(cc)} stagioni",
+            out[n] = {**sch, "v": fm, "valore": _num(fm), "coperto": f"{len(cc)} stagioni",
                       "dettaglio": f"{g:,}".replace(",", ".") + f" partite in {len(cc)} {'stagione' if len(cc) == 1 else 'stagioni'}"}
     return out
 
@@ -245,6 +370,10 @@ def _scegli(chiavi: list[str], rng: random.Random, escludi: list[str]) -> str:
 
 
 def record(uid: int, modo: str) -> int:
+    if modo == "anno":                                  # v8.10.0: il migliore su tutte le stagioni
+        r = db.q("""SELECT MAX(record) AS record FROM giochi_record WHERE uid = %s AND gioco = %s AND modo LIKE 'anno:%%'""",
+                 (uid, GIOCO), one=True)
+        return int(r["record"]) if r and r["record"] else 0
     r = db.q("SELECT record FROM giochi_record WHERE uid = %s AND gioco = %s AND modo = %s", (uid, GIOCO, modo), one=True)
     return int(r["record"]) if r else 0
 
@@ -261,6 +390,15 @@ def _segna_record(uid: int, team_id: str | None, modo: str, serie: int) -> int:
 segna_record = _segna_record                  # per sfide.py
 
 
+def record_testo(uid: int, modo: str) -> str:
+    """Il record per la scheda: con la stagione per «anno» (v8.10.0)."""
+    if modo == "anno":
+        r = db.q("""SELECT record, split_part(modo, ':', 2)::int AS s FROM giochi_record WHERE uid = %s AND gioco = %s
+                    AND modo LIKE 'anno:%%' AND record > 0 ORDER BY record DESC, quando ASC LIMIT 1""", (uid, GIOCO), one=True)
+        return f"{r['record']} ({nome_stagione(r['s'])})" if r else "0"
+    return str(record(uid, modo))
+
+
 def occupato(chat_id: int | None, uid: int | None = None) -> str | None:
     """Nel gruppo una partita alla volta, di qualsiasi gioco (gruppo.py; v8.3.8 per Higher or lower, v8.3.9 per tutti)."""
     import gruppo
@@ -269,8 +407,8 @@ def occupato(chat_id: int | None, uid: int | None = None) -> str | None:
 
 def nuova(uid: int, team_id: str | None, modo: str, chat_id: int | None, seme: str | None = None) -> dict:
     """Una partita nuova (quella aperta di prima si chiude: una per GM; nel gruppo una alla volta). → la riga."""
-    if modo not in MODI:
-        raise Errore("Modalità sconosciuta.")
+    if not valido(modo):
+        raise Errore("Modalità sconosciuta." if base(modo) != "anno" else "Stagione non disponibile: scegline un'altra.")
     chi_c = occupato(chat_id, uid)
     if chi_c:
         import gruppo
@@ -383,7 +521,7 @@ def rispondi(pid: int, uid: int, verso: str, passo: int | None = None) -> dict:
     rec = _segna_record(uid, q["team_id"], q["modo"], q["serie"]) if q["serie"] else record(uid, q["modo"])
     pari = B["v"] == A["v"]
     if giusto:                                  # v8.4.0 (Luca, 07/12): niente «Avanti», subito la domanda dopo
-        alto, basso = ("più alta", "più bassa") if FEMMINILE[p["modo"]] else ("più alto", "più basso")
+        alto, basso = ("più alta", "più bassa") if femminile(p["modo"]) else ("più alto", "più basso")
         prima = (f"✅ PARI · {B['nome']} aveva lo stesso valore, {B['valore']}" if pari else
                  f"✅ GIUSTO · {B['nome']} era {B['valore']} · {alto if B['v'] > A['v'] else basso}")
         q = _passa(pid)
@@ -452,7 +590,7 @@ def sfida_avanti(modo: str, st: dict, seme: str, passo: int) -> dict:
 def sfida_risposta(modo: str, verso: str | None) -> str:
     if verso is None:
         return "tempo scaduto"
-    alto, basso = ("più alta", "più bassa") if FEMMINILE[modo] else ("più alto", "più basso")
+    alto, basso = ("più alta", "più bassa") if femminile(modo) else ("più alto", "più basso")
     return alto if verso == "su" else basso
 
 
@@ -464,7 +602,7 @@ def sfida_carta(modo: str, st: dict, sfida: dict, nomi: tuple[str, str], rivelat
     if not rivelata:
         d["domanda"] = domanda(modo, B["nome"])
         return d
-    alto, basso = ("più alta", "più bassa") if FEMMINILE[modo] else ("più alto", "più basso")
+    alto, basso = ("più alta", "più bassa") if femminile(modo) else ("più alto", "più basso")
     if B["v"] == A["v"]:
         d.update(esito="giusto", risposta=f"Pari: {B['valore']} tutti e due")
     else:
@@ -482,11 +620,18 @@ def fonte(modo: str) -> str:
     pc = round(float(IMP.get("hol.storica.soglia_partite")) * 100)
     m = IMP.get("hol.storica.min_stagioni")
     s = int(config.stagione())
-    base = (f"Basketball-Reference dal 1979-80 al {s - 1}-{str(s)[-2:]}, senza la stagione in corso · giocatori con almeno "
-            f"{m} stagioni tra i migliori dell'anno")
+    if stagione_di(modo):                                # v8.10.0
+        return (f"Basketball-Reference, stagione {nome_stagione(stagione_di(modo))} · i primi {IMP.get('hol.anno.top')} "
+                f"dell'anno per fantamedia, con almeno il {pc}% delle partite · fantamedia della stagione")
+    if base(modo) == "prime":
+        return (f"Basketball-Reference dal 1979-80 al {s - 1}-{str(s)[-2:]}, senza la stagione in corso · giocatori con "
+                f"almeno {IMP.get('hol.prime.min_carriera')} stagioni in carriera · prime: la media migliore su "
+                f"{IMP.get('hol.prime.stagioni')} stagioni consecutive, pesata sulle partite")
+    testo = (f"Basketball-Reference dal 1979-80 al {s - 1}-{str(s)[-2:]}, senza la stagione in corso · giocatori con almeno "
+             f"{m} stagioni tra i migliori dell'anno")
     if modo == "picco":
-        return base + f" · picco: la stagione migliore con almeno il {pc}% delle partite"
-    return base + " · media in carriera pesata sulle partite"
+        return testo + f" · picco: la stagione migliore con almeno il {pc}% delle partite"
+    return testo + " · media in carriera pesata sulle partite"
 
 
 def domanda(modo: str, nome_b: str) -> str:
@@ -494,11 +639,15 @@ def domanda(modo: str, nome_b: str) -> str:
         return f"{nome_b} ha la fantamedia più alta o più bassa?"
     if modo == "picco":
         return f"Il picco di {nome_b} è più alto o più basso?"
+    if base(modo) == "prime":
+        return f"Il prime di {nome_b} è più alto o più basso?"
+    if stagione_di(modo):
+        return f"{nome_b} ha la fantamedia {nome_stagione(stagione_di(modo))} più alta o più bassa?"
     return f"{nome_b} ha la media in carriera più alta o più bassa?"
 
 
 def bottoni_risposta(modo: str) -> tuple[str, str]:
-    return ("⬆️ Più alta", "⬇️ Più bassa") if FEMMINILE[modo] else ("⬆️ Più alto", "⬇️ Più basso")
+    return ("⬆️ Più alta", "⬇️ Più bassa") if femminile(modo) else ("⬆️ Più alto", "⬇️ Più basso")
 
 
 def _scheda(x: dict) -> dict:
@@ -540,7 +689,7 @@ def carta(p: dict, esito: dict | None = None) -> dict:
         if esito:
             d["prima"] = esito["prima"]
         return d
-    alto, basso = ("più alta", "più bassa") if FEMMINILE[p["modo"]] else ("più alto", "più basso")
+    alto, basso = ("più alta", "più bassa") if femminile(p["modo"]) else ("più alto", "più basso")
     verso = alto if B["v"] > A["v"] else basso
     if esito["pari"]:
         d.update(esito="giusto", risposta=f"Pari: {B['valore']} tutti e due · serie {p['serie']}")
@@ -559,5 +708,13 @@ def immagine(d: dict) -> bytes:
 
 
 def classifica(modo: str, quanti: int = 10) -> list[dict]:
+    """La classifica della modalità. «anno» (v8.10.0): il record migliore di ognuno su tutte le stagioni, con la sua
+    stagione (`stagione`; due uguali: il primo fatto); «anno:2016» quella di una stagione."""
+    if modo == "anno":
+        return db.q("""SELECT * FROM (
+                         SELECT DISTINCT ON (uid) uid, team_id, record, quando, split_part(modo, ':', 2)::int AS stagione
+                         FROM giochi_record WHERE gioco = %s AND modo LIKE 'anno:%%' AND record > 0
+                         ORDER BY uid, record DESC, quando ASC) x
+                       ORDER BY record DESC, quando ASC LIMIT %s""", (GIOCO, quanti), many=True) or []
     return db.q("""SELECT uid, team_id, record, quando FROM giochi_record WHERE gioco = %s AND modo = %s AND record > 0
                    ORDER BY record DESC, quando ASC LIMIT %s""", (GIOCO, modo, quanti), many=True) or []

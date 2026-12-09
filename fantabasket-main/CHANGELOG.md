@@ -2682,3 +2682,14 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 - **Admin della lega dal bot** (Luca, 08/12): `/dev_admin`, `/dev_admin_aggiungi CHI`, `/dev_admin_togli CHI` (CHI: id, squadra o GM come in /roster; squadra con due GM: si sceglie quale), solo il dev, con la conferma. Lo dice nel gruppo admin, nel canale principale e alla persona in privato. I permessi valgono subito in tutti i bot; il menu del bot principale si aggiorna subito, quello degli altri bot una volta al giorno o al riavvio. Il dev non si toglie.
 - **QF Games v24**: i GM doppi della stessa squadra contano per persona (classifiche, sfide, /stats_giochi), con «Squadra (Nome)» quando giocano tutti e due; non si sfidano tra loro.
 - Bot aste v90, loucabot v180, IPanchinari v50: il menu da admin una volta al giorno.
+
+## v8.10.0 (2026-12-09)
+
+- **QF Games v25 · Higher or lower, due modalità nuove** (Luca, 09/12): **prime** (la media migliore su 6 stagioni consecutive, tra chi ha almeno 10 stagioni) e **media di un anno** (si sceglie la stagione; classifica unica col migliore di ognuno e la stagione accanto, `/classifica_hol_anno` per quella di una stagione). In `/admin_partite` la durata di ogni partita in alto a destra.
+- **Annuncio del rilascio sul canale log** (Luca, 08/12): al primo avvio dopo il deploy il bot principale manda la voce del CHANGELOG e, a parte, il messaggio per i GM da inoltrare.
+
+📣 Per i GM:
+> 🎮 **QF Games · Higher or lower, due modalità nuove**
+> • **Storica · prime**: la media migliore su 6 stagioni di fila, tra chi ha giocato almeno 10 stagioni.
+> • **Storica · media di un anno**: scegli tu la stagione (o 🎲 a caso) e si gioca sulla fantamedia di quell'anno. In classifica il tuo record migliore con la stagione accanto; la classifica di una stagione con /classifica_hol_anno 2015-16.
+> Anche nel 1 contro 1. /hol per giocare.

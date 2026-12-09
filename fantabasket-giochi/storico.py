@@ -105,7 +105,7 @@ def _verso(modo: str, r: str | None) -> str:
     if not r:
         return "— tempo"
     from giochi import hol
-    alto, basso = ("più alta", "più bassa") if hol.FEMMINILE.get(modo, True) else ("più alto", "più basso")
+    alto, basso = ("più alta", "più bassa") if hol.femminile(modo) else ("più alto", "più basso")
     return alto if r == "su" else basso
 
 
@@ -223,6 +223,16 @@ def _partite(f: dict) -> tuple[list[dict], list[dict]]:
     return pp, ss
 
 
+def durata(secondi: float) -> str:
+    """La durata di una partita (v8.10.0): «45 s», «3 min 12 s», «1 h 05 min»."""
+    s = int(round(max(0.0, secondi or 0.0)))
+    if s < 60:
+        return f"{s} s"
+    if s < 3600:
+        return f"{s // 60} min {s % 60:02d} s"
+    return f"{s // 3600} h {s % 3600 // 60:02d} min"
+
+
 def _mosse(tipo: str, ids: list[int]) -> dict[int, list[dict]]:
     out: dict[int, list[dict]] = {}
     if ids:
@@ -338,12 +348,15 @@ def dati(f: dict) -> dict:
     mp, ms = _mosse("partita", [int(p["id"]) for p in pp]), _mosse("sfida", [int(s["id"]) for s in ss])
     nomi = _nomi_anagrafica() if any(x["gioco"] == "player" for x in pp + ss) else {}
     voci = []
+    import statistiche as ST                     # v8.10.0 (Luca, 08/12): la durata in alto a destra, come /stats_giochi
     for p in pp:
         mm = mp.get(int(p["id"]), [])
         v = _hol(p, mm) if p["gioco"] == "hol" else _player(p, mm, nomi)
-        voci.append((p["creata"], {"id": codici.di_partita(p), **v}))
+        voci.append((p["creata"], {"id": codici.di_partita(p), **v, "durata": durata(ST._durata_partita(p, mm))}))
     for s in ss:
-        voci.append((s["creata"], {"id": codici.di_sfida(s), **_sfida(s, ms.get(int(s["id"]), []), nomi)}))
+        m_ = ms.get(int(s["id"]), [])
+        voci.append((s["creata"], {"id": codici.di_sfida(s), **_sfida(s, m_, nomi),
+                                   "durata": durata(ST._durata_sfida(s, m_[0]["quando"] if m_ else None))}))
     voci.sort(key=lambda x: x[0])
     partite = [v for _, v in voci]
     def con(v, n):
