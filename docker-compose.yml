@@ -137,12 +137,13 @@ services:
       BOT_TOKEN_FILE: /run/secrets/bot_token_giochi
       GLOBALS_PATH: /config/globals.json
       TEAMS_PATH: /config/teams.json
-      DATABASE_URL: postgresql://fantabasket@postgres/fantabasket
-      PG_PASSWORD_FILE: /run/secrets/pg_password
+      # v8.11.0: utente suo (fantabasket-giochi/setup_db.sql, eseguito da deploy.sh): scrive solo le tabelle giochi_*
+      DATABASE_URL: postgresql://giochi@postgres/fantabasket
+      PG_PASSWORD_FILE: /run/secrets/pg_password_giochi
       FOTO_DIR: /foto                                 # le foto ESPN le scarica loucabot: qui solo lettura
     secrets:
       - bot_token_giochi
-      - pg_password
+      - pg_password_giochi
     volumes:
       - ./config:/config:ro
       - ./config/giochi:/config/giochi                 # v8.3.0: le impostazioni dei giochi, che /dev_giochi_imposta scrive
@@ -229,6 +230,8 @@ secrets:
     file: ./secrets/bot_token_klra.txt
   bot_token_giochi:
     file: ./secrets/bot_token_giochi.txt
+  pg_password_giochi:                               # v8.11.0: la crea deploy.sh se manca
+    file: ./secrets/pg_password_giochi.txt
   pg_password_klra:
     file: ./secrets/pg_password_klra.txt
   gas_token:

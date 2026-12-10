@@ -50,7 +50,7 @@ Legenda: ✅ c'è · 🟡 in parte · ❌ manca · ❔ da verificare nel codice 
 | Giornata convalidata | ✅ `/ricalcola N` e di nuovo la convalida (verificato il 27/11) | ✅ | classifica, playoff, Cup, foglio | — |
 | Quintetto / panchina | ✅ per conto (`/quintetto_admin`, `/panchina_admin`) | ✅ | calcolo, controlli | — |
 | Controllo di una formazione | ✅ tolto | — | foglio di controllo | — |
-| Seed dei playoff | 🟡 `/set_seed` solo prima del blocco | 🟡 | tabellone | dopo il blocco: correzione admin |
+| Seed dei playoff | ✅ `/set_seed`; dopo il blocco con conferma (v8.11.0) | ✅ | tabellone, serie e P1, classifica finale, canale | dopo il blocco solo tra squadre già ai playoff e prima della P1 |
 | Calendario importato | 🟡 si reimporta | — | giornate | — |
 
 ## Lega e impostazioni
@@ -68,7 +68,7 @@ Legenda: ✅ c'è · 🟡 in parte · ❌ manca · ❔ da verificare nel codice 
 1. ~~Annulla taglio e annulla/correggi firma registrata~~ fatti nella v7.20.2: i movimenti sbagliati si cancellano (non si aggiungono movimenti contrari), così carriera, roster alla data e `/team_diff` non mostrano cose mai avvenute; nel registro delle azioni resta tutto.
 2. ~~Annulla decadimento~~ fatto nella v7.38.0, con il ritiro dei free agent.
 3. ~~Annulla DPE, attivazione diritti, cambio ruolo~~ fatti nella v7.38.0, con il rinnovo rookie; tutto in /admin_menu → ↩️ Annulla azioni.
-4. ~~Verificare i ❔~~ fatto il 27/11; ~~firma da asta~~ fatta nella v7.38.0 (si riapre l'asta, Luca 27/11); il ruolo assegnato dal sistema si corregge già col cambio forzato. Resta solo il **seed dei playoff dopo il blocco** (a tabellone partito: probabilmente non serve mai).
+4. ~~Verificare i ❔~~ fatto il 27/11; ~~firma da asta~~ fatta nella v7.38.0 (si riapre l'asta, Luca 27/11); il ruolo assegnato dal sistema si corregge già col cambio forzato. ~~Resta solo il **seed dei playoff dopo il blocco**~~ fatto nella v8.11.0 (con la conferma di un admin, prima della P1).
 
 Ogni comando nuovo: solo admin, conferma con gli effetti scritti, una transazione sola, riga nel registro con
 prima → dopo, messaggio sul canale se l'azione originale era stata annunciata, sync del foglio.

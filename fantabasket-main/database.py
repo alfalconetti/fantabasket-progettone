@@ -350,6 +350,26 @@ def _migra_stagioni() -> None:
             nome     TEXT PRIMARY KEY,
             eseguita TIMESTAMPTZ NOT NULL DEFAULT NOW())""")
     # v8.10.0 (Luca, 08/12): le versioni già annunciate sul canale log del main (rilasci.py)
+    # v8.11.0 (Luca, 10/12: «ben distinti tra i dati ben formattati poiché originati nel bot e le cose importate
+    # parzialmente»): i dati importati da fuori (archivi degli anni prima del bot, parziali, ognuno col suo formato)
+    # nello schema `storico`, che scrivono solo i comandi di import del dev; quelli che nascono nel bot restano qui.
+    _q("CREATE SCHEMA IF NOT EXISTS storico")
+    _q("""DO $$ BEGIN                              -- una prova della v8.11.0 nello schema public: via
+             IF to_regclass('public.gm_genealogia') IS NOT NULL THEN DROP TABLE public.gm_genealogia; END IF;
+           END $$""")
+    _q("""CREATE TABLE IF NOT EXISTS storico.gm_genealogia (    -- importata: la catena dei GM prima del bot
+            team_id TEXT NOT NULL,
+            ordine  INT  NOT NULL,
+            gm      TEXT NOT NULL,
+            nota    TEXT,
+            PRIMARY KEY (team_id, ordine))""")
+    _q("""CREATE TABLE IF NOT EXISTS gm_passaggi (               -- del bot: ogni /riassegna, con la data
+            id       SERIAL PRIMARY KEY,
+            team_id  TEXT NOT NULL,
+            da_gm    TEXT,
+            a_gm     TEXT NOT NULL,
+            quando   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            da_chi   TEXT)""")
     _q("""CREATE TABLE IF NOT EXISTS rilasci_annunciati (
             versione TEXT PRIMARY KEY,
             quando   TIMESTAMPTZ NOT NULL DEFAULT NOW())""")

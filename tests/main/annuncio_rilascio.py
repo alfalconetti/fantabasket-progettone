@@ -63,5 +63,7 @@ pp = R.pezzi(lungo)
 ok(len(pp) > 1 and all(len(p) <= R.LIMITE for p in pp) and "\n".join(pp) == lungo, "lungo: in più messaggi, a righe")
 _os.unlink(f.name)
 vv = R.voci(open(R.PERCORSO, encoding="utf-8").read())
-ok(vv and R.dividi(vv[-1][1])[1], f"il CHANGELOG vero: l'ultima voce (v{vv[-1][0]}) ha il messaggio per i GM")
+ok(vv and len(R.dividi(vv[-1][1])[0]) > 10, f"il CHANGELOG vero si legge: l'ultima voce è la v{vv[-1][0]}")
+_gm = [v for v, c in vv if R.dividi(c)[1]]
+ok("8.10.0" in _gm, "il messaggio per i GM della v8.10.0 si trova (le voci senza, per esempio solo per il dev, non lo hanno)")
 db._q("DELETE FROM rilasci_annunciati")

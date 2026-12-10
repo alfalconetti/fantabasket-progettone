@@ -1118,6 +1118,11 @@ async def cb_riassegna(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_text(f"❌ Riassegnazione non riuscita: {html.escape(str(err))[:200]}")
         return
     nome_sq = prima.get("nome", p["team"])
+    try:                                           # v8.11.0: la genealogia dei GM
+        from handlers import genealogia
+        genealogia.segna_riassegna(p["team"], prima.get("gm_nome"), p["nome"], da_chi=q.from_user.full_name or str(q.from_user.id))
+    except Exception as e:
+        logger.warning("genealogia dopo la riassegnazione: %s", e)
     try:
         from handlers import accesso
         accesso.segna_stato(p["uid"], "assegnata")

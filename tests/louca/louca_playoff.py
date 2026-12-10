@@ -183,6 +183,57 @@ try:
     except ValueError:
         _bl = True
     ok(_bl, "a tabellone bloccato i seed non si cambiano")
+    # v8.11.0 (Luca, 10/12): dopo il blocco sì, con la conferma di un admin, tra squadre già ai playoff, prima della P1
+    _fuori = next(t["id"] for t in config.squadre() if t["id"] not in _ai and C.conference().get(t["id"]))
+    try:
+        PO.controlla_dopo_blocco(S, _fuori, 3); _e = ""
+    except ValueError as err:
+        _e = str(err)
+    ok("non è ai playoff" in _e, f"dopo il blocco: una squadra fuori dai playoff no ({_e})")
+    _p1 = PO.p1_iniziata
+    PO.p1_iniziata = lambda s: True
+    try:
+        PO.controlla_dopo_blocco(S, sd["Ovest"][2], 4); _e = ""
+    except ValueError as err:
+        _e = str(err)
+    ok("P1 è già iniziata" in _e, "dopo il blocco: con la P1 iniziata no")
+    PO.p1_iniziata = lambda s: False
+    t3, t4 = sd["Ovest"][2], sd["Ovest"][3]
+    class _Q:
+        def __init__(s_, data):
+            s_.data, s_.from_user, s_.testi = data, type("U", (), {"id": 1, "full_name": "Admin Uno"})(), []
+        async def answer(s_, *a, **k): pass
+        async def edit_message_text(s_, t, **k): s_.testi.append(t)
+    class _M:
+        def __init__(s_): s_.out = []
+        async def reply_text(s_, t, **k): s_.out.append((t, k.get("reply_markup")))
+    _cfg_admin = config.is_admin
+    config.is_admin = lambda uid: True
+    _m = _M()
+    import types as _types
+    asyncio.run(PO.cmd_set_seed(_types.SimpleNamespace(effective_message=_m, effective_user=_types.SimpleNamespace(id=1)),
+                                _types.SimpleNamespace(args=[config.nome(t3), "4"], bot=bot)))
+    ok("Il tabellone è bloccato" in _m.out[0][0] and _m.out[0][1].inline_keyboard[0][0].callback_data == f"po:sd:{t3}:4"
+       and PO.seed(S)["Ovest"][2] == t3, "dopo il blocco /set_seed chiede la conferma (niente cambia ancora)")
+    _q = _Q(f"po:sd:{t3}:4")
+    _nmsg = len(bot.msg)
+    asyncio.run(PO.cb_seed_dopo_blocco(_types.SimpleNamespace(callback_query=_q), _types.SimpleNamespace(bot=bot)))
+    sd2 = PO.seed(S)
+    pp2 = db.q("SELECT casa, trasferta FROM lega_partite WHERE stagione = %s AND giornata = 4 ORDER BY casa", (S,), many=True)
+    ser2 = {(x["conference"], x["slot"]): (x["alta"], x["bassa"]) for x in db.q("SELECT * FROM lega_serie WHERE stagione = %s AND turno = 1", (S,), many=True)}
+    ok(sd2["Ovest"][2] == t4 and sd2["Ovest"][3] == t3 and _q.testi[-1].startswith("✅ Seed cambiati")
+       and ser2[("Ovest", "4-5")][0] == t3 and ser2[("Ovest", "3-6")][0] == t4
+       and {(p["casa"], p["trasferta"]) for p in pp2} == {(sd2[c][a - 1], sd2[c][b - 1]) for c in sd2 for _s, a, b in PO.PRIMO_TURNO},
+       "confermato: seed scambiati, serie e P1 rifatte")
+    ok(any(m[0] == -1 and "seed corretti" in m[1] and "Admin Uno" in m[1] for m in bot.msg[_nmsg:]), "l'avviso sul canale, con chi ha corretto")
+    _q = _Q("po:sdno")
+    asyncio.run(PO.cb_seed_dopo_blocco(_types.SimpleNamespace(callback_query=_q), _types.SimpleNamespace(bot=bot)))
+    ok(_q.testi == ["Seed non cambiati."], "❌ No: niente")
+    PO.cambia_seed_dopo_blocco(S, t3, 3)                 # rimessi come prima
+    config.is_admin = _cfg_admin
+    PO.p1_iniziata = _p1
+    sd = PO.seed(S)
+    pp = db.q("SELECT casa, trasferta FROM lega_partite WHERE stagione = %s AND giornata = 4 ORDER BY casa", (S,), many=True)
     dfin = PO.dati_tabellone(S)
     ok(dfin["adesso"] == "Primo turno" and "P1 (G4)" in dfin["fase"], f"/playoff dopo il blocco: {dfin['fase']}")
     try:

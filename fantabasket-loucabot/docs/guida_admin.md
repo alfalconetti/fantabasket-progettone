@@ -87,7 +87,8 @@ Le serie hanno la durata delle impostazioni del bot principale, sezione «🏆 P
 - **Convalida rifatta** (per esempio dopo il controllo delle 20): le serie si ricontano da capo. Se la giornata dopo non è ancora iniziata e le partite cambiano, il bot la rifà e lo dice («partite cambiate»). Se è già iniziata non la tocca: se è cambiato un vincitore arriva un ⚠️ con le partite che servirebbero, e si decide a mano.
 - Il tabellone sul canale si aggiorna a ogni convalida (stesso messaggio). Alla fine della finale il bot scrive la **campione** sul canale e qui.
 - Bonus casa 5, calcolo, live e convalida come in regular season. Nel live il titolo è «P3 · Giornata 41» e sopra ogni partita la serie («GARA 2 · OVEST 4–5»). Nei playoff niente report del tanking.
-- `/set_seed` non funziona più dopo il blocco del tabellone.
+- **Dopo il blocco** (v8.11.0) `/set_seed` funziona ancora, con la conferma di un admin (✅ Conferma il cambio): solo tra squadre già ai playoff nella stessa conference e solo se la P1 non è iniziata. Rifà le serie del primo turno e la P1 in calendario, aggiorna il tabellone e scrive sul canale chi ha corretto. Dopo l'inizio della P1 va corretto a mano.
+- **Spareggi** (v8.11.0): alla conferma del tabellone arriva nel gruppo admin e sul canale la «Risoluzione tie-break»: per ogni record con più squadre a pari, gli scontri diretti coppia per coppia, la classifica avulsa se sono tre o più, la media punti fatti e la differenza quando servono, chi va avanti e perché. Nel gruppo admin anche il file .md.
 
 **`/playoff`** manda il tabellone in qualsiasi momento: prima dei playoff è «se finisse oggi». I risultati delle giornate P non contano in classifica.
 
@@ -238,7 +239,7 @@ Il bot scarica da ESPN le foto **piano piano, solo di notte negli Stati Uniti** 
 | `/importa_date` | le date delle 38 giornate dopo il sorteggio (CSV, come sopra) |
 | `/importa_calendario` | importa il CSV (didascalia del file, o in risposta al file) |
 | `/importa_playoff` | importa le date dei playoff (CSV, come sopra); `/calendario_playoff` il riepilogo |
-| `/set_seed SQUADRA N` | playoff: la squadra al seed N della sua conference, prima del blocco del tabellone |
+| `/set_seed SQUADRA N` | playoff: la squadra al seed N della sua conference; dopo il blocco con conferma, tra squadre già ai playoff e prima della P1 |
 | `/calendario_check` | scadenze e squadre a media, confronto col CSV |
 | `/nba_sync` | riscarica le partite NBA della stagione |
 | `/calendario_foglio` | ricarica il foglio Google Calendario (A:E) |

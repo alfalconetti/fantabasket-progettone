@@ -9,9 +9,12 @@ Playoff, passo 1 (v7.10.0, Luca 15/11): dalla regular season ai playoff, fino al
    Cup, scontri diretti, media, differenza) e manda al gruppo admin la BOZZA: il tabellone e le posizioni, con gli
    spareggi decisi.
 3. /set_seed SQUADRA N (admin): la squadra al seed N della sua conference, scambiata con chi c'era (anche con una
-   squadra fuori dalle prime 6); il bot rimanda la bozza. Le scelte a mano restano anche dopo i ricalcoli.
+   squadra fuori dalle prime 6); il bot rimanda la bozza. Le scelte a mano restano anche dopo i ricalcoli. v8.11.0:
+   anche a tabellone bloccato, con la conferma di un admin, tra squadre già ai playoff e prima che inizi la P1
+   (rifà il primo turno, aggiorna il tabellone e lo dice sul canale).
 4. ✅ Conferma (basta un admin): il tabellone sul canale principale, «soggetto a cambiamenti fino alle 15 del giorno
-   dopo l'ultima notte di regular season in caso di correzioni».
+   dopo l'ultima notte di regular season in caso di correzioni»; v8.11.0: anche il dump degli spareggi (spareggi.py)
+   nel gruppo admin e sul canale.
 5. Alle 15 (orari.blocco_playoff) di quel giorno, se confermato (job_blocco): congela l'ultima giornata di regular
    season, ricalcola i seed (le scelte a mano restano), aggiorna il tabellone sul canale se è cambiato qualcosa,
    blocca i seed, crea le serie del primo turno e la giornata P1 in calendario (lega_giornate, tipo playoff, dalle
@@ -173,14 +176,15 @@ def aggiorna_seed(s: str) -> list[str]:
     return cambi
 
 
-def imposta_seed(s: str, team: str, n: int) -> str:
-    """/set_seed: la squadra al seed n della sua conference, scambiata con chi c'era. Restituisce il testo dell'esito."""
+def imposta_seed(s: str, team: str, n: int, dopo_blocco: bool = False) -> str:
+    """/set_seed: la squadra al seed n della sua conference, scambiata con chi c'era. Restituisce il testo dell'esito.
+    dopo_blocco (v8.11.0): anche a tabellone bloccato (i controlli in controlla_dopo_blocco)."""
     conf = C.conference().get(team)
     if not conf:
         raise ValueError(f"{config.nome(team)} non è in nessuna conference (config/divisions.json)")
     if not 1 <= n <= QUANTE:
         raise ValueError(f"il seed va da 1 a {QUANTE}")
-    if (stato(s) or {}).get("stato") == "bloccato":
+    if (stato(s) or {}).get("stato") == "bloccato" and not dopo_blocco:
         raise ValueError("il tabellone è già bloccato")
     sv = seed_salvati(s).get(conf, {})
     dove = next((k for k, v in sv.items() if v["team"] == team), None)
@@ -548,11 +552,60 @@ async def conferma(bot, s: str, user) -> str:
         return "già confermato"
     _salva_stato(s, stato="confermato", confermato=datetime.now(timezone.utc), confermato_da=chi)
     esito = await _pubblica_canale(bot, s)
+    try:                                         # v8.11.0 (Luca, 10/12): il dump degli spareggi, admin e canale
+        import spareggi
+        esito += "; " + await spareggi.manda(bot, s)
+    except Exception as err:
+        logger.warning("Dump degli spareggi: %s", err)
     from registro import segna_sync
     segna_sync(user, "admin", "playoff: tabellone confermato", oggetto=f"stagione {s}")
     b = ora_blocco(s)
     if b and datetime.now(timezone.utc) >= b:
         esito += "; " + await blocca(bot, s)
+    return esito
+
+
+# ── seed dopo il blocco (v8.11.0, Luca 10/12: «per i seed dopo la conferma sì serve admin e canale») ─────────────
+# A tabellone bloccato /set_seed chiede la conferma di un admin, poi rifà il primo turno (serie e P1 in calendario) e lo
+# dice sul canale. Solo tra squadre già ai playoff nella stessa conference (la classifica finale e la lottery non
+# cambiano) e solo se la P1 non è ancora iniziata: dopo, va corretto a mano.
+
+def p1_iniziata(s: str) -> bool:
+    u = CG.ultima_rs(s)
+    if u is None:
+        return False
+    if db.q("SELECT 1 FROM lega_calcoli WHERE stagione = %s AND giornata = %s", (s, u + 1), one=True):
+        return True
+    g = db.giornata(s, u + 1)
+    return bool(g and g.get("dal") and datetime.now(ROMA).date() >= g["dal"])
+
+
+def controlla_dopo_blocco(s: str, team: str, n: int) -> tuple[str, str]:
+    """(conference, chi è al seed n adesso) o ValueError."""
+    conf = C.conference().get(team)
+    if not conf:
+        raise ValueError(f"{config.nome(team)} non è in nessuna conference")
+    if not 1 <= n <= QUANTE:
+        raise ValueError(f"il seed va da 1 a {QUANTE}")
+    sv = seed_salvati(s).get(conf, {})
+    if team not in [v["team"] for v in sv.values()]:
+        raise ValueError(f"{config.nome(team)} non è ai playoff: a tabellone bloccato si scambiano solo squadre già dentro "
+                         "(la classifica finale e la lottery non cambiano)")
+    chi = (sv.get(n) or {}).get("team")
+    if not chi:
+        raise ValueError(f"nessuna squadra al seed {n} in {conf}")
+    if chi == team:
+        raise ValueError(f"{config.nome(team)} è già {n}ª in {conf}")
+    if p1_iniziata(s):
+        raise ValueError("la P1 è già iniziata: i seed vanno corretti a mano")
+    return conf, chi
+
+
+def cambia_seed_dopo_blocco(s: str, team: str, n: int) -> str:
+    controlla_dopo_blocco(s, team, n)
+    esito = imposta_seed(s, team, n, dopo_blocco=True)
+    crea_primo_turno(s)
+    salva_classifica_finale(s)
     return esito
 
 
@@ -1095,9 +1148,8 @@ async def cmd_set_seed(update, context):
         return
     s = config.stagione()
     st = stato(s) or {}
-    if st.get("stato") not in ("bozza", "confermato"):
-        await msg.reply_text("I seed si cambiano solo dopo il passaggio ai playoff e prima del blocco del tabellone"
-                             + (" (il tabellone è già bloccato)." if st.get("stato") == "bloccato" else "."))
+    if st.get("stato") not in ("bozza", "confermato", "bloccato"):
+        await msg.reply_text("I seed si cambiano solo dopo il passaggio ai playoff.")
         return
     args = list(context.args or [])
     if len(args) < 2 or not args[-1].isdigit():
@@ -1110,6 +1162,23 @@ async def cmd_set_seed(update, context):
     if err or len(sq) != 1:
         await msg.reply_text(f"❌ {err or 'una squadra sola'}")
         return
+    if st.get("stato") == "bloccato":                  # v8.11.0: dopo il blocco, con la conferma di un admin
+        from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as K
+        team, n = sq[0]["id"], int(args[-1])
+        try:
+            conf, chi = controlla_dopo_blocco(s, team, n)
+        except ValueError as err:
+            await msg.reply_text(f"❌ {err}")
+            return
+        sv = seed_salvati(s).get(conf, {})
+        dove = next(k for k, v in sv.items() if v["team"] == team)
+        await msg.reply_text(
+            f"⚠️ <b>Il tabellone è bloccato.</b> Cambiare i seed in {e(conf)}?\n"
+            f"• {e(config.nome(team))}: {dove}ª → <b>{n}ª</b>\n• {e(config.nome(chi))}: {n}ª → <b>{dove}ª</b>\n\n"
+            "Si rifanno le serie del primo turno e la P1 in calendario (non è ancora iniziata), il tabellone sul canale "
+            "si aggiorna e sul canale va l'avviso della correzione.", parse_mode="HTML",
+            reply_markup=K([[B("✅ Conferma il cambio", callback_data=f"po:sd:{team}:{n}"), B("❌ No", callback_data="po:sdno")]]))
+        return
     try:
         esito = imposta_seed(s, sq[0]["id"], int(args[-1]))
     except ValueError as err:
@@ -1121,6 +1190,41 @@ async def cmd_set_seed(update, context):
     await manda_bozza(context.bot, s)
     if st.get("stato") == "confermato":
         await _pubblica_canale(context.bot, s, aggiornato=True)
+
+
+async def cb_seed_dopo_blocco(update, context):
+    q = update.callback_query
+    if not config.is_admin(q.from_user.id):
+        await q.answer("⛔ Solo admin.", show_alert=True)
+        return
+    await q.answer()
+    if q.data == "po:sdno":
+        await q.edit_message_text("Seed non cambiati.")
+        return
+    _, _, team, n = q.data.split(":")
+    s, n = config.stagione(), int(n)
+    try:
+        esito = cambia_seed_dopo_blocco(s, team, n)
+    except ValueError as err:
+        await q.edit_message_text(f"❌ {e(err)}", parse_mode="HTML")
+        return
+    chi = q.from_user.full_name or str(q.from_user.id)
+    from registro import segna_sync
+    segna_sync(q.from_user, "admin", "playoff: seed cambiato dopo il blocco", oggetto=esito, nota="primo turno rifatto")
+    canale = await _pubblica_canale(context.bot, s, aggiornato=True)
+    main = config.globali().get("main_channel_id")
+    if main:
+        try:
+            await context.bot.send_message(chat_id=main, parse_mode="HTML", text=(
+                f"🔁 <b>Playoff, seed corretti</b>: {e(esito)}. Il primo turno è aggiornato.\n<i>Corretto da {e(chi)}</i>"))
+        except Exception as err:
+            logger.warning("Avviso seed sul canale: %s", err)
+    try:
+        import foglio
+        await foglio.aggiorna_playoff(s)
+    except Exception as err:
+        logger.warning("Foglio playoff dopo il cambio seed: %s", err)
+    await q.edit_message_text(f"✅ Seed cambiati da {e(chi)}: {e(esito)}. Primo turno rifatto; {e(canale)}.", parse_mode="HTML")
 
 
 async def cb_playoff(update, context):
@@ -1144,4 +1248,5 @@ def get_handlers() -> list:
     return [CommandHandler("playoff", cmd_playoff, block=False), CommandHandler("lottery", cmd_lottery, block=False),
             CommandHandler("draft", cmd_draft, block=False),
             CommandHandler("set_seed", cmd_set_seed),
-            CallbackQueryHandler(cb_playoff, pattern=r"^po:ok:\d+$")]
+            CallbackQueryHandler(cb_playoff, pattern=r"^po:ok:\d+$"),
+            CallbackQueryHandler(cb_seed_dopo_blocco, pattern=r"^po:(sd:[\w-]+:\d+|sdno)$")]

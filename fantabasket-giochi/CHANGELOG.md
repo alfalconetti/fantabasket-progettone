@@ -122,3 +122,7 @@
 
 - **Higher or lower: due modalità nuove** (Luca, 09/12). **Storica · prime**: la media migliore su 6 stagioni consecutive, pesata sulle partite, tra chi ha almeno 10 stagioni in carriera. **Storica · media di un anno**: si sceglie la stagione coi bottoni (decennio, poi anno, o 🎲 a caso) e si gioca sulla fantamedia di quell'anno; il record è per stagione, la classifica una sola col migliore di ognuno e la sua stagione accanto; `/classifica_hol_anno [2015-16]` la classifica di una stagione. Anche nel 1 contro 1 (la stagione la sceglie chi sfida). Impostazioni `hol.prime.stagioni`, `hol.prime.min_carriera`, `hol.anno.top`, `hol.anno.min_giocatori`.
 - **/admin_partite**: la durata di ogni partita in alto a destra (il tempo effettivo, come /stats_giochi).
+
+## v26 (2026-12-10, progettone v8.11.0)
+
+- **Utente PostgreSQL suo** (Luca, 10/12): il bot dei giochi si collega come `giochi`, che scrive solo le tabelle `giochi_*` (ne è il proprietario) e del resto della lega legge e basta (`setup_db.sql`, come klra). La password la crea il deploy se manca, lo script lo esegue il deploy prima di avviare il bot.

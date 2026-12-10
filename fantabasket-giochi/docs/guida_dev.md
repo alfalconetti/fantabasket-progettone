@@ -43,6 +43,10 @@ Le prove forzano alcuni tempi con variabili dei moduli (`sfide.SECONDI`, `handle
 - `giochi_sfide` (v8.1.0): una riga per sfida: chat, messaggio della sfida aperta (`lobby_id`) e card (`card_id`), i due GM, seme, round, `stato_gioco` (JSON del gioco), risposte del round `r1`/`r2`, giuste `g1`/`g2`, `punti1`/`punti2` (la serie di ognuno), `battito` (v8.1.3: ultimo giro del conto alla rovescia), `fase` attesa → domanda ⇄ rivelata → finita (o scaduta, ritirata, annullata), `esito` 1/2/pari, `scadenza` (della sfida aperta o del round).
 - `giochi_impostazioni`: le soglie cambiate dal dev (chiave, valore JSON, chi, quando); le altre hanno il valore di partenza.
 
+## 2b. Utente PostgreSQL (v8.11.0)
+
+Il bot si collega come `giochi` (compose: `DATABASE_URL` e `secrets/pg_password_giochi.txt`). `setup_db.sql`, eseguito da deploy.sh a ogni rilascio che riavvia i giochi (e a mano dopo un ripristino, RECOVERY 3.3): `giochi` è proprietario delle tabelle `giochi_*` e della funzione `giochi_numero`, ha CREATE sullo schema (le tabelle nuove dei giochi), e su tutto il resto solo SELECT, anche sulle tabelle future (privilegi di default). Una tabella nuova dei giochi va chiamata `giochi_…`. Prova: `giochi_utente_pg`.
+
 ## 3. Aggiungere un gioco
 
 Un modulo in `giochi/` con `GIOCO`, `NOME`, `EMOJI`, `DESCRIZIONE`, `MODI`, `classifica(modo)` e `record(uid, modo)`,

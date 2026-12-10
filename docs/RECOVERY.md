@@ -7,6 +7,7 @@ guida di emergenza del bot aste.
 - **Sezione 1–2**: cosa c'è nel backup e i problemi comuni sul server (dev).
 - **Sezione 3**: ripristino completo, sullo stesso server o su un altro computer.
 - **Sezione 4**: emergenza quando il dev non è raggiungibile (admin).
+- **Sezione 6**: il minimo vitale, cioè cosa far ripartire per primo e cosa può aspettare.
 
 ---
 
@@ -157,6 +158,14 @@ cat restore/db/klra.sql | docker compose exec -T postgres psql -q -U klra -d klr
 Con `-U klra` le tabelle restano di klra (il dump è senza proprietari): se si caricassero come `fantabasket`, klra
 non potrebbe più scriverle. Poi `docker compose up -d klra`.
 
+**QF Games** (v8.11.0): il bot dei giochi usa un utente suo, proprietario delle tabelle `giochi_*`. Il dump le ricarica
+come `fantabasket`: prima di avviarlo si rilancia lo script dei permessi (la password, se manca, la crea deploy.sh;
+a mano: `openssl rand -hex 24 > secrets/pg_password_giochi.txt`):
+```bash
+{ printf "\\set pw '%s'\n" "$(cat secrets/pg_password_giochi.txt)"; cat fantabasket-giochi/setup_db.sql; } \
+  | docker compose exec -T postgres psql -U fantabasket -d fantabasket -v ON_ERROR_STOP=1 -q
+```
+
 ### 3.4 Database del bot aste
 
 **Backup dalla v8.7.0** (nel MANIFEST la versione, o in `db/fantabasket.sql` c'è `CREATE TABLE public.aste`): le aste
@@ -244,3 +253,45 @@ cd ~/bots/fantabasket-progettone && ./scripts/cifra_secrets.sh
 
 Senza `secrets/cifrati/secrets.tar.gpg` il backup funziona lo stesso, con l'avviso
 "secrets non inclusi" nella didascalia.
+
+---
+
+## 6. Minimo vitale (v8.11.0)
+
+Quando il server è giù e serve far ripartire **solo l'indispensabile**, in fretta, anche su un portatile: la lega
+deve poter schierare le formazioni, calcolare e convalidare le giornate e non perdere le aste in corso. Tutto il
+resto può aspettare il ripristino completo (sezione 3).
+
+**Cosa serve davvero** (in ordine):
+
+| Servizio | Perché | Quando è indispensabile |
+|---|---|---|
+| `postgres` | tutti i dati: senza, niente | sempre |
+| `bot-main` | accessi, roster, trade, backup (`/backup`) | sempre |
+| `loucabot` | calcolo, convalida, classifica, playoff | in stagione (regular season e playoff) |
+| `ipanchinari` | formazioni e panchine | nei giorni di partita |
+| `bot-aste-beta` | le aste (riprende da sola quelle scadute mentre era spento) | solo se ci sono aste aperte (FA, RFA) |
+
+**Può aspettare:** `giochi` (QF Games), `klra` (sistemi alternativi, solo consultazione), `gas-router` (i fogli si
+riallineano al primo sync dopo), `nocodb`.
+
+**Come:**
+1. Sezioni 3.1–3.3: codice, backup, secrets e dump del database (per i secrets basta la passphrase).
+2. Avvia solo quelli che servono:
+   ```bash
+   docker compose up -d --build postgres bot-main loucabot ipanchinari
+   docker compose up -d --build bot-aste-beta          # solo con aste aperte
+   ```
+   Se compose si lamenta di un file di `secrets/` di un servizio che non avvii, crea un file vuoto con quel nome:
+   quel servizio resta spento comunque.
+3. Controlli, nell'ordine:
+   - canale log: il messaggio di avvio di ogni bot;
+   - bot principale: `/menu`, poi `/dev_salute` (salute del database, anche delle aste);
+   - loucabot: `/classifica` e le giornate da convalidare nel gruppo admin (le notti saltate mentre era spento si
+     calcolano alla prima convalida);
+   - IPanchinari: la formazione della prossima giornata si apre e si salva;
+   - bot aste: `/aste` (quelle scadute vengono chiuse o firmate pochi secondi dopo l'avvio).
+4. Appena puoi, il ripristino completo (sezione 3) e poi gli altri servizi: `docker compose up -d --build`.
+
+⚠️ Come sempre: **mai due istanze con gli stessi token** (sezione 4). Se il server vecchio potrebbe ripartire da solo,
+spegnilo prima (`docker compose down`) o togli la rete.

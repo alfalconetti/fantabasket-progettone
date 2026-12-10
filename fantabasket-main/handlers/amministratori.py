@@ -7,7 +7,8 @@ i permessi valgono subito). Solo il dev:
     /dev_admin_aggiungi CHI        CHI = id Telegram, squadra o GM (la ricerca di /roster)
     /dev_admin_togli CHI
 
-Una squadra con più GM: un bottone per GM. Poi una card di conferma ✅/❌. Confermato:
+Una squadra con più GM: un bottone per GM. Poi una card di conferma ✅/❌. I bottoni sono `adml:…` (v8.10.1: con
+`adm:` il «❌ Annulla» lo prendeva il pannello admin, che usa `adm:NOME`). Confermato:
 - globals.json: `admin_ids`, e `admin_tolti` (chi non è più admin: gli altri bot gli tolgono il menu da admin,
   shared/menu_admin);
 - il menu del bot principale subito (chi esce torna al menu da GM); gli altri bot una volta al giorno, o al riavvio;
@@ -157,8 +158,8 @@ async def elenco(bot) -> str:
 
 
 def _kb_conferma(uid: int, verso: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([[InlineKeyboardButton("✅ Conferma", callback_data=f"adm:si:{verso}:{uid}"),
-                                  InlineKeyboardButton("❌ Annulla", callback_data="adm:no")]])
+    return InlineKeyboardMarkup([[InlineKeyboardButton("✅ Conferma", callback_data=f"adml:si:{verso}:{uid}"),
+                                  InlineKeyboardButton("❌ Annulla", callback_data="adml:no")]])
 
 
 async def _domanda(bot, uid: int, verso: str) -> str:
@@ -192,8 +193,8 @@ async def _cmd(update: Update, context: ContextTypes.DEFAULT_TYPE, verso: str):
     except Errore as err:
         await msg.reply_text(f"❌ {e(err)}", parse_mode="HTML")
         return
-    righe = [[InlineKeyboardButton(await nome(context.bot, u), callback_data=f"adm:sc:{verso}:{u}")] for u in ids]
-    righe.append([InlineKeyboardButton("❌ Annulla", callback_data="adm:no")])
+    righe = [[InlineKeyboardButton(await nome(context.bot, u), callback_data=f"adml:sc:{verso}:{u}")] for u in ids]
+    righe.append([InlineKeyboardButton("❌ Annulla", callback_data="adml:no")])
     await msg.reply_text("La squadra ha più GM: quale?", reply_markup=InlineKeyboardMarkup(righe))
 
 
@@ -232,4 +233,4 @@ async def cb_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 def get_handlers():
     return [CommandHandler("dev_admin", cmd_admin), CommandHandler("dev_admin_aggiungi", cmd_aggiungi),
-            CommandHandler("dev_admin_togli", cmd_togli), CallbackQueryHandler(cb_admin, pattern=r"^adm:")]
+            CommandHandler("dev_admin_togli", cmd_togli), CallbackQueryHandler(cb_admin, pattern=r"^adml:")]

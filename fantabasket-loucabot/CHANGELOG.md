@@ -855,3 +855,8 @@ Il calcolo dei fantapunti.
 ## v180 (2026-12-08, progettone v8.9.0)
 
 - Il menu da admin si aggiorna una volta al giorno (alle 5:17) e all'avvio: chi il dev fa admin dal bot principale trova i comandi da admin, chi non lo è più torna al menu dei GM (`shared/menu_admin`). I permessi valgono subito.
+
+## v181 (2026-12-10, progettone v8.11.0)
+
+- **Dump degli spareggi** (Luca, 10/12: «io volevo una cosa del genere»): alla conferma del tabellone dei playoff, nel gruppo admin e sul canale principale, la «Risoluzione tie-break 26/27»: per ogni record con più squadre a pari gli scontri diretti, la classifica avulsa con tre o più squadre, media punti fatti e differenza quando servono, la vincitrice della Quasi Cup, chi va avanti e perché, le posizioni. Come rich message di Telegram (titoli veri; se Telegram non lo accetta, testo normale), e nel gruppo admin anche il file .md.
+- **`/set_seed` anche dopo il blocco** (Luca, 10/12): con la conferma di un admin, tra squadre già ai playoff della stessa conference e prima che inizi la P1. Rifà serie e P1, aggiorna il tabellone e lo dice sul canale.

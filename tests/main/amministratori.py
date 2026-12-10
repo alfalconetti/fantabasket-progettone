@@ -80,9 +80,9 @@ def cmd(f, uid, args):
     return m.out
 ok(cmd(AM.cmd_aggiungi, 101, ["team02"]) == [], "solo il dev")
 _o = cmd(AM.cmd_aggiungi, DEV, ["team02"])
-ok("Rendere" in _o[0][0] and [b.callback_data for b in _o[0][1].inline_keyboard[0]] == ["adm:si:+:102", "adm:no"], "una squadra con un GM: la conferma")
+ok("Rendere" in _o[0][0] and [b.callback_data for b in _o[0][1].inline_keyboard[0]] == ["adml:si:+:102", "adml:no"], "una squadra con un GM: la conferma")
 _o = cmd(AM.cmd_togli, DEV, ["alfa"])
-ok("più GM" in _o[0][0] and [r[0].callback_data for r in _o[0][1].inline_keyboard] == ["adm:sc:-:101", "adm:sc:-:111", "adm:no"], "due GM: quale?")
+ok("più GM" in _o[0][0] and [r[0].callback_data for r in _o[0][1].inline_keyboard] == ["adml:sc:-:101", "adml:sc:-:111", "adml:no"], "due GM: quale?")
 ok("Non è admin" in cmd(AM.cmd_togli, DEV, ["team02"])[0][0], "togliere chi non è admin: subito l'errore")
 ok("Uso:" in cmd(AM.cmd_aggiungi, DEV, [])[0][0], "senza CHI: l'uso")
 
@@ -96,15 +96,27 @@ def premi(data, uid=DEV):
     q = Q(data, uid)
     asyncio.run(AM.cb_admin(types.SimpleNamespace(callback_query=q), types.SimpleNamespace(bot=Bot())))
     return q
-q = premi("adm:sc:-:111")
-ok("Togliere" in q.testi[0][0] and q.testi[0][1].inline_keyboard[0][0].callback_data == "adm:si:-:111", "scelto il GM: la conferma")
-q = premi("adm:si:-:111")
+q = premi("adml:sc:-:111")
+ok("Togliere" in q.testi[0][0] and q.testi[0][1].inline_keyboard[0][0].callback_data == "adml:si:-:111", "scelto il GM: la conferma")
+q = premi("adml:si:-:111")
 ok(not settings.is_admin(111) and "non è più admin" in q.testi[-1][0], "✅ Conferma: fatto")
-q = premi("adm:si:-:111")
+q = premi("adml:si:-:111")
 ok("Non è admin" in q.testi[-1][0], "doppio tocco: niente due volte")
-q = premi("adm:si:+:111", 101)
+q = premi("adml:si:+:111", 101)
 ok(q.risposte == [("Solo il dev.", True)] and not settings.is_admin(111), "il bottone di un altro: no")
-ok(premi("adm:no").testi[0][0] == "Annullato.", "❌ Annulla")
+ok(premi("adml:no").testi[0][0] == "Annullato.", "❌ Annulla")
+
+# v8.10.1 (Luca, 10/12: «qui sotto annulla non funziona»): i bottoni non li deve prendere nessun altro handler del bot
+import re as _re, glob as _glob
+_pat = []
+for _f in _glob.glob(_os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))), "fantabasket-main", "handlers", "*.py")):
+    if _f.endswith("amministratori.py"):
+        continue
+    _pat += _re.findall(r"pattern=r?[\"']([^\"']+)[\"']", open(_f, encoding="utf-8").read())
+_bott = ["adml:no", "adml:si:+:102", "adml:sc:-:111"]
+_presi = [(p_, b_) for p_ in _pat for b_ in _bott if _re.match(p_, b_)]
+ok(_pat and not _presi, f"i bottoni della gestione admin non li prende un altro handler ({_presi})")
+ok(_re.match(r"^adm:[a-z_]+$", "adml:no") is None, "il pannello admin (adm:NOME) non prende «adml:no»")
 
 # shared/menu_admin: gli altri bot
 g = json.load(open(settings.GLOBALS_PATH))

@@ -2693,3 +2693,19 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 > • **Storica · prime**: la media migliore su 6 stagioni di fila, tra chi ha giocato almeno 10 stagioni.
 > • **Storica · media di un anno**: scegli tu la stagione (o 🎲 a caso) e si gioca sulla fantamedia di quell'anno. In classifica il tuo record migliore con la stagione accanto; la classifica di una stagione con /classifica_hol_anno 2015-16.
 > Anche nel 1 contro 1. /hol per giocare.
+
+## v8.10.1 (2026-12-10)
+
+- **Fix: «❌ Annulla» di /dev_admin_aggiungi e /dev_admin_togli** (Luca, 10/12: «qui sotto annulla non funziona»): i bottoni usavano lo stesso prefisso del pannello admin (`adm:`), e il pannello si prendeva «Annulla». Ora sono `adml:`, e una prova controlla che nessun altro handler del bot prenda quei bottoni.
+
+## v8.11.0b (2026-12-10)
+
+- **`/genealogia_gm`** (Luca, 10/12): i GM di ogni franchigia, dal primo a quello di oggi, in un'immagine; `/genealogia_gm SQUADRA` con le date. Si aggiorna da sola a ogni `/riassegna`; il dev la carica con `/dev_genealogia_importa` (i nomi stanno solo nel database). **Dati del bot e dati importati, sempre distinti** (Luca, 10/12): quello che arriva da fuori (la genealogia di prima del bot, poi draft, calendari, playoff e trofei degli anni passati) sta in uno schema a parte, `storico`; i passaggi di GM registrati dal bot stanno con i dati del bot. `/genealogia_gm` li mette in fila e fa vedere cosa viene dall'archivio.
+- **Playoff (loucabot v181)**: alla conferma del tabellone il dump degli spareggi, «Risoluzione tie-break», nel gruppo admin e sul canale (rich message di Telegram, più il file .md agli admin); `/set_seed` anche dopo il blocco, con la conferma di un admin e prima della P1.
+- **QF Games v26**: utente PostgreSQL suo, che scrive solo le tabelle dei giochi e legge il resto. La password la crea il deploy.
+- **RECOVERY**: la sezione «minimo vitale», cosa far ripartire per primo se il server cade.
+- Comprende la v8.10.1 (il bottone Annulla di /dev_admin_aggiungi e /dev_admin_togli).
+
+📣 Per i GM:
+> 🌳 **Nuovo: /genealogia_gm** nel bot principale: chi ha guidato ogni franchigia, dal primo GM a quello di oggi. Con /genealogia_gm SQUADRA la storia di una squadra.
+> 🏆 A fine regular season, con il tabellone dei playoff, arriva sul canale anche la **risoluzione degli spareggi**: per ogni pari record, scontri diretti, media punti e chi va avanti.

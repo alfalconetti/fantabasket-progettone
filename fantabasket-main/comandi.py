@@ -47,7 +47,7 @@ ORDINE_GM = [
     "taglia", "firma_10day", "dpe", "decadimento", "attiva_diritti",                         # trade e mercato
     "dichiarazione_ruoli", "cambio_ruolo", "rinnovo", "rinnovo_rookie", "dichiara_rfa", "scelgo",       # ruoli, rinnovi, draft (per fase)
     "player", "prestazione", "giocatori", "giocatori_build", "status", "top_quintetto", "rendimento", "rendimento_carriera", "confronto", "confronto_carriera",
-    "carriera", "calendario", "quasi_cup",                                                    # giocatori
+    "carriera", "calendario", "quasi_cup", "genealogia_gm",                                   # giocatori, lega
     "pick", "pick_lega", "draft", "prospetto_rinnovi", "team_diff", "pdf_roster", "pdf_assets",                    # lega
     "watch", "unwatch", "watchlist", "watch_soglia",                                          # watchlist
     "palette", "annulla",
@@ -70,6 +70,7 @@ def liste_comandi(fase: str) -> dict:
         BotCommand("assets",  "Asset completi squadra [team_id] [DD-MM-YY]"),
         BotCommand("team_diff", "Variazioni roster [team_id] [da] [a]"),
         BotCommand("carriera", "Carriera di un giocatore: fantabasket e NBA [nome]"),
+        BotCommand("genealogia_gm", "I GM di ogni franchigia, dal primo a oggi [squadra]"),
         BotCommand("trova_trade", "Una trade ufficiale: per numero o per giocatore"),
         BotCommand("pick", "Le pick in mano a una squadra [SQUADRA] [ANNO] [1|2]; con giro e anno la storia (aiuto)"),
         BotCommand("pick_lega", "Tutte le pick della lega in un'immagine [ANNO] [1|2]: con l'anno tutto un draft"),
@@ -174,6 +175,7 @@ def liste_comandi(fase: str) -> dict:
         BotCommand("dev_pg",       "Stato connessione PostgreSQL"),
         BotCommand("dev_roster",   "Dump roster raw [team_id]"),
         BotCommand("dev_ospiti",   "Ospiti di QF Games e loucabot"),
+        BotCommand("dev_genealogia_importa", "Carica la genealogia dei GM (SQUADRA: GM1 → GM2)"),
         BotCommand("dev_ospite_aggiungi", "Aggiungi ospite: ID Nome [giochi] [loucabot]"),
         BotCommand("dev_ospite_togli", "Togli ospite: ID"),
         BotCommand("dev_admin",    "Admin della lega"),

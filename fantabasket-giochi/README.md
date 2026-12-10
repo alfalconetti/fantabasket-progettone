@@ -1,11 +1,12 @@
 # QF Games
 
-Il bot dei **giochi** della lega: una raccolta di giochi sui dati della lega e dell'NBA, per i 24 GM.
+Il bot dei **giochi** della lega: una raccolta di giochi sui dati della lega e dell'NBA, per i 24 GM e gli ospiti aggiunti dal dev.
 I giochi: **Higher or lower** sui fantapunti e **Indovina il /player**; gli altri si aggiungono come moduli in `giochi/`.
 
 Fa parte del progettone: stesso PostgreSQL e stessa `config/` degli altri bot (in sola lettura),
 moduli condivisi in `../shared/`. Legge tabellini ESPN, anagrafica e Basketball-Reference; scrive
-solo le sue tabelle (`giochi_*`).
+solo le sue tabelle (`giochi_*`), con un utente PostgreSQL suo che sul resto della lega può solo leggere
+([`setup_db.sql`](setup_db.sql), dalla v8.11.0).
 
 Progetto hobbistico, sviluppato con [Claude](https://claude.ai) (Anthropic).
 
@@ -25,9 +26,11 @@ Progetto hobbistico, sviluppato con [Claude](https://claude.ai) (Anthropic).
 ## Come funziona
 
 - `/giochi` (o `/start`): il menu dei giochi; ogni gioco ha la sua scheda con le modalità e i tuoi record.
-- `/hol [attuale|picco|media]`: Higher or lower subito.
+- `/hol [attuale|picco|media|prime|anno 2015-16]`: Higher or lower subito; `/classifica_hol_anno [stagione]` la classifica di una stagione.
 - `/indovina`: Indovina il /player subito.
 - `/classifica_giochi`: i record di tutti, per gioco e modalità, e le sfide 1 contro 1 (vinte-perse-pari).
+- `/stats_giochi [chi]`: le statistiche di una persona (partite, record, tempo giocato).
 - ⚔️ **1 contro 1**, solo nel gruppo: dalla scheda del gioco, accanto alla modalità.
+- `/admin_partite` (admin): lo storico delle partite, in PDF o una partita sola in immagine.
 
-Guide: `docs/guida_gm.md` (per i GM), `docs/guida_dev.md` (codice, tabelle, impostazioni).
+Guide: [per i GM](docs/guida_gm.md), [per il dev](docs/guida_dev.md) (codice, tabelle, impostazioni) · [CHANGELOG](CHANGELOG.md).
