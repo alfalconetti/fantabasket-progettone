@@ -117,7 +117,7 @@ esclusi dal repo).
 ## Documentazione
 
 - [MIGRATION.md](MIGRATION.md): stato del progetto, regole di lavoro, decisioni e cose da fare.
-- [docs/RECOVERY.md](docs/RECOVERY.md): backup, ripristino e minimo vitale.
+- [docs/RECOVERY.md](docs/RECOVERY.md): backup, ripristino e minimo vitale. Il ripristino è un comando: `bash scripts/ripristina.sh BACKUP.zip` (Windows: `scripts\ripristina.cmd BACKUP.zip`).
 - [docs/regolamento_e_codice.md](docs/regolamento_e_codice.md): dove il regolamento sta nel codice.
 - [docs/FUNZIONI_PER_FASE.md](docs/FUNZIONI_PER_FASE.md): cosa si può fare in ogni fase della stagione.
 - [docs/PASSAGGIO_STAGIONE.md](docs/PASSAGGIO_STAGIONE.md): il cambio di stagione.

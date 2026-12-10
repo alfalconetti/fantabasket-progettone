@@ -22,3 +22,7 @@ test_sync_roster.sh
 config/loghi/
 .env
 !tests/config/
+
+# ripristino (scripts/ripristina.sh): lo zip aperto e la config di prima
+.ripristino/
+config.prima_*/

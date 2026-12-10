@@ -674,7 +674,7 @@ I comandi legati a una fase sono in `_fasi_comando`.
 - `secrets.tar.gpg` se presente;
 - `MANIFEST.txt`.
 
-Va al canale log alle 00 e alle 12 e allo spegnimento, al gruppo admin il sabato 00:30, e su richiesta con `/backup`. Il bot non vede mai i secrets in chiaro: solo il file cifrato in `/secrets_cifrati/`. Ripristino: `docs/RECOVERY.md`.
+Va al canale log alle 00 e alle 12 e allo spegnimento, al gruppo admin il sabato 00:30, e su richiesta con `/backup`. Il bot non vede mai i secrets in chiaro: solo il file cifrato in `/secrets_cifrati/`. Ripristino: `docs/RECOVERY.md`, in un comando con `scripts/ripristina.sh` (Windows `scripts/ripristina.cmd` → `ripristina.ps1`, gemello: stessi passi, stesse opzioni; v8.12.0). Il passo 4 prova ogni token con una `getUpdates` lunga senza offset: 409 = un'altra copia del bot è accesa, e si ferma prima di toccare config e database.
 
 ---
 

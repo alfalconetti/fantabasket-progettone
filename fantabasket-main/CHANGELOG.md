@@ -2709,3 +2709,7 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 📣 Per i GM:
 > 🌳 **Nuovo: /genealogia_gm** nel bot principale: chi ha guidato ogni franchigia, dal primo GM a quello di oggi. Con /genealogia_gm SQUADRA la storia di una squadra.
 > 🏆 A fine regular season, con il tabellone dei playoff, arriva sul canale anche la **risoluzione degli spareggi**: per ogni pari record, scontri diretti, media punti e chi va avanti.
+
+## v8.12.0 (2026-12-11)
+
+- **Ripristino in un comando** (Luca, 11/12: «mi sembrano troppi step»): `bash scripts/ripristina.sh BACKUP.zip` su Linux e Mac, `scripts\ripristina.cmd BACKUP.zip` su Windows (script gemello in PowerShell, basta Docker Desktop). Apre il backup, decifra i secrets con la passphrase, ricrea e carica il database, rifà gli utenti di klra e QF Games, avvia i servizi e controlla che siano accesi. Prima di toccare qualunque cosa chiede a Telegram se i bot sono ancora accesi da un'altra parte (un altro bot con lo stesso token fa rispondere «409 Conflict») e in quel caso si ferma. `--minimo` fa ripartire solo l'indispensabile; `--emergenza` è per quando il dev non c'è e manca la passphrase: chiede i token dei bot nuovi e l'ID di chi fa il ripristino. docs/RECOVERY.md riscritta intorno allo script; i passi a mano restano per quando si ferma.

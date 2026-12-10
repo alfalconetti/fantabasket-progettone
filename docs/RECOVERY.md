@@ -5,9 +5,10 @@ Sostituisce le vecchie `DEV_RECOVERY.md`, `emergency_recovery_progettone.md` e l
 guida di emergenza del bot aste.
 
 - **Sezione 1–2**: cosa c'è nel backup e i problemi comuni sul server (dev).
-- **Sezione 3**: ripristino completo, sullo stesso server o su un altro computer.
-- **Sezione 4**: emergenza quando il dev non è raggiungibile (admin).
-- **Sezione 6**: il minimo vitale, cioè cosa far ripartire per primo e cosa può aspettare.
+- **Sezione 3**: ripristino completo, sullo stesso server o su un altro computer: **un comando** (3.0), oppure i passi
+  a mano (3.1–3.5) se lo script si ferma.
+- **Sezione 4**: emergenza quando il dev non è raggiungibile (admin): lo stesso comando con `--emergenza`.
+- **Sezione 6**: il minimo vitale, cioè cosa far ripartire per primo e cosa può aspettare (`--minimo`).
 
 ---
 
@@ -88,8 +89,49 @@ docker compose up -d --build              # riavvio completo con rebuild
 
 Vale sia per rimettere in piedi il server sia per partire da un altro computer.
 
-**Serve:** Docker (su Windows e Mac: Docker Desktop), git, l'ultimo zip di backup
-(canale log o gruppo admin) e — per i secrets — la passphrase (sezione 5).
+**Serve:** Docker (su Windows e Mac: Docker Desktop), il codice (`git clone`, oppure da GitHub «Code → Download ZIP»),
+l'ultimo zip di backup (canale log o gruppo admin) e — per i secrets — la passphrase (sezione 5).
+
+### 3.0 Con lo script (v8.12.0)
+
+Dalla cartella del repo, con lo zip del backup:
+
+**Linux e Mac**
+```bash
+bash scripts/ripristina.sh ~/Downloads/backup_progettone_AAAAMMGG_HHMM.zip
+```
+
+**Windows** (prompt dei comandi o PowerShell, nella cartella del repo; basta Docker Desktop)
+```
+scripts\ripristina.cmd %USERPROFILE%\Downloads\backup_progettone_AAAAMMGG_HHMM.zip
+```
+
+Opzioni (le stesse sui due sistemi): `--minimo` fa ripartire solo l'indispensabile (sezione 6), `--emergenza` è per
+quando non c'è la passphrase e si usano bot nuovi (sezione 4).
+
+Cosa fa, in 7 passi (ognuno stampa la sezione qui sotto da seguire a mano se si ferma lì):
+1. **Controlli**: cartella del repo, zip, Docker acceso.
+2. **Backup**: apre lo zip in `.ripristino/` (la config la rimette solo dopo il passo 4).
+3. **Secrets**: se in `secrets/` mancano i token decifra quelli del backup (chiede la passphrase; su Windows gpg gira
+   in un container, niente Gpg4win). Le password che si possono inventare (database, gas-router, klra, QF Games) le
+   crea se mancano.
+4. **Nessun altro bot acceso**: per ogni token chiede gli aggiornamenti a Telegram per 25 secondi. Un bot ancora acceso
+   altrove fa lo stesso ogni pochi secondi e Telegram ne permette uno solo: se risponde «409 Conflict» lo script si
+   ferma e dice quale bot spegnere, **prima di toccare config, database e container**. Non consuma messaggi. Se Telegram
+   non risponde, chiede conferma.
+5. **Config e database**: mette da parte la config di prima (`config.prima_…`), ricrea il database, carica il dump
+   (gli errori innocui li nasconde, gli altri li mostra e chiede se andare avanti), rifà gli utenti di klra e di QF
+   Games, carica il database di klra; con un backup di prima della v8.7.0 mette il file delle aste nel volume.
+6. **Avvio**: tutti i servizi tranne la dashboard; con `--minimo` solo il minimo vitale.
+7. **Verifica**: aspetta che i container siano accesi, poi elenca le prove da fare su Telegram.
+
+Lo script si può rilanciare: ogni volta riparte dal backup.
+
+**Se si ferma**: il messaggio dice perché e quale sezione seguire. I passi a mano sono qui sotto (3.1–3.5).
+
+### 3.1–3.5 A mano
+
+Sono gli stessi passi dello script, per quando si ferma o per capire cosa fa.
 
 ### 3.1 Codice e backup
 
@@ -207,11 +249,21 @@ docker compose logs -f bot-main bot-aste-beta     # Ctrl+C per uscire
 
 ## 4. Emergenza senza il dev (admin)
 
-**Prima scrivi al dev.** Se non risponde entro qualche ora, segui la sezione 3 su un
-computer con Docker, con queste differenze.
+**Prima scrivi al dev.** Se non risponde entro qualche ora:
 
-### Bot di emergenza (token non disponibili)
-1. Su Telegram apri `@BotFather` → `/newbot` → salva il token. Ripeti per il secondo bot.
+- **con la passphrase** (sezione 5): il ripristino normale (sezione 3.0). Usa i bot veri: i GM non si accorgono di
+  niente;
+- **senza passphrase**: bot nuovi. Su Telegram `@BotFather` → `/newbot` per il bot principale, loucabot e
+  IPanchinari (il bot aste solo se ci sono aste aperte), poi
+  ```bash
+  bash scripts/ripristina.sh backup_progettone_AAAAMMGG_HHMM.zip --emergenza      # Windows: scripts\ripristina.cmd … --emergenza
+  ```
+  Chiede i token nuovi e il tuo ID Telegram (diventa `dev_id`, così puoi usare `/backup`), fa ripartire il minimo
+  vitale e alla fine elenca cosa fare a mano (i punti 2, 4 e 6 qui sotto). Senza i token di Apps Script i fogli Google
+  non si aggiornano: i bot funzionano lo stesso.
+
+### Bot di emergenza a mano (token non disponibili)
+1. Su Telegram apri `@BotFather` → `/newbot` → salva il token. Ripeti per gli altri bot.
 2. Bot principale: amministratore del canale principale, del gruppo admin e del canale log.
    Bot aste: amministratore del canale aste e del gruppo admin.
 3. Metti i token in `secrets/bot_token_main.txt`, `secrets/bot_token_aste_beta.txt`, `secrets/bot_token_loucabot.txt` e `secrets/bot_token_ipanchinari.txt`. IPanchinari deve essere amministratore del canale Panchinari.
@@ -229,7 +281,8 @@ diversi non ci sono conflitti tecnici, ma i database sono separati.
    docker compose exec -T postgres pg_dump --clean --if-exists --no-owner -U fantabasket fantabasket > db_aggiornato.sql
    docker compose cp bot-aste-beta:/data/aste.db aste_aggiornato.db   # solo prima della v8.7.0: dopo, le aste sono nel dump
    ```
-2. Il dev lo ripristina sul server con la sezione 3.3–3.4.
+2. Il dev lo ripristina sul server con lo script (sezione 3.0, coi secrets del server). Nella config del backup di
+   emergenza il `dev_id` è quello dell'admin: va rimesso quello del dev in `config/globals.json`.
 3. Spegni l'emergenza (`docker compose down`) **solo dopo** che il dev conferma che il
    server è tornato operativo.
 
@@ -256,7 +309,7 @@ Senza `secrets/cifrati/secrets.tar.gpg` il backup funziona lo stesso, con l'avvi
 
 ---
 
-## 6. Minimo vitale (v8.11.0)
+## 6. Minimo vitale (v8.11.0, `--minimo` dalla v8.12.0)
 
 Quando il server è giù e serve far ripartire **solo l'indispensabile**, in fretta, anche su un portatile: la lega
 deve poter schierare le formazioni, calcolare e convalidare le giornate e non perdere le aste in corso. Tutto il
@@ -275,7 +328,9 @@ resto può aspettare il ripristino completo (sezione 3).
 **Può aspettare:** `giochi` (QF Games), `klra` (sistemi alternativi, solo consultazione), `gas-router` (i fogli si
 riallineano al primo sync dopo), `nocodb`.
 
-**Come:**
+**Come:** `bash scripts/ripristina.sh backup_progettone_AAAAMMGG_HHMM.zip --minimo` (Windows:
+`scripts\ripristina.cmd … --minimo`): avvia postgres, gas-router, bot principale, loucabot e IPanchinari, più il bot
+aste se nel database ci sono aste aperte. A mano:
 1. Sezioni 3.1–3.3: codice, backup, secrets e dump del database (per i secrets basta la passphrase).
 2. Avvia solo quelli che servono:
    ```bash
