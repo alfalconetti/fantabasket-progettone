@@ -89,7 +89,9 @@ docker compose up -d --build              # riavvio completo con rebuild
 
 Vale sia per rimettere in piedi il server sia per partire da un altro computer.
 
-**Serve:** Docker (su Windows e Mac: Docker Desktop), il codice (`git clone`, oppure da GitHub «Code → Download ZIP»),
+**Serve:** Docker (su Windows e Mac: Docker Desktop), il codice (`git clone https://github.com/alfalconetti/fantabasket-progettone.git`, oppure da
+[GitHub](https://github.com/alfalconetti/fantabasket-progettone) «Code → Download ZIP»; se il repo è privato serve un
+account GitHub collaboratore),
 l'ultimo zip di backup (canale log o gruppo admin) e — per i secrets — la passphrase (sezione 5).
 
 ### 3.0 Con lo script (v8.12.0)
@@ -136,7 +138,7 @@ Sono gli stessi passi dello script, per quando si ferma o per capire cosa fa.
 ### 3.1 Codice e backup
 
 ```bash
-git clone <indirizzo del repo GitHub: è nel link "Guida di ripristino" di ogni backup> fantabasket-progettone
+git clone https://github.com/alfalconetti/fantabasket-progettone.git fantabasket-progettone
 cd fantabasket-progettone
 unzip ~/Downloads/backup_progettone_AAAAMMGG_HHMM.zip -d restore/
 cp -r restore/config ./config

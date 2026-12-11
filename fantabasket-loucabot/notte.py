@@ -6,7 +6,8 @@ panchina) in una notte NBA: partita, orario o stato, fantapunti, infortuni.
 - Notte: di default quella in corso o appena passata (giorno ET: prima di mezzogiorno a New York la
   notte appena finita, dopo quella di stasera); oppure una data (shared/date_comandi).
 - Schieramento: la formazione congelata della giornata (ipa_formazioni) e la sua panchina; se la
-  giornata non è ancora iniziata, il quintetto di adesso e la panchina mandata.
+  giornata non è ancora iniziata, il quintetto di adesso e la panchina mandata. Fuori giornata (v182) il
+  quintetto di adesso, con una riga che dice che non c'è giornata (e quindi niente panchina).
 - I fantapunti sono quelli dei tabellini scaricati (anche parziali, a partita in corso): provvisori
   finché la giornata non è convalidata.
 """
@@ -119,9 +120,13 @@ def testo_notte(s: str, team: dict, d: date) -> str:
     titolo = (f"🌙 <b>{e(team['nome'])}</b> · notte del {d:%d/%m}"
               + (f" · giornata {g['numero']}" if g else " · fuori giornata"))
     righe = [titolo, ""]
+    fuori = "<i>Nessuna giornata in corso in questa notte: i punti non contano e la panchina non c'è.</i>"
     if not q and not panca:
-        return titolo + "\n\nNessuna formazione per questa notte."
-    righe.append("<b>Quintetto</b>" + ("" if congelato else " <i>(quello di adesso: la giornata non è ancora iniziata)</i>"))
+        return titolo + "\n\n" + (fuori + "\n" if not g else "") + "Nessuna formazione per questa notte."
+    if not g:                                       # v182 (Luca, 11/12): senza giornata niente panchina, va detto
+        righe += [fuori, ""]
+    righe.append("<b>Quintetto</b>" + ("" if congelato else (" <i>(quello di adesso)</i>" if not g else
+                                                              " <i>(quello di adesso: la giornata non è ancora iniziata)</i>")))
     tot = 0.0
     for r in RUOLI:
         riga, fp = riga_giocatore(r, q.get(r), gioc, partite, tab, inf)
@@ -135,8 +140,9 @@ def testo_notte(s: str, team: dict, d: date) -> str:
             righe.append(riga)
     elif g:
         righe += ["", "<i>Panchina non mandata.</i>"]
-    righe += ["", "<i>Fantapunti dai tabellini ESPN, provvisori fino alla convalida della giornata (FADD e "
-                  "supplementari si decidono a giornata finita).</i>"]
+    if g:
+        righe += ["", "<i>Fantapunti dai tabellini ESPN, provvisori fino alla convalida della giornata (FADD e "
+                      "supplementari si decidono a giornata finita).</i>"]
     return "\n".join(righe)
 
 

@@ -295,7 +295,7 @@ Write-Host "  • canale log: il messaggio di avvio di ogni bot"
 Write-Host "  • bot principale: /menu, poi /dev_salute"
 if ($SERVIZI -contains 'loucabot') { Write-Host "  • loucabot: /classifica; le notti saltate si calcolano alla prima convalida" }
 if ($SERVIZI -contains 'ipanchinari') { Write-Host "  • IPanchinari: la formazione della prossima giornata si apre" }
-if ($SERVIZI -contains 'bot-aste-beta') { Write-Host "  • bot aste: /aste (le scadute si chiudono da sole)" }
+if ($SERVIZI -contains 'bot-aste-beta') { Write-Host "  • bot aste: /offri mostra le aste aperte (le scadute si chiudono da sole)" }
 if ($Emergenza) {
     Write-Host ""
     Write-Host "🆘 Da fare a mano coi bot nuovi:"

@@ -1094,6 +1094,10 @@ _tn = NT.testo_notte(S, config.squadra("team01"), DAL)
 ok("notte del 10/11" in _tn and "giornata 7" in _tn and "<b>Quintetto</b>" in _tn and "Titolari stanotte" in _tn
    and ("vs " in _tn or "@ " in _tn),
    "/notte: quintetto e panchina della squadra in quella notte\n" + _tn)
+_tf = NT.testo_notte(S, config.squadra("team01"), _date(2026, 8, 1))
+ok("fuori giornata" in _tf and "Nessuna giornata in corso" in _tf and "Panchina" not in _tf and "provvisori" not in _tf
+   and "Nessuna giornata" not in _tn,
+   "/notte fuori giornata: una riga lo dice, niente panchina (v182)\n" + _tf)
 
 # ── /partita (Luca, 21 e 23/10) ──
 import partita as PA

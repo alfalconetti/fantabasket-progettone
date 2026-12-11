@@ -860,3 +860,8 @@ Il calcolo dei fantapunti.
 
 - **Dump degli spareggi** (Luca, 10/12: «io volevo una cosa del genere»): alla conferma del tabellone dei playoff, nel gruppo admin e sul canale principale, la «Risoluzione tie-break 26/27»: per ogni record con più squadre a pari gli scontri diretti, la classifica avulsa con tre o più squadre, media punti fatti e differenza quando servono, la vincitrice della Quasi Cup, chi va avanti e perché, le posizioni. Come rich message di Telegram (titoli veri; se Telegram non lo accetta, testo normale), e nel gruppo admin anche il file .md.
 - **`/set_seed` anche dopo il blocco** (Luca, 10/12): con la conferma di un admin, tra squadre già ai playoff della stessa conference e prima che inizi la P1. Rifà serie e P1, aggiorna il tabellone e lo dice sul canale.
+
+## v182 (2026-12-11, progettone v8.12.2)
+
+- **`/notte` fuori giornata** (Luca, 11/12): se in quella notte non c'è una giornata in corso, una riga lo dice («i punti non contano e la panchina non c'è») e manca la nota sui fantapunti provvisori. Prima c'era solo «fuori giornata» nel titolo.
+- **`strumenti/quote_giocatori.py`** (Fantaschedine, Luca 11/12; sola lettura): per l'over/under dei fantapunti di un giocatore confronta tre modi di fare la probabilità sulle partite vere della stagione, ognuna rifatta com'era prima: A. normale (media e deviazione di /xpartita, per k), B. le partite vere del giocatore, C. media e deviazione del giocatore con la forma comune degli errori di tutti. Brier, log loss, calibrazione, se strategie semplici battono le quote col margine, e quante volte esce l'over con la linea alla mediana. `docker compose exec -T loucabot python - [STAGIONE] [MIN_XFP] [MIN_PARTITE] < strumenti/quote_giocatori.py`

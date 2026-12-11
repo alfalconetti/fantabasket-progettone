@@ -275,7 +275,7 @@ echo "  • canale log: il messaggio di avvio di ogni bot"
 echo "  • bot principale: /menu, poi /dev_salute"
 grep -qx loucabot <<<"$(printf '%s\n' "${SERVIZI[@]}")" && echo "  • loucabot: /classifica; le notti saltate si calcolano alla prima convalida"
 grep -qx ipanchinari <<<"$(printf '%s\n' "${SERVIZI[@]}")" && echo "  • IPanchinari: la formazione della prossima giornata si apre"
-grep -qx bot-aste-beta <<<"$(printf '%s\n' "${SERVIZI[@]}")" && echo "  • bot aste: /aste (le scadute si chiudono da sole)"
+grep -qx bot-aste-beta <<<"$(printf '%s\n' "${SERVIZI[@]}")" && echo "  • bot aste: /offri mostra le aste aperte (le scadute si chiudono da sole)"
 if [ "$EMERGENZA" = 1 ]; then
     echo
     echo "🆘 Da fare a mano coi bot nuovi:"
