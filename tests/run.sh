@@ -15,7 +15,7 @@ LOUCA=(louca_calendario louca_vista louca_calcolo louca_foglio louca_risultati l
 IPA=(ipa_panchine ipa_controllo_quintetto ipa_errori ipa_injury ipa_playoff)
 KLRA=(klra_motore)
 CONDIVISI=(lega_comandi lega_giocatori bref_vigilia watchlist quasi_cup quale_pagine)     # codice di loucabot (shared/) nel bot principale: dopo le prove di loucabot, che creano le tabelle
-GIOCHI=(giochi_hol giochi_sfide giochi_player giochi_utente_pg giochi_schedine)                                                  # QF Games (v8.0.0): dopo loucabot e il principale (le loro tabelle)
+GIOCHI=(giochi_hol giochi_sfide giochi_player giochi_utente_pg giochi_schedine giochi_toto)                                                  # QF Games (v8.0.0): dopo loucabot e il principale (le loro tabelle)
 DOCS=(ripristino migrazioni_vuoto esempi_squadre controllo_bot ordine_comandi guide_e_menu letture_transazioni nomi_importati router_health gas_node solo_gruppo_admin solo_lega)
 scelti=("$@"); [ ${#scelti[@]} -eq 0 ] && scelti=("${MAIN[@]}" "${ASTE_PG[@]}" "${ASTE_ISOLATO[@]}" "${LOUCA[@]}" "${IPA[@]}" "${KLRA[@]}" "${CONDIVISI[@]}" "${GIOCHI[@]}" "${DOCS[@]}")
 in_lista() { local x=$1; shift; for y in "$@"; do [ "$x" = "$y" ] && return 0; done; return 1; }

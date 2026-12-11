@@ -148,3 +148,8 @@
 - **Il biglietto della schedina** (Luca, 11/12: «delle grafiche per le schedine», in Typst; mockup approvato): appena giocata il bot manda l'immagine (lettere, eventi, quote, quota totale, puntata, vincita possibile, timbro «aperta»); da 🧾 Le mie il bottone 🖼 la rimanda aggiornata, con ✓/✗ per evento e «prov.» prima della convalida; nel gruppo le vincenti escono come biglietto «vinta» con i fantapunti fatti e i punteggi.
 - **Pagina dei giocatori**: i bottoni delle notti sempre in cima e più visibili (📍 quella che stai guardando, 📅 le altre); i nomi nel testo, numerati con la linea, e sui bottoni solo «1 Over 1,83» / «1 Under 1,81» (prima il nome lungo tagliava la quota).
 - `/puntata` senza numero mostra la schedina con la puntata di adesso.
+
+## v31 (2026-12-11, progettone v8.16.0)
+
+- **🎰 Totofantabasket** (Luca, 11/12; mockup approvato): il Totocalcio delle 12 partite della giornata, da `/totofantabasket` (o `/toto`) o dal menu. Colonna secca 1/2 anche sulla propria partita, fino a 10 colonne da 5 fantasoldi (saldo delle Fantaschedine), fino alla prima palla a due; montepremi comune 50/30/20 a chi fa 12/11/10, le fasce senza vincitori passano alla giornata dopo (jackpot); pagamento alla convalida, correzioni se la giornata cambia. Nel gruppo montepremi e jackpot la mattina del primo giorno e l'esito alla convalida; classifica della stagione; `/guida_toto`.
+- **`/promemoria`**: i promemoria in privato, per ora quello del Totofantabasket (la mattina del primo giorno di giornata, a chi non ha ancora giocato); `/promemoria totofantabasket no` lo spegne. Varrà anche per il gioco giornaliero.

@@ -2767,3 +2767,14 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 > • le schedine vincenti escono nel gruppo come biglietto
 > • giocatori: le notti in cima, i nomi nel testo e sui bottoni «1 Over / 1 Under», niente più quote tagliate
 > • linee sempre a ,5: niente più 28,0
+
+## v8.16.0 (2026-12-11)
+
+- **🎰 Totofantabasket** (QF Games v31): indovina le 12 partite della giornata, montepremi comune con jackpot, promemoria in privato (`/promemoria`).
+
+📣 Per i GM:
+> 🎰 **Arriva il Totofantabasket!** Sul bot dei giochi (/totofantabasket) fai la colonna delle 12 partite della giornata: 1 o 2, anche per la tua.
+> • 5 fantasoldi a colonna (dal saldo delle Fantaschedine), fino a 10 colonne; si gioca fino alla prima palla a due
+> • tutto va ai vincitori: 50% a chi fa 12, 30% a chi fa 11, 20% a chi fa 10; se nessuno prende una fascia, passa alla giornata dopo (jackpot)
+> • si paga alla convalida; la mattina della giornata ti arriva un promemoria se non hai ancora giocato (/promemoria totofantabasket no per spegnerlo)
+> Regole: /guida_toto

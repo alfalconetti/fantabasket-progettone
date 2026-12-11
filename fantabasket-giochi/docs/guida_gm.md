@@ -19,6 +19,9 @@ Il bot dei giochi della lega. Ci giocano solo i 24 GM, in privato col bot e anch
 | `/classifica_schedine [storica]` | la classifica delle Fantaschedine, della stagione o di sempre |
 | `/banco_schedine` | quanto hanno puntato tutti e quanto ha pagato il banco |
 | `/guida_schedine` | le regole delle Fantaschedine |
+| `/totofantabasket` (o `/toto`) | 🎰 il Totofantabasket: la colonna della giornata, le tue colonne, la classifica (in privato) |
+| `/guida_toto` | le regole del Totofantabasket |
+| `/promemoria [totofantabasket sì\|no]` | i tuoi promemoria in privato: senza niente li vedi, con sì o no li accendi o spegni |
 
 ## ↕️ Higher or lower
 
@@ -120,6 +123,18 @@ Scommesse coi **fantasoldi** sulle partite del fanta e sui fantapunti dei giocat
 - **Pagamenti**: tutto alla **convalida della giornata**, giocatori e partite; finita la notte di un giocatore vedi già vinto o perso, provvisorio. La schedina si paga quando sono decisi tutti gli eventi (un rimborso vale 1); è persa appena un evento è perso. Se un risultato cambia dopo (tabellino corretto, giornata ricalcolata), il saldo si corregge e il bot ti scrive.
 - **Nel gruppo**: ogni mattina le quote delle partite (lo stesso messaggio, aggiornato) e un file con l'over/under dei giocatori della notte; quando si paga una schedina vincente da almeno 2 eventi, un messaggio per tutti.
 - **Classifica**: sul guadagno (vinto meno puntato; le ricariche non contano), della stagione e di sempre. `/banco_schedine` dice quanto guadagna il banco: in media il margine, cioè chi gioca a caso perde circa il 5% sulle partite alla pari (meno sulle favorite, di più sulle sorprese) e il 9% sui giocatori, di più nelle schedine lunghe. Numeri e quanto si vince o si perde: [fantaschedine.md](fantaschedine.md).
+
+## 🎰 Totofantabasket
+
+Il Totocalcio delle 12 partite di una giornata del fanta, coi fantasoldi delle Fantaschedine.
+
+- **La colonna**: per ogni partita **1** (vince la squadra di casa) o **2** (vince quella in trasferta), anche per la tua. Tocca 1 o 2 (✅), ritocca per togliere; quando sono tutte e 12, 🎰 Gioca la colonna. Niente probabilità e niente scorciatoie: la colonna la fai tu.
+- **Quante**: fino a **10 colonne** a giornata, **5 fantasoldi** l'una. Si gioca fino alla **prima palla a due** della giornata; dopo si passa alla giornata dopo.
+- **Premi**: tutto quello che si gioca va ai vincitori, niente banco: **50% a chi fa 12, 30% a chi fa 11, 20% a chi fa 10**, diviso tra le colonne della fascia. Se nessuno prende una fascia, passa alla stessa fascia della giornata dopo: il **jackpot** del 12 cresce finché qualcuno lo prende.
+- **Quando si paga**: alla convalida della giornata. Se la giornata viene ricalcolata e cambia un risultato, i premi si rifanno e il saldo si corregge.
+- **Nel gruppo**: la mattina del primo giorno della giornata il montepremi e il jackpot; alla convalida la colonna giusta, chi ha fatto 12, 11 e 10 e quanto prende.
+- **Promemoria**: la stessa mattina, in privato, se non hai ancora giocato una colonna. `/promemoria totofantabasket no` per spegnerlo (arriva solo se hai già scritto al bot in privato almeno una volta).
+- **Classifica** della stagione: sul guadagno (vinto meno giocato), poi i risultati indovinati.
 
 ## 👤 Ospiti
 

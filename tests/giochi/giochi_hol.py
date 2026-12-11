@@ -314,7 +314,8 @@ ok(H.chi_gioca(GM) == (True, "team01") and H.chi_gioca(900) == (True, None) and 
    "giocano i GM e il dev; gli altri no")
 c = comandi.liste_comandi()
 ok({x.command for x in c["gm"]} == {"giochi", "hol", "classifica_hol_anno", "indovina", "classifica_giochi", "stats_giochi", "guida",
-    "fantaschedine", "classifica_schedine", "banco_schedine", "guida_schedine", "puntata"} and "dev_giochi_imposta" in {x.command for x in c["dev"]},
+    "fantaschedine", "classifica_schedine", "banco_schedine", "guida_schedine", "puntata", "totofantabasket", "guida_toto",
+    "promemoria"} and "dev_giochi_imposta" in {x.command for x in c["dev"]},
    "i comandi dei GM e del dev")
 
 

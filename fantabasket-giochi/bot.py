@@ -51,6 +51,8 @@ def main():
     db.init_db()
     import schedine                                    # v8.13.0: 🎟 Fantaschedine (quote e esiti da loucabot)
     schedine.migra()
+    import toto                                        # v8.16.0: 🎰 Totofantabasket
+    toto.migra()
     import impostazioni
     spostate = impostazioni.migra_dal_database()       # v8.3.0: i valori salvati col bot prima finiscono nel file
     if spostate:
@@ -79,6 +81,9 @@ def main():
     for h in schedine.get_handlers():                  # prima di handlers: il MessageHandler del /player prende il testo
         app.add_handler(h)
     schedine.installa(app)
+    for h in toto.get_handlers():
+        app.add_handler(h)
+    toto.installa(app)
     for h in handlers.get_handlers() + dev_comune.get_handlers(config.is_dev, lambda: db.q("SELECT version() AS v", one=True)["v"]):
         app.add_handler(h)
     app.add_error_handler(dev_comune.error_handler("QF Games", config.canale_log, config.dev_id))

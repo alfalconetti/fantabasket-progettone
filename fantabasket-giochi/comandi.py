@@ -20,6 +20,9 @@ def liste_comandi() -> dict:
           BotCommand("banco_schedine", "Fantaschedine: quanto guadagna il banco"),
           BotCommand("guida_schedine", "Fantaschedine: le regole"),
           BotCommand("puntata", "Fantaschedine: puntata della schedina, N"),
+          BotCommand("totofantabasket", "🎰 Totofantabasket: indovina le 12 partite della giornata"),
+          BotCommand("guida_toto", "Totofantabasket: le regole"),
+          BotCommand("promemoria", "I tuoi promemoria: [totofantabasket sì|no]"),
           BotCommand("guida", "Come si gioca")]
     admin = gm + [BotCommand("admin_partite", "Storico delle partite: [giorni:N] [SQUADRA] [gioco:…] [giocatore:…] [sfide], un ID o aiuto")]
     dev = admin + [BotCommand("dev_giochi", "Impostazioni dei giochi e giocatori in gioco"),

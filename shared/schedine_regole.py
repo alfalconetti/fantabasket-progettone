@@ -28,6 +28,11 @@ DEFAULT = {
     "schedine.max_eventi": (8, "intero1", "Fantaschedine: eventi al massimo in una schedina"),
     "schedine.max_puntata": (50, "intero1", "Fantaschedine: puntata massima di una schedina (fantasoldi), se il "
                                             "saldo è piccolo"),
+    "toto.costo": (5, "intero1", "Totofantabasket: quanto costa una colonna (fantasoldi)"),
+    "toto.max_colonne": (10, "intero1", "Totofantabasket: quante colonne a testa per giornata"),
+    "toto.parte_12": (0.50, "frazione", "Totofantabasket: parte del montepremi a chi fa 12"),
+    "toto.parte_11": (0.30, "frazione", "Totofantabasket: parte del montepremi a chi fa 11"),
+    "toto.parte_10": (0.20, "frazione", "Totofantabasket: parte del montepremi a chi fa 10"),
     "schedine.max_puntata_saldo": (0.25, "frazione", "Fantaschedine: oltre max_puntata si può puntare fino a questa parte "
                                                      "del proprio saldo (0.25: con 400 fino a 100)"),
     "schedine.ricarica": (100, "intero1", "Fantaschedine: fantasoldi a inizio regular season e ogni 1° del mese"),

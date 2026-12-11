@@ -58,7 +58,7 @@ def chi_gioca(uid) -> tuple[bool, str | None]:
 
 def menu() -> tuple[str, InlineKeyboardMarkup]:
     righe = [[B(f"{g.EMOJI} {g.NOME}", callback_data=f"qf:g:{gid}")] for gid, g in GIOCHI.items()]
-    righe.append([B("🎟 Fantaschedine", callback_data="fs:home")])   # v8.13.0
+    righe.append([B("🎟 Fantaschedine", callback_data="fs:home"), B("🎰 Totofantabasket", callback_data="tt:home")])   # v8.13.0, v8.16.0
     righe.append([B("🏆 Classifiche", callback_data="qf:cls")])
     t = ("🎮 <b>QF Games</b>\nI giochi della lega, per i GM. Scegline uno: ogni gioco ha le sue modalità, i tuoi "
          "record e la classifica.\n<i>Altri giochi arriveranno qui.</i>")
@@ -123,6 +123,9 @@ async def cmd_giochi(update, context):
     if getattr(context, "args", None) and context.args[0] == "fs" and not _gruppo(update.effective_message):
         import schedine                                # v8.13.1: dal bottone 🎟 nel gruppo, t.me/BOT?start=fs
         return await schedine.cmd_fantaschedine(update, context)
+    if getattr(context, "args", None) and context.args[0] == "tt" and not _gruppo(update.effective_message):
+        import toto                                    # v8.16.0: dal bottone 🎰 nel gruppo
+        return await toto.cmd_toto(update, context)
     t, kb = menu()
     await update.effective_message.reply_text(t, parse_mode="HTML", reply_markup=kb)
 
