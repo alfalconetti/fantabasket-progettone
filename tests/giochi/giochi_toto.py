@@ -68,7 +68,7 @@ compila(D_, "2" * 12)
 ok("al massimo 10 colonne" in T.gioca(D_)["motivo"] and SC.saldo(D_) == 50, "al massimo 10 colonne a giornata")
 t, kb = T.testo(A)
 bb = [b.text for riga in kb.inline_keyboard for b in riga]
-ok("giornata 70" in t and "Montepremi <b>70</b>" in t and "Colonna 3" in t and len(kb.inline_keyboard) == 14
+ok("giornata 70" in t and "Montepremi <b>120</b> (con i 50 del bot)" in t and "Colonna 3" in t and len(kb.inline_keyboard) == 14
    and bb[0] == "1 Alfa" and "🎰 Gioca la colonna (5) · mancano 12" in bb, f"la schermata {t!r} {bb[:3]} {bb[-4:]}")
 compila(A, "1" * 12)
 bb = [b.text for riga in T.testo(A)[1].inline_keyboard for b in riga]
@@ -90,12 +90,12 @@ for i, p in enumerate(T.partite(S, 70)):
 nuove = T.paga(S)
 cc = {c["id"]: c for c in db.q("SELECT * FROM giochi_toto_colonne WHERE giornata = 70", many=True)}
 vA = sorted(float(c["vincita"]) for c in cc.values() if c["uid"] == A)
-ok(nuove == [{"giornata": 70, "giusta": GIUSTA}] and vA == [10.5, 85.0], f"raccolta 70: il 12 prende 35 + 50 del bot, l'11 diviso in due 10,50 {vA}")
-ok(float(next(c for c in cc.values() if c["uid"] == C)["vincita"]) == 14.0 and SC.saldo(A) == 100 - 10 + 95.5
-   and SC.saldo(B_) == 100 - 5 + 10.5, "il 10 prende 14; saldi")
-ok(T.paga(S) == [] and SC.saldo(A) == 185.5, "di nuovo: niente cambia, niente pagato due volte")
+ok(nuove == [{"giornata": 70, "giusta": GIUSTA}] and vA == [18.0, 60.0], f"montepremi 70 + 50 del bot: il 12 prende 60, l'11 diviso in due 18 {vA}")
+ok(float(next(c for c in cc.values() if c["uid"] == C)["vincita"]) == 24.0 and SC.saldo(A) == 100 - 10 + 78
+   and SC.saldo(B_) == 100 - 5 + 18, "il 10 prende 14; saldi")
+ok(T.paga(S) == [] and SC.saldo(A) == 168, "di nuovo: niente cambia, niente pagato due volte")
 t = T.testo_esito(S, 70)
-ok("Giusta: <code>1 2 1 2" in t and "<b>12</b> · Alfa · <b>85</b>" in t and "<b>11</b> · " in t and "10,50</b> a colonna" in t,
+ok("Giusta: <code>1 2 1 2" in t and "<b>12</b> · Alfa · <b>60</b>" in t and "<b>11</b> · " in t and "18</b> a colonna" in t,
    f"l'esito nel gruppo {t!r}")
 
 # ── jackpot: giornata 71 senza vincitori ──
@@ -109,15 +109,15 @@ for i, p in enumerate(T.partite(S, 71)):
             VALUES (%s, 71, %s, %s, 100, 90, %s, NOW())""", (S, p["casa"], p["trasferta"], "casa" if GIUSTA[i] == "1" else "trasferta"))
 T.paga(S)
 jp = T.jackpot(S, 72)
-ok(jp == {12: 52.5, 11: 1.5, 10: 1.0}, f"nessuno fa 12, 11 o 10: tutto passa alla 72, coi 50 del bot {jp}")
-ok("il jackpot sale a <b>52,50</b>" in T.testo_esito(S, 71), "nel gruppo: il jackpot sale")
+ok(jp == {12: 27.5, 11: 16.5, 10: 11.0}, f"nessuno fa 12, 11 o 10: tutto passa alla 72, coi 50 del bot divisi {jp}")
+ok("il jackpot sale a <b>27,50</b>" in T.testo_esito(S, 71), "nel gruppo: il jackpot sale")
 
 # ── ricalcolo che cambia la colonna giusta ──
 db.q("UPDATE lega_risultati SET vince = 'casa' WHERE stagione = %s AND giornata = 70 AND casa = 'team23'", (S,))   # l'ultima: 2 → 1
 T.paga(S)
 cc = {c["id"]: c for c in db.q("SELECT * FROM giochi_toto_colonne WHERE giornata = 70 ORDER BY id", many=True)}
 a1, a2 = [c for c in cc.values() if c["uid"] == A]
-ok(a1["giuste"] == 11 and a2["giuste"] == 12 and float(a2["vincita"]) == 85.0, "ricalcolo: ora il 12 è l'altra colonna di Alfa")
+ok(a1["giuste"] == 11 and a2["giuste"] == 12 and float(a2["vincita"]) == 60.0, "ricalcolo: ora il 12 è l'altra colonna di Alfa")
 corr = db.q("SELECT COUNT(*) AS n FROM giochi_fs_movimenti WHERE tipo = 'toto_correzione'", one=True)["n"]
 tot70 = sum(float(c["vincita"]) for c in cc.values())
 g70 = db.q("SELECT premi FROM giochi_toto_giornate WHERE giornata = 70", one=True)["premi"]
@@ -150,7 +150,7 @@ r = asyncio.run(T.mattina(bot, MATT))
 dest = sorted(c for c, _t in bot.m if c != -777)
 ok(r["gruppo"] == 1 and r["promemoria"] == len(dest) and {A, A2, D_} <= set(dest) and B_ not in dest and C not in dest,
    f"la mattina: il gruppo e i promemoria a chi non ha giocato e non l'ha spento {r} {dest}")
-ok(any(c == -777 and "giornata 72" in t and "Premio del 12 di partenza: <b>102,50</b>" in t for c, t in bot.m), "nel gruppo il jackpot")
+ok(any(c == -777 and "giornata 72" in t and "Premio del 12 di partenza: <b>52,50</b>" in t for c, t in bot.m), "nel gruppo il jackpot")
 bot2 = Bot()
 ok(asyncio.run(T.mattina(bot2, MATT + timedelta(hours=1))) == {"gruppo": 0, "promemoria": 0} and not bot2.m, "una volta sola")
 ok(asyncio.run(T.mattina(Bot(), INIZI[72] - timedelta(hours=30))) == {"gruppo": 0, "promemoria": 0}, "troppo presto: niente")
@@ -166,14 +166,14 @@ cl = T.classifica(S)
 ok(cl[0]["uid"] == A and float(cl[0]["guadagno"]) > 0, f"classifica sul guadagno {[(x['uid'], x['guadagno']) for x in cl]}")
 ok("Alfa" in T.testo_classifica()[0], "il testo della classifica")
 t, _ = T.testo_mie(A)
-ok("Giornata 70" in t and "12 su 12 · ✅ +85" in t and "Giusta:" in t, f"le mie colonne {t!r}")
+ok("Giornata 70" in t and "12 su 12 · ✅ +60" in t and "Giusta:" in t, f"le mie colonne {t!r}")
 import grafiche
 for d_, n_ in ((T.dati_colonna(a2["id"]), "colonna"), (T.dati_apertura(T.aperta(MATT)), "apertura"), (T.dati_esito(S, 70), "esito")):
     png_ = grafiche.compila("toto.typ", d_)
     ok(png_[:4] == b"\x89PNG" and len(png_) > 15000, f"v8.17.0: la grafica {n_} ({len(png_)} byte)")
     open(os.path.join("/tmp", f"t_{n_}.png"), "wb").write(png_)
 dc = T.dati_colonna(a2["id"])
-ok(dc["giuste"] == 12 and dc["premio"] == "85" and all(x["stato"] == "giusta" for x in dc["partite"]) and dc["numero"] == "2",
+ok(dc["giuste"] == 12 and dc["premio"] == "60" and all(x["stato"] == "giusta" for x in dc["partite"]) and dc["numero"] == "2",
    f"i dati della colonna decisa {dc['giuste']} {dc['premio']}")
 de = T.dati_esito(S, 70)
 ok(de["giusta"] == list("121212121211") and de["vincitori"][0]["fascia"] == 12, f"i dati dell'esito {de['vincitori']}")

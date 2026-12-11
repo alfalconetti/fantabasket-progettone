@@ -30,8 +30,8 @@ DEFAULT = {
                                             "saldo è piccolo"),
     "toto.costo": (5, "intero1", "Totofantabasket: quanto costa una colonna (fantasoldi)"),
     "toto.max_colonne": (10, "intero1", "Totofantabasket: quante colonne a testa per giornata"),
-    "toto.jackpot_fisso": (50, "intero0", "Totofantabasket: fantasoldi che il bot aggiunge ogni giornata al premio del 12 "
-                                          "(oltre a quello che si gioca; se nessuno fa 12, passano avanti col resto)"),
+    "toto.jackpot_fisso": (50, "intero0", "Totofantabasket: fantasoldi che il bot aggiunge ogni giornata al montepremi, "
+                                          "divisi tra 12, 11 e 10 come il resto"),
     "toto.parte_12": (0.50, "frazione", "Totofantabasket: parte del montepremi a chi fa 12"),
     "toto.parte_11": (0.30, "frazione", "Totofantabasket: parte del montepremi a chi fa 11"),
     "toto.parte_10": (0.20, "frazione", "Totofantabasket: parte del montepremi a chi fa 10"),

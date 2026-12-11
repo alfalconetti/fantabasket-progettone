@@ -166,3 +166,7 @@
 
 - **Totofantabasket, 50 fissi al 12** (Luca, 11/12: «altrimenti se giocano pochi diventa triste»): ogni giornata con almeno una colonna il bot aggiunge 50 fantasoldi al premio del 12 (`toto.jackpot_fisso`); se nessuno fa 12 passano avanti col resto, quindi il jackpot cresce di almeno 50 a giornata. Nelle schermate, nelle grafiche e nel promemoria si vede il «premio del 12».
 - Guide delle Fantaschedine: il margine detto come quanto perde in media chi gioca (5% sulle partite alla pari, 9% sui giocatori), non come parte della vincita.
+
+## v35 (2026-12-11, progettone v8.19.1)
+
+- **Totofantabasket, i 50 fissi nel montepremi** (Luca, 11/12: «intendevo nel montepremi totale, altrimenti si rischia di dividersi 20 crediti»): i 50 fantasoldi del bot vanno nel montepremi della giornata e si dividono come il resto (25 al 12, 15 all'11, 10 al 10), non più tutti al 12.

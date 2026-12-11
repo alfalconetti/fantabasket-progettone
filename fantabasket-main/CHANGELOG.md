@@ -2805,3 +2805,10 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 📣 Per i GM:
 > 🎰 **Totofantabasket: 50 fantasoldi in più al 12, ogni giornata**
 > Oltre a quello che si gioca, il bot mette 50 fantasoldi nel premio del 12. Se nessuno lo prende, restano lì e il jackpot cresce.
+
+## v8.19.1 (2026-12-11)
+
+- **🎰 Totofantabasket** (QF Games v35): i 50 fantasoldi fissi del bot vanno nel montepremi e si dividono tra 12, 11 e 10.
+
+📣 Per i GM:
+> 🎰 **Totofantabasket**: i 50 fantasoldi che il bot aggiunge ogni giornata vanno nel montepremi e si dividono come il resto: 25 al 12, 15 all'11, 10 al 10.

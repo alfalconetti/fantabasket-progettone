@@ -60,7 +60,7 @@
     #testata(dati.titolo, dati.sotto)
     #pad(10pt)[
       #align(center)[#text(fill: grigio, size: 9pt)[premio del 12 di partenza] \ #text(weight: "bold", size: 34pt, fill: oro.darken(20%))[#dati.jackpot] \
-        #text(fill: grigio, size: 8.5pt)[fantasoldi (50 li mette il bot), più metà di quello che si gioca]]
+        #text(fill: grigio, size: 8.5pt)[fantasoldi, più metà di quello che si gioca (il bot ne aggiunge 50 al montepremi)]]
       #v(6pt)
       #grid(columns: (1fr, 1fr, 1fr), column-gutter: 6pt,
         ..dati.fasce.map(x => fascia(x.fascia, x.importo, x.nota, evidenza: x.fascia == 12)))
