@@ -170,3 +170,8 @@
 ## v35 (2026-12-11, progettone v8.19.1)
 
 - **Totofantabasket, i 50 fissi nel montepremi** (Luca, 11/12: «intendevo nel montepremi totale, altrimenti si rischia di dividersi 20 crediti»): i 50 fantasoldi del bot vanno nel montepremi della giornata e si dividono come il resto (25 al 12, 15 all'11, 10 al 10), non più tutti al 12.
+
+## v36 (2026-12-11, progettone v8.20.0)
+
+- **Report della salute dei giochi** (Luca, 11/12; mockup approvato): ogni sera alle 19:30 sul canale log dei giochi le ultime 24 ore, coi nomi: partite per gioco e modalità (finite e lasciate a metà), sfide, persone e chi gioca per la prima volta, tempo giocato e per persona, record, Fantaschedine (schedine, puntato, banco, ricariche, saldi sotto zero), Totofantabasket (colonne, montepremi), salute tecnica; accanto ai numeri la media dei 7 giorni prima (↑ ↓) e ⚠️ in cima se ci sono errori, grafiche non venute o nessuna partita da 3 giorni. La domenica anche l'immagine della settimana.
+- **Contatori dei problemi**: ogni avviso o errore del bot si conta da solo (`giochi_salute_eventi`, 60 giorni), più i tocchi rifiutati per il limite dei secondi nel gruppo, le attese di Telegram, le card non aggiornate per la rete e i promemoria non consegnati.

@@ -227,6 +227,8 @@ def _prenota(chat_id, aspetta: bool = True) -> float | None:
         return 0.0
     ora, libero = time.monotonic(), _PROSSIMO.get(int(chat_id), 0.0)
     if ora < libero and not aspetta:
+        import salute                                      # v8.20.0: nel report della salute
+        salute.conta("tocco rifiutato nel gruppo (limite dei secondi)")
         return None
     turno = max(ora, libero)
     _PROSSIMO[int(chat_id)] = turno + _cd()
@@ -487,6 +489,8 @@ async def _modifica(fare, q=None, avviso: str | None = None) -> None:
         except RetryAfter as err:
             sec = _secondi(err)
             if q is not None:
+                import salute
+                salute.conta("Telegram fa aspettare (troppe mosse nel gruppo)")
                 await q.answer(f"⏳ Troppe mosse nel gruppo: Telegram ci fa aspettare {round(sec)} secondi, poi la card "
                                "si aggiorna da sola. Per giocare veloce, gioca in privato col bot.", show_alert=True)
                 q = None
@@ -501,6 +505,8 @@ async def _modifica(fare, q=None, avviso: str | None = None) -> None:
             raise
         except (NetworkError, TimedOut):             # v8.8.6: la rete che salta (httpx.ConnectError): si riprova
             if prova == 2:
+                import salute
+                salute.conta("rete: card non aggiornata dopo 3 tentativi")
                 if q is not None:
                     try:
                         await q.answer("⚠️ Problema di rete: la mossa è salvata, tocca di nuovo un bottone e la card "

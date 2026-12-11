@@ -253,6 +253,7 @@ ORARI = {
     "injury_fitti": "19:00",            # primo giorno di una giornata: injury report ogni mezz'ora da qui alla prima partita
     "controlli_mensili": "09:40",       # il 1° del mese: prove di quote e /xpartita sul canale log (v8.13.0)
     # QF Games
+    "report_giochi": "19:30",           # QF Games: il report della salute dei giochi sul canale log (v8.20.0)
     "quote_gruppo": "10:20",            # Fantaschedine: quote delle partite nel gruppo e .md dei giocatori (dopo il controllo delle 10:05)
     # IPanchinari
     "fine_blocco_panchine": "06:00",    # giorno dopo l'ultima notte: si apre la giornata successiva

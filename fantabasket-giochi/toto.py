@@ -574,6 +574,8 @@ async def mattina(bot, ora: datetime | None = None) -> dict:
             out["promemoria"] += 1
         except Exception as err:                       # mai avviato il bot in privato: Telegram non lascia scrivere
             logger.info("Totofantabasket, promemoria a %s: %s", uid, err)
+            import salute
+            salute.conta("promemoria non consegnato (bot mai aperto in privato)")
     return out
 
 

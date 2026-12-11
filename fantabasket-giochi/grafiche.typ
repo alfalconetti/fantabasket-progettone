@@ -93,6 +93,47 @@
       [#text(fill: grigio, size: 8pt)[il banco] \ #text(weight: "bold", size: 13pt, fill: if dati.segno >= 0 { verde } else { rosso })[#dati.banco]])]
   ]
   piede("Fantaschedine")
+} else if dati.tipo == "settimana" {
+  // v8.20.0 (Luca 11/12): la salute di QF Games, i 7 giorni (sul canale log, la domenica)
+  carta[
+    #testata(dati.titolo, dati.sotto)
+    #pad(x: 10pt, top: 9pt)[#grid(columns: dati.totali.map(_ => 1fr), column-gutter: 5pt,
+      ..dati.totali.map(x => box(width: 100%, inset: 6pt, radius: 5pt, fill: luma(244))[
+        #align(center)[#text(fill: grigio, size: 7.5pt)[#x.etichetta] \ #text(weight: "bold", size: 12pt)[#x.valore]]]))]
+    #pad(x: 10pt, top: 8pt)[
+      #set block(spacing: 0pt)
+      #text(weight: "bold", size: 10pt)[Giorno per giorno] #v(4pt)
+      #grid(columns: (44pt, 1fr, 30pt, 30pt, 30pt, 30pt, 30pt), column-gutter: 4pt, inset: (y: 2.5pt),
+        align: (left, left, right, right, right, right, right),
+        text(fill: grigio, size: 7.5pt)[giorno], text(fill: grigio, size: 7.5pt)[partite], text(fill: grigio, size: 7.5pt)[persone],
+        text(fill: grigio, size: 7.5pt)[minuti], text(fill: grigio, size: 7.5pt)[schedine], text(fill: grigio, size: 7.5pt)[colonne],
+        text(fill: grigio, size: 7.5pt)[problemi],
+        ..dati.giorni.map(g => (
+          text(size: 8.5pt)[#g.giorno],
+          box(width: 100%, height: 10pt, align(left + horizon, stack(dir: ltr, spacing: 4pt,
+            box(width: g.lp * 70%, height: 8pt, radius: 2pt, fill: rosso), text(size: 8pt, weight: "bold")[#g.partite]))),
+          text(size: 8.5pt)[#g.persone], text(size: 8.5pt)[#g.tempo], text(size: 8.5pt)[#g.schedine], text(size: 8.5pt)[#g.colonne],
+          text(size: 8.5pt, fill: if g.problemi > 0 { rosso } else { grigio }, weight: if g.problemi > 0 { "bold" } else { "regular" })[#g.problemi])).flatten())
+    ]
+    #pad(x: 10pt, top: 10pt, bottom: 8pt)[
+      #grid(columns: (1fr, 1fr), column-gutter: 10pt,
+        [#text(weight: "bold", size: 10pt)[Chi ha giocato di più] #v(3pt)
+          #set block(spacing: 0pt)
+          #for (i, c) in dati.chi.enumerate() {
+            grid(columns: (12pt, 1fr, auto), inset: (y: 2.5pt), text(fill: grigio, size: 8pt)[#(i + 1).], text(size: 8.5pt)[#c.nome],
+              text(size: 8pt, fill: grigio)[#c.partite · #c.tempo])
+          }
+          #if dati.chi.len() == 0 { text(fill: grigio, style: "italic", size: 8.5pt)[nessuno] }],
+        [#text(weight: "bold", size: 10pt)[I giochi] #v(3pt)
+          #set block(spacing: 0pt)
+          #for m in dati.modi { grid(columns: (1fr, auto), inset: (y: 2.5pt), text(size: 8.5pt)[#m.nome], text(size: 8.5pt, weight: "bold")[#m.n]) }
+          #v(8pt)
+          #text(weight: "bold", size: 10pt)[Problemi] #v(3pt)
+          #if dati.problemi.len() == 0 { text(fill: verde, size: 8.5pt)[niente da segnalare] }
+          #for x in dati.problemi { grid(columns: (1fr, auto), inset: (y: 2.5pt), text(size: 8pt, fill: if x.errore { rosso } else { black })[#x.chiave], text(size: 8.5pt, weight: "bold")[#x.n]) }])
+    ]
+  ]
+  piede("salute dei giochi")
 } else if dati.tipo == "banco" {
   carta[
     #testata(dati.titolo, dati.sotto)

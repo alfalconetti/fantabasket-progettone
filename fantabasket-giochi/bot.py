@@ -53,6 +53,9 @@ def main():
     schedine.migra()
     import toto                                        # v8.16.0: 🎰 Totofantabasket
     toto.migra()
+    import salute                                      # v8.20.0: contatori dei problemi e report sul canale log
+    salute.migra()
+    salute.installa_contatore()
     import impostazioni
     spostate = impostazioni.migra_dal_database()       # v8.3.0: i valori salvati col bot prima finiscono nel file
     if spostate:
@@ -84,6 +87,7 @@ def main():
     for h in toto.get_handlers():
         app.add_handler(h)
     toto.installa(app)
+    salute.installa(app)
     for h in handlers.get_handlers() + dev_comune.get_handlers(config.is_dev, lambda: db.q("SELECT version() AS v", one=True)["v"]):
         app.add_handler(h)
     app.add_error_handler(dev_comune.error_handler("QF Games", config.canale_log, config.dev_id))
