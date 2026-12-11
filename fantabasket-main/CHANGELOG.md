@@ -2812,3 +2812,7 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 
 📣 Per i GM:
 > 🎰 **Totofantabasket**: i 50 fantasoldi che il bot aggiunge ogni giornata vanno nel montepremi e si dividono come il resto: 25 al 12, 15 all'11, 10 al 10.
+
+## v8.19.2 (2026-12-11)
+
+- **MIGRATION, «Da fare» rivisto** (Luca, 11/12: «Playoff è fatto in teoria, anche il draft, le azioni annullabili pure»): la sezione 11 controllata voce per voce sul codice e sui changelog. In 11 solo quello che manca davvero (report di fine regular season, Fantaschedine e Totofantabasket nei playoff, chi è fuori dai playoff, albo d'oro, quello che aspetta Luca, la prova vera dell'offseason, le idee aperte e il futuro lontano); le voci fatte, con le decisioni che spiegano come funzionano (playoff, draft, lottery, sanzioni, azioni annullabili, scenari, tanking, cambio di stagione…), in 11b.
