@@ -7,7 +7,8 @@ giocatori per quintetto, metà vita), metodo e affidabilità in fantabasket-gioc
   simulazioni); margine sulla vincita (v8.13.1, Luca 11/12): quota = 1 + (1/p − 1) × (1 − margine), cioè il banco
   tiene una parte fissa della vincita netta giusta (poco sui favoriti, di più sulle sorprese). Solo la giornata di /xpartita (la prima non calcolata) di regular
   season; quando nella giornata non c'è più niente da giocare la partita non si offre più.
-- **Giocatori** (lega_quote_giocatori): over/under dei fantapunti nella prossima notte della giornata. Per ogni
+- **Giocatori** (lega_quote_giocatori): over/under dei fantapunti in una notte della giornata, **tutte le notti
+  ancora da giocare** (v8.14.0; prima solo la prossima). Per ogni notte e ogni
   quintetto (congelato se la giornata è chiusa, se no quello di adesso) i migliori N titolari per fantapunti attesi
   che giocano quella notte, non Out o sospesi. Centro: media pesata con metà vita (la partita di N partite fa vale
   la metà), stagione scorsa come prior come in xpartita.stima, +b di xpartita per ogni compagno della rotazione Out.
@@ -17,8 +18,8 @@ giocatori per quintetto, metà vita), metodo e affidabilità in fantabasket-gioc
   com'erano e lega_quote_stato dice «chiuso». Si ricalcola una partita solo se cambia la sua firma (quintetti e
   panchine, ultimo report infortuni, tabellini della giornata): la mattina dopo la notte, a ogni infortunio, appena
   un GM cambia il quintetto. Ogni ricalcolo va in lega_quote_storico (le prove mensili usano le quote della vigilia).
-- **Esiti** (`esiti`): un giocatore è deciso quando la sua notte è congelata (congelamento.notte_congelata, alle 20
-  del giorno dopo); prima «provvisorio» appena la partita è finita. Non entra in campo, partita rinviata o
+- **Esiti** (`esiti`): un giocatore è deciso alla **convalida** della sua partita del fanta (v8.14.0, come le
+  partite; con la notte congelata); prima «provvisorio» appena la sua partita NBA è finita. Non entra in campo, partita rinviata o
   fantapunti uguali alla linea: rimborso. Una partita è decisa alla convalida (lega_risultati.convalidato). Un esito
   che cambia dopo (tabellino corretto, notte scongelata, giornata ricalcolata) alza esito_versione: QF Games rifà
   i conti di quelle schedine.
@@ -28,7 +29,7 @@ import hashlib
 import json
 import logging
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import config
@@ -261,16 +262,34 @@ def prossima_notte(g: dict, ora: datetime):
     return None
 
 
+def prossime_notti(g: dict, ora: datetime) -> list:
+    """I giorni NBA della giornata con partite ancora da iniziare (v8.14.0: tutte, non solo la prossima)."""
+    oggi = ora.astimezone(ET).date()
+    return sorted({p["data_et"] for p in db.partite_nba(max(g["dal"], oggi - timedelta(days=1)), g["al"])
+                   if p["stato"] == "STATUS_SCHEDULED" and (p.get("inizio") is None or p["inizio"] > ora)})
+
+
 def aggiorna_giocatori(s: str, g: dict, ora: datetime, sch: dict, inf: dict) -> int:
-    """I mercati dei giocatori della prossima notte. → quanti scritti (nuovi o cambiati)."""
-    notte = prossima_notte(g, ora)
-    if not notte:
-        return 0
+    """I mercati dei giocatori di tutte le notti della giornata ancora da giocare (v8.14.0, Luca 11/12: «una notte a
+    scelta della giornata»). Chiusi quelli con la partita NBA già iniziata. → quanti scritti (nuovi o cambiati)."""
+    db.q("""UPDATE lega_quote_giocatori q SET attivo = FALSE FROM nba_partite p
+            WHERE q.stagione = %s AND q.attivo AND p.espn_id = q.nba_partita
+              AND (p.stato <> 'STATUS_SCHEDULED' OR p.inizio <= %s)""", (s, ora))
+    notti = prossime_notti(g, ora)
+    db.q("UPDATE lega_quote_giocatori SET attivo = FALSE WHERE stagione = %s AND attivo AND NOT (notte = ANY(%s))",
+         (s, notti or [date(1900, 1, 1)]))
+    return sum(_giocatori_notte(s, g, ora, sch, inf, n) for n in notti)
+
+
+def _giocatori_notte(s: str, g: dict, ora: datetime, sch: dict, inf: dict, notte) -> int:
+    """I mercati di una notte: per ogni quintetto i migliori N titolari che giocano quella notte."""
     partite_notte = {}
     for p in db.partite_nba(notte, notte):
-        if p["stato"] == "STATUS_SCHEDULED":
+        if p["stato"] == "STATUS_SCHEDULED" and (p.get("inizio") is None or p["inizio"] > ora):
             for sq in (p["casa"], p["trasferta"]):
                 partite_notte[sq] = p
+    if not partite_notte:
+        return 0
     sfide = {}
     for p in db.partite_giornata(s, g["numero"]):
         sfide[p["casa"]] = sfide[p["trasferta"]] = (p["casa"], p["trasferta"])
@@ -360,10 +379,14 @@ def esiti(s: str, ora: datetime | None = None) -> int:
     ora = ora or datetime.now(timezone.utc)
     dal = ora.astimezone(ET).date() - timedelta(days=21)
     cambiati = 0
+    ris = db.risultati(s)
     for r in db.q("""SELECT * FROM lega_quote_giocatori WHERE stagione = %s AND notte >= %s AND notte <= %s""",
                   (s, dal, ora.astimezone(ET).date()), many=True) or []:
         es, fp, finita = _esito_giocatore(r)
-        definitivo = finita and congelamento.notte_congelata(r["notte"], s, ora=ora)
+        x = ris.get((r["giornata"], r["casa"], r["trasferta"]))
+        # v8.14.0 (Luca 11/12: «essere pagato a fine giornata»): deciso alla convalida della sua partita del fanta
+        definitivo = (finita and bool(x and x.get("convalidato"))
+                      and congelamento.notte_congelata(r["notte"], s, ora=ora))
         if es != r["esito_provv"]:
             db.q("UPDATE lega_quote_giocatori SET esito_provv = %s, fp = %s WHERE id = %s", (es, fp, r["id"]))
         nuovo = es if definitivo else r["esito"]
@@ -371,7 +394,6 @@ def esiti(s: str, ora: datetime | None = None) -> int:
             db.q("""UPDATE lega_quote_giocatori SET esito = %s, fp = %s, esito_versione = esito_versione + 1, esito_at = NOW()
                     WHERE id = %s""", (nuovo, fp, r["id"]))
             cambiati += 1
-    ris = db.risultati(s)
     for r in db.q("SELECT * FROM lega_quote WHERE stagione = %s", (s,), many=True) or []:
         x = ris.get((r["giornata"], r["casa"], r["trasferta"]))
         nuovo = x["vince"] if x and x.get("convalidato") and x.get("vince") in ("casa", "trasferta") else None

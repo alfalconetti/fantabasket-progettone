@@ -136,3 +136,9 @@
 - **Fantaschedine, bottoni più chiari** (Luca, 11/12: «questa GUI non è chiara»; mockup approvato): toccando una quota il messaggio si ridisegna (prima solo un avviso); la scelta in schedina diventa ✅ con la lettera dell'evento (A, B, C…), ritoccata esce, l'altra quota cambia scelta; 🔒 su quello che le regole bloccano (la tua squadra, partita e giocatori insieme, troppi della stessa partita, 8 eventi), con il motivo solo nell'avviso al tocco. In fondo «🎟 Schedina · N eventi · quota». La schedina usa le lettere, una riga per l'evento e una per la scelta, «🗑 Togli A», puntata 💰 con ✅ su quella scelta, «✅ Gioca N → vincita». Le partite si descrivono senza ripetere la squadra («vince X (in casa con Y)»).
 - **Nel gruppo**: il bottone 🎟 Fantaschedine del menu non trasforma più il messaggio del gruppo nel menu personale di chi tocca (col suo saldo davanti a tutti): apre la chat privata col bot, già sulle Fantaschedine.
 - Testi del banco e di /guida_schedine col margine nuovo (loucabot v184).
+
+## v29 (2026-12-11, progettone v8.14.0)
+
+- **Fantaschedine, una notte a scelta** (Luca, 11/12): i giocatori di tutte le notti della giornata che mancano, una pagina per notte e partita del fanta con i bottoni delle notti in cima; tra una notte e l'altra si gioca chi non ha ancora giocato. Il .md nel gruppo ha una sezione per notte.
+- **Si paga a fine giornata**: anche i giocatori alla convalida, come le partite; finita la sua notte l'evento è già «vinto/perso, provvisorio».
+- **Puntata massima dinamica** (Luca, 11/12): il più alto tra 50 e il 25% del proprio saldo (`schedine.max_puntata_saldo`), con un bottone per il massimo quando supera 50.

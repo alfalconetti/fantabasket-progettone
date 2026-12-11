@@ -110,7 +110,7 @@ ok(SC.tocca(A, "giocatore", g_b, "over") == (None, "tolto") and len(SC.bozza(A)[
 ok(SC.tocca(A, "giocatore", g_b, "under") == (None, "messo") and SC.bozza(A)["eventi"][-1]["scelta"] == "under", "tocco: rientra")
 t, kb = SC.testo_schedina(A)
 bb = bottoni(kb)
-ok("<b>A</b> · Gioc Beta Due (" in t and "over 40,5 FP stanotte" in t and "<b>C</b> · Gioc Beta (" in t and "3 eventi" in t,
+ok("<b>A</b> · Gioc Beta Due (" in t and "over 40,5 FP la notte del mar 15/12" in t and "<b>C</b> · Gioc Beta (" in t and "3 eventi" in t,
    f"la schedina a lettere {t[:200]!r}")
 ok(bb[:3] == ["🗑 Togli A", "🗑 Togli B", "🗑 Togli C"] and "✅ 20" in bb and "💰 10" in bb and "✅ Gioca 20 → 120,60" in bb,
    f"bottoni: togli con la lettera, puntata scelta, gioca con la vincita {bb}")
@@ -138,6 +138,12 @@ ok(not q.testi and q.risposte == [(None, False, "https://t.me/QFBot?start=fs")],
 q = _Q(f"fs:add:g:{g_d}:o:1")
 asyncio.run(SC.cb_schedine(types.SimpleNamespace(callback_query=q), None))
 ok(not q.testi and q.risposte and q.risposte[0][1] and q.risposte[0][0].startswith("🔒 "), f"tocco sul lucchetto: solo l'avviso {q.risposte}")
+SC._movimento(A, "ricarica", 300, nota="prova")                 # v8.14.0: puntata massima col saldo alto
+ok(SC.max_puntata(A) == 100 and SC.imposta_puntata(A, 100) is None and SC.imposta_puntata(A, 101) == "la puntata va da 1 a 100"
+   and "✅ 100" in bottoni(SC.testo_schedina(A)[1]),
+   f"saldo 400: si punta fino a 100 (il 25%), col bottone del massimo ({SC.max_puntata(A)})")
+SC._movimento(A, "ricarica", -300, nota="prova"); SC.imposta_puntata(A, 20)
+ok(SC.max_puntata(A) == 50, "saldo 100: il massimo resta 50")
 SC.svuota(A)
 for gid_ in (p56,):
     SC.aggiungi(C, "partita", gid_, "casa")

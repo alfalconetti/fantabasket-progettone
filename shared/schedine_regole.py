@@ -26,7 +26,10 @@ DEFAULT = {
     "schedine.meta_vita": (12, "intero1", "Fantaschedine: metà vita (in partite) dei pesi del centro dei giocatori: la "
                                           "partita di N partite fa vale la metà dell'ultima"),
     "schedine.max_eventi": (8, "intero1", "Fantaschedine: eventi al massimo in una schedina"),
-    "schedine.max_puntata": (50, "intero1", "Fantaschedine: puntata massima di una schedina (fantasoldi)"),
+    "schedine.max_puntata": (50, "intero1", "Fantaschedine: puntata massima di una schedina (fantasoldi), se il "
+                                            "saldo è piccolo"),
+    "schedine.max_puntata_saldo": (0.25, "frazione", "Fantaschedine: oltre max_puntata si può puntare fino a questa parte "
+                                                     "del proprio saldo (0.25: con 400 fino a 100)"),
     "schedine.ricarica": (100, "intero1", "Fantaschedine: fantasoldi a inizio regular season e ogni 1° del mese"),
     "schedine.annulla_minuti": (5, "intero0", "Fantaschedine: minuti per annullare una schedina appena giocata"),
     "schedine.max_giocatori_partita": (2, "intero1", "Fantaschedine: giocatori della stessa partita fanta in una schedina"),

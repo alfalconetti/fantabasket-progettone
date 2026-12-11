@@ -2746,3 +2746,13 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 > • in fondo vedi sempre quanti eventi hai e la quota totale
 > • dal menu nel gruppo, 🎟 Fantaschedine ti porta in privato col bot
 > • quote nuove sulle favorite: il banco tiene una parte della vincita, quindi una favorita al 94% paga 1,06 e non più 1,01; alla pari non cambia niente (1,90 le partite, 1,82 i giocatori)
+
+## v8.14.0 (2026-12-11)
+
+- **🎟 Fantaschedine** (QF Games v29, loucabot v185): i giocatori di tutte le notti della giornata, non solo della prossima; tutto si paga alla convalida della giornata; puntata massima al 25% del saldo quando supera 50.
+
+📣 Per i GM:
+> 🎟 **Fantaschedine: tutta la giornata**
+> • l'over/under dei giocatori c'è per **ogni notte della giornata**: scegli tu la notte, e tra una notte e l'altra ti giochi chi non ha ancora giocato
+> • si paga tutto **a fine giornata**, alla convalida; finita la notte di un giocatore vedi già vinto o perso, provvisorio
+> • puntata massima: 50, oppure il 25% del tuo saldo se è di più

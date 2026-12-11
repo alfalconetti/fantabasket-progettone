@@ -134,9 +134,20 @@ ok(x3["esito_provv"] == "rimborso" and x4["esito_provv"] == "under" and x4["esit
 CONG = datetime(D.year, D.month, D.day, 23, 0, tzinfo=timezone.utc) + timedelta(days=1)   # dopo le 20 del giorno dopo
 Q.esiti(S, CONG)
 x4 = db.q("SELECT * FROM lega_quote_giocatori WHERE atleta = 'qq4'", one=True)
+ok(x4["esito"] is None and x4["esito_provv"] == "under", "v8.14.0: notte congelata ma giornata non convalidata: ancora provvisorio")
+db.q("""INSERT INTO lega_risultati (stagione, giornata, casa, trasferta, punti_casa, punti_trasferta, vince, convalidato)
+        VALUES (%s, %s, 'team03', 'team04', 150, 140, 'casa', NOW())""", (S, N))
+Q.esiti(S, CONG + timedelta(minutes=1))
+ok(db.q("SELECT esito FROM lega_quote_giocatori WHERE atleta = 'qq4'", one=True)["esito"] is None
+   and db.q("SELECT COUNT(*) AS n FROM lega_quote_giocatori WHERE casa = 'team03' AND esito IS NOT NULL", one=True)["n"] > 0,
+   "convalidata l'altra partita: decisi solo i suoi giocatori")
+db.q("""INSERT INTO lega_risultati (stagione, giornata, casa, trasferta, punti_casa, punti_trasferta, vince, convalidato)
+        VALUES (%s, %s, 'team01', 'team02', 150, 140, 'casa', NOW())""", (S, N))
+Q.esiti(S, CONG + timedelta(minutes=2))
+x4 = db.q("SELECT * FROM lega_quote_giocatori WHERE atleta = 'qq4'", one=True)
 x7 = db.q("SELECT * FROM lega_quote_giocatori WHERE atleta = 'qq7'", one=True)
 ok(x4["esito"] == "under" and x7["esito"] == "over" and x4["esito_versione"] == 1 and float(x7["fp"]) == float(x7["linea"]) + 5,
-   "notte congelata: esiti decisi (versione 1)")
+   "notte congelata e partita convalidata: esiti decisi (versione 1)")
 db.q("UPDATE nba_tabellini SET fp = fp + 20 WHERE atleta = 'qq4' AND partita = 'qsera1'")       # un admin corregge
 Q.esiti(S, CONG + timedelta(minutes=5))
 x4 = db.q("SELECT * FROM lega_quote_giocatori WHERE atleta = 'qq4'", one=True)
@@ -145,9 +156,6 @@ db.q("UPDATE nba_tabellini SET fp = %s WHERE atleta = 'qq7' AND partita = 'qsera
 Q.esiti(S, CONG + timedelta(minutes=10))
 ok(db.q("SELECT esito FROM lega_quote_giocatori WHERE atleta = 'qq7'", one=True)["esito"] == "rimborso", "fantapunti uguali alla linea: rimborso")
 
-ok(db.q("SELECT esito FROM lega_quote WHERE casa = 'team01'", one=True)["esito"] is None, "partita non convalidata: niente esito")
-db.q("""INSERT INTO lega_risultati (stagione, giornata, casa, trasferta, punti_casa, punti_trasferta, vince, convalidato)
-        VALUES (%s, %s, 'team01', 'team02', 150, 140, 'casa', NOW())""", (S, N))
 Q.esiti(S, CONG + timedelta(minutes=15))
 q1 = db.q("SELECT * FROM lega_quote WHERE casa = 'team01'", one=True)
 ok(q1["esito"] == "casa" and q1["esito_versione"] == 1, "alla convalida: esito della partita")
@@ -155,6 +163,24 @@ db.q("UPDATE lega_risultati SET vince = 'trasferta' WHERE stagione = %s AND gior
 Q.esiti(S, CONG + timedelta(minutes=20))
 q1 = db.q("SELECT * FROM lega_quote WHERE casa = 'team01'", one=True)
 ok(q1["esito"] == "trasferta" and q1["esito_versione"] == 2, "ricalcolo che cambia chi vince: versione 2")
+
+# v8.14.0: tutte le notti della giornata ancora da giocare, chiuse quelle iniziate
+db.q("DELETE FROM lega_risultati WHERE stagione = %s AND giornata = %s", (S, N))
+partita("qdom1", D + timedelta(days=1), "AAA", "CCC", "STATUS_SCHEDULED")
+partita("qdom2", D + timedelta(days=2), "BBB", "DDD", "STATUS_SCHEDULED")
+MATT = datetime(D.year, D.month, D.day, 12, 0, tzinfo=timezone.utc) + timedelta(days=1)
+r = Q.aggiorna(MATT)
+att = db.q("SELECT notte, team_id, nba_squadra FROM lega_quote_giocatori WHERE attivo", many=True)
+notti = sorted({x["notte"] for x in att})
+ok(notti == [D + timedelta(days=1), D + timedelta(days=2)] and Q.prossime_notti(XP.giornata(S), MATT) == notti,
+   f"la mattina: aperte le due notti che mancano, non quella giocata {notti}")
+ok(all((x["nba_squadra"] in ("AAA", "CCC")) == (x["notte"] == D + timedelta(days=1)) for x in att),
+   "ogni notte i titolari che giocano quella notte")
+db.q("UPDATE nba_partite SET stato = 'STATUS_FINAL' WHERE espn_id = 'qdom1'")
+Q.aggiorna(MATT + timedelta(days=1))
+notti = sorted({x["notte"] for x in db.q("SELECT notte FROM lega_quote_giocatori WHERE attivo", many=True)})
+ok(notti == [D + timedelta(days=2)], f"giocata la seconda: resta solo la terza {notti}")
+db.q("DELETE FROM nba_partite WHERE espn_id IN ('qdom1', 'qdom2')")
 
 # centro e linea
 mu, sd = Q.centro([10.0] * 10 + [30.0] * 10, [])

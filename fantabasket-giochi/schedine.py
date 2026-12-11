@@ -11,15 +11,15 @@ giochi_fs_*. Numeri in shared/schedine_regole.py (chiavi «schedine.*» di gioch
   movimenti (giochi_fs_movimenti: ricarica, puntata, vincita, rimborso, annullo, correzione).
 - **Regole** (`controlla`): niente sulla propria partita, tranne i giocatori dell'avversario; mai una partita insieme
   ai suoi giocatori; al massimo 2 giocatori della stessa partita fanta e 1 della stessa partita NBA; fino a 8 eventi;
-  puntata da 1 a 50 intera; chiuso mentre si gioca una partita NBA. Alla giocata le quote si rileggono: se sono
+  puntata intera da 1 a 50 o al 25% del saldo (v8.14.0); chiuso mentre si gioca una partita NBA. Alla giocata le quote si rileggono: se sono
   cambiate si mostrano e si conferma di nuovo.
 - **Annullare**: entro 5 minuti, a mercato aperto (`annulla`).
 - **Pagamenti** (`paga`, job ogni 5 minuti): un evento è vinto, perso o rimborsato quando loucabot lo decide (giocatori
-  a notte congelata, partite alla convalida); la schedina è persa appena un evento è perso, si paga quando sono
+  e partite alla convalida della giornata, v8.14.0); la schedina è persa appena un evento è perso, si paga quando sono
   decisi tutti (gli eventi rimborsati valgono 1; tutti rimborsati = puntata restituita). Un esito che cambia dopo
   (esito_versione) rifà il conto: la differenza va nel saldo (anche sotto zero) con un messaggio a chi gioca.
 - **Nel gruppo della lega** (globals.gruppo_lega_id): ogni mattina alle orari.quote_gruppo il messaggio delle quote
-  delle partite (lo stesso, modificato, per tutta la giornata) e il .md dei giocatori della notte; un messaggio per
+  delle partite (lo stesso, modificato, per tutta la giornata) e il .md dei giocatori delle notti che mancano; un messaggio per
   ogni schedina vincente con almeno 2 eventi, quando si paga.
 - **Classifiche**: della stagione e storica sul guadagno (vinto − puntato, le ricariche non contano); il banco
   (puntato, pagato, guadagno per mercato).
@@ -188,7 +188,7 @@ def partite() -> list[dict]:
 def giocatori() -> list[dict]:
     if not _c_e("lega_quote_giocatori"):
         return []
-    return db.q("""SELECT * FROM lega_quote_giocatori WHERE stagione = %s AND attivo ORDER BY casa, team_id, xfp DESC""",
+    return db.q("""SELECT * FROM lega_quote_giocatori WHERE stagione = %s AND attivo ORDER BY notte, casa, team_id, xfp DESC""",
                 (config.stagione(),), many=True) or []
 
 
@@ -211,7 +211,7 @@ def descr(m: dict, tipo: str, scelta: str) -> str:
     if tipo == "partita":
         c, t = config.nome(m["casa"]), config.nome(m["trasferta"])
         return f"vince {c} (in casa con {t})" if scelta == "casa" else f"vince {t} (in trasferta con {c})"
-    return f"{m['nome']} ({config.nome(m['team_id'])}) {scelta} {_linea(m)}"
+    return f"{m['nome']} ({config.nome(m['team_id'])}) {scelta} {_linea(m)}, notte del {m['notte']:%d/%m}"
 
 
 def descr2(m: dict, tipo: str, scelta: str) -> tuple[str, str]:
@@ -219,7 +219,8 @@ def descr2(m: dict, tipo: str, scelta: str) -> tuple[str, str]:
     if tipo == "partita":
         c, t = config.nome(m["casa"]), config.nome(m["trasferta"])
         return f"{c} – {t}", f"vince {c if scelta == 'casa' else t}"
-    return f"{m['nome']} ({config.nome(m['team_id'])})", f"{scelta} {_linea(m)} FP stanotte"
+    n = m["notte"]
+    return f"{m['nome']} ({config.nome(m['team_id'])})", f"{scelta} {_linea(m)} FP la notte del {GIORNI[n.weekday()]} {n:%d/%m}"
 
 
 # ── regole ──────────────────────────────────────────────────────────────────────
@@ -312,6 +313,7 @@ def tocca(uid: int, tipo: str, rif: int, scelta: str) -> tuple[str | None, str]:
 
 
 LETTERE = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+GIORNI = ("lun", "mar", "mer", "gio", "ven", "sab", "dom")
 
 
 class _Bottoni:
@@ -358,8 +360,13 @@ def svuota(uid: int) -> None:
     db.q("DELETE FROM giochi_fs_bozze WHERE uid = %s", (uid,))
 
 
+def max_puntata(uid: int) -> int:
+    """v8.14.0 (Luca 11/12): il più alto tra schedine.max_puntata (50) e il 25% del proprio saldo."""
+    return max(int(SR.valore("schedine.max_puntata")), int(saldo(uid) * float(SR.valore("schedine.max_puntata_saldo"))))
+
+
 def imposta_puntata(uid: int, v: int) -> str | None:
-    mx = int(SR.valore("schedine.max_puntata"))
+    mx = max_puntata(uid)
     if v < 1 or v > mx:
         return f"la puntata va da 1 a {mx}"
     b = bozza(uid)
@@ -400,7 +407,8 @@ def gioca(uid: int, conferma: bool = False) -> dict:
         _salva_bozza(uid, b)
         return {"ok": False, "cambiate": cambiate}
     p = int(b["puntata"])
-    mx = int(SR.valore("schedine.max_puntata"))
+    ricarica(uid)
+    mx = max_puntata(uid)
     if p < 1 or p > mx:
         return {"ok": False, "motivo": f"la puntata va da 1 a {mx}"}
     ricarica(uid)
@@ -564,13 +572,17 @@ def md_giocatori() -> tuple[str, str] | None:
     if not gg:
         return None
     notte = gg[0]["notte"]
-    out = [f"# Fantaschedine · over/under dei giocatori · notte del {notte:%d/%m}", "",
-           "Fantapunti di stanotte: over = più della linea, under = meno. Non entra in campo, partita rinviata o "
-           "fantapunti uguali alla linea: rimborso.", ""]
-    per = {}
+    out = [f"# Fantaschedine · over/under dei giocatori · giornata {gg[0]['giornata']}", "",
+           "Fantapunti nella notte indicata: over = più della linea, under = meno. Non entra in campo, partita rinviata o "
+           "fantapunti uguali alla linea: rimborso. Tutto si paga alla convalida della giornata.", ""]
+    per, viste = {}, []
     for x in gg:
-        per.setdefault((x["casa"], x["trasferta"]), []).append(x)
-    for (c, t), xs in per.items():
+        per.setdefault((x["notte"], x["casa"], x["trasferta"]), []).append(x)
+    for (n, c, t), xs in per.items():
+        if n not in viste:
+            viste.append(n)
+            out.append(f"# Notte del {GIORNI[n.weekday()]} {n:%d/%m}")
+            out.append("")
         out.append(f"## {config.nome(c)} – {config.nome(t)}")
         out.append("")
         out.append("| Giocatore | Squadra | Linea | Over | Under |")
@@ -627,19 +639,27 @@ def testo_partite(uid: int) -> tuple[str, InlineKeyboardMarkup]:
 
 
 def testo_giocatori(uid: int, pagina: int) -> tuple[str, InlineKeyboardMarkup]:
+    """Una pagina per notte e partita del fanta (v8.14.0: tutte le notti della giornata ancora da giocare); in cima
+    un bottone per notte che salta alla sua prima pagina."""
     per = {}
     for x in giocatori():
-        per.setdefault((x["casa"], x["trasferta"]), []).append(x)
+        per.setdefault((x["notte"], x["casa"], x["trasferta"]), []).append(x)
     sfide = list(per)
     if not sfide:
         return "Nessun giocatore in gioco adesso.", InlineKeyboardMarkup([[B("⬅️ Fantaschedine", callback_data="fs:home")]])
     pagina = max(0, min(pagina, len(sfide) - 1))
-    c, tr = sfide[pagina]
-    xs = per[(c, tr)]
-    t = [f"🏀 <b>Giocatori</b> · notte del {xs[0]['notte']:%d/%m} · {e(config.nome(c))} – {e(config.nome(tr))} "
-         f"({pagina + 1}/{len(sfide)})", "<i>Over/under dei fantapunti di stanotte</i>"]
+    n, c, tr = sfide[pagina]
+    xs = per[(n, c, tr)]
+    t = [f"🏀 <b>Giocatori</b> · notte del {GIORNI[n.weekday()]} {n:%d/%m} · {e(config.nome(c))} – {e(config.nome(tr))} "
+         f"({pagina + 1}/{len(sfide)})", "<i>Over/under dei fantapunti in quella notte · si paga alla convalida</i>"]
     bt = _Bottoni(uid)
+    prime = {}
+    for i, k in enumerate(sfide):
+        prime.setdefault(k[0], i)
     kb = []
+    if len(prime) > 1:
+        kb.append([B(("• " if k == n else "") + f"{GIORNI[k.weekday()]} {k:%d/%m}", callback_data=f"fs:gio:{i}")
+                   for k, i in prime.items()])
     for x in xs:
         kb.append([B(bt.etichetta("giocatore", x, "over", f"{x['nome'][:16]} O {_linea(x)} · {_q(x['q_over'])}"),
                      callback_data=f"fs:add:g:{x['id']}:o:{pagina}"),
@@ -674,8 +694,10 @@ def testo_schedina(uid: int, avviso: str | None = None) -> tuple[str, InlineKeyb
         qt = quota_totale(b["eventi"])
         vinc = _fs(round(qt * b["puntata"], 2))
         t.append(f"\nQuota totale <b>{_q(qt)}</b> · puntata {b['puntata']} → vincita <b>{vinc}</b>")
-        t.append(f"Saldo {_fs(saldo(uid))} · puntata da 1 a {int(SR.valore('schedine.max_puntata'))} (o /puntata N)")
-        kb.append([B(("✅ " if b["puntata"] == v else "💰 ") + str(v), callback_data=f"fs:pun:{v}") for v in PUNTATE])
+        t.append(f"Saldo {_fs(saldo(uid))} · puntata da 1 a {max_puntata(uid)} (o /puntata N)")
+        mx = max_puntata(uid)
+        vv = list(PUNTATE) + ([mx] if mx > PUNTATE[-1] else [])        # v8.14.0: col saldo alto anche il massimo
+        kb.append([B(("✅ " if b["puntata"] == v else "💰 ") + str(v), callback_data=f"fs:pun:{v}") for v in vv])
         kb.append([B(f"✅ Gioca {b['puntata']} → {vinc}", callback_data="fs:gioca"), B("🧹 Svuota", callback_data="fs:svu")])
     kb.append([B("📋 Partite", callback_data="fs:par"), B("🏀 Giocatori", callback_data="fs:gio:0"),
                B("⬅️", callback_data="fs:home")])
@@ -703,7 +725,7 @@ def testo_mie(uid: int) -> tuple[str, InlineKeyboardMarkup]:
             if s["stato"] == "aperta" and ev["esito"] is None:
                 x, _v = esito_evento(ev, provvisorio=True)
                 if x:
-                    prov = f" ({ESITI[x]} provvisorio: si paga a notte congelata, alle 20)"
+                    prov = f" ({ESITI[x]} provvisorio: si paga alla convalida della giornata)"
             t.append(f"  {ESITI[ev['esito']]} {e(ev['descr'])} · {_q(ev['quota'])}{prov}")
     kb = []
     recenti = [s for s in righe if s["stato"] == "aperta"
@@ -761,17 +783,19 @@ GUIDA = (
     "<b>Fantasoldi</b>: 100 a inizio regular season e 100 ogni mese (arrivano la prima volta che apri le "
     "Fantaschedine nel mese); a fine stagione si riparte da zero.\n"
     "<b>Partite</b>: 1 (casa) o 2 (trasferta), quote dalla probabilità di /xpartita.\n"
-    "<b>Giocatori</b>: over/under dei fantapunti di stanotte, i 3 titolari migliori di ogni quintetto. Non entra in "
+    "<b>Giocatori</b>: over/under dei fantapunti in una notte della giornata a scelta (tra quelle che mancano), i 3 "
+    "titolari migliori di ogni quintetto che giocano quella notte. Non entra in "
     "campo, partita rinviata o fantapunti uguali alla linea: rimborso.\n"
     "<b>Come</b>: tocca una quota e va in schedina (✅ con la lettera dell'evento); ritoccala per toglierla. 🔒 = "
     "non si può: toccandola vedi perché.\n"
-    "<b>Schedina</b>: fino a 8 eventi, puntata da 1 a 50; le quote si moltiplicano. Mai una partita insieme ai suoi "
+    "<b>Schedina</b>: fino a 8 eventi, puntata da 1 a 50 (o fino al 25% del saldo, se è di più); le quote si "
+    "moltiplicano. Mai una partita insieme ai suoi "
     "giocatori, al massimo 2 giocatori della stessa partita del fanta e 1 della stessa partita NBA.\n"
     "<b>La tua squadra</b>: sulla tua partita non si scommette, tranne i giocatori dell'avversario.\n"
     "<b>Quando</b>: le quote cambiano dopo ogni notte, con gli infortuni e quando un GM cambia il quintetto; tieni la "
     "quota del momento in cui giochi. Mai mentre si gioca una partita NBA. Annulli entro 5 minuti.\n"
-    "<b>Pagamenti</b>: giocatori alle 20 del giorno dopo (notte congelata: la mattina vedi già vinto o perso, "
-    "provvisorio), partite alla convalida. Se un risultato cambia dopo, il saldo si corregge.\n"
+    "<b>Pagamenti</b>: tutto alla convalida della giornata; finita la notte di un giocatore vedi già vinto o perso, "
+    "provvisorio. Se un risultato cambia dopo, il saldo si corregge.\n"
     "<b>Classifica</b>: sul guadagno della stagione (vinto − puntato) e di sempre. /banco_schedine: quanto guadagna "
     "il banco.")
 
@@ -796,7 +820,7 @@ async def cmd_puntata(update, context):
     try:
         v = int((context.args or [""])[0])
     except ValueError:
-        await update.effective_message.reply_text("Uso: /puntata N (da 1 a 50)")
+        await update.effective_message.reply_text(f"Uso: /puntata N (da 1 a {max_puntata(update.effective_user.id)})")
         return
     err = imposta_puntata(update.effective_user.id, v)
     t, kb = testo_schedina(update.effective_user.id, err)
@@ -952,7 +976,7 @@ async def pubblica_quote(bot) -> None:
             f = io.BytesIO(testo.encode())
             f.name = f"fantaschedine_giocatori_{notte}.md"
             r = await bot.send_document(chat_id=gruppo, document=f,
-                                        caption="🏀 Fantaschedine: over/under dei giocatori di stanotte")
+                                        caption="🏀 Fantaschedine: over/under dei giocatori, le notti che mancano")
             db.q("INSERT INTO giochi_fs_messaggi (chiave, chat_id, msg_id, valore) VALUES (%s, %s, %s, %s)",
                  (chiave, int(gruppo), r.message_id, notte))
 

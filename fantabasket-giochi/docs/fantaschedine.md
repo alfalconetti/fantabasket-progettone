@@ -31,7 +31,7 @@ favoriti, tanto sugli sfavoriti. La quota più bassa è 1,02 (sopra il 98% si co
 giocatore, deviazione, compagni Out, chi è Out e la sua quota di rientro, FADD prevista, bonus casa, supplementari
 (tarata il 03/12 con `strumenti/calibra_probabilita.py`).
 
-**Giocatori**, over/under dei fantapunti in una notte (scelto l'11/12 con `strumenti/quote_giocatori.py` e
+**Giocatori**, over/under dei fantapunti in una notte a scelta della giornata (dalla v8.14.0 tutte le notti che mancano, pagate alla convalida) (scelto l'11/12 con `strumenti/quote_giocatori.py` e
 `strumenti/quote_recenti.py` sui dati veri):
 - **centro**: la media delle sue partite con **metà vita 12** (l'ultima vale 1, 12 partite fa 0,5, 24 partite fa
   0,25), la stagione scorsa che conta finché ne ha giocate poche, e i **compagni Out** di `/xpartita` (+b a
