@@ -172,14 +172,19 @@ def forma(s: str, prima=None) -> list[float]:
     return z
 
 
+def _mezzo(v: float) -> float:
+    """Il ,5 più vicino: 28,2 → 28,5; 27,9 → 27,5."""
+    return math.floor(v) + 0.5
+
+
 def linea_e_p(mu: float, sd: float, f: list[float]) -> tuple[float, float]:
-    """(linea al mezzo punto, probabilità dell'over): mediana della curva del giocatore con la forma comune; con
-    pochi errori ancora (sotto MIN_FORMA) la campana."""
+    """(linea, probabilità dell'over): mediana della curva del giocatore con la forma comune; con pochi errori ancora
+    (sotto MIN_FORMA) la campana. Linea sempre a ,5 (v8.15.0, Luca 11/12: 28,0 dava troppi rimborsi), la più vicina."""
     if len(f) >= MIN_FORMA and sd > 0:
-        linea = round((mu + sd * f[len(f) // 2]) * 2) / 2
+        linea = _mezzo(mu + sd * f[len(f) // 2])
         p = (len(f) - bisect.bisect_right(f, (linea - mu) / sd) + 1) / (len(f) + 2)
     else:
-        linea = round(mu * 2) / 2
+        linea = _mezzo(mu)
         p = 0.5 if sd <= 0 else 1 - 0.5 * (1 + math.erf((linea - mu) / sd / math.sqrt(2)))
     return linea, p
 

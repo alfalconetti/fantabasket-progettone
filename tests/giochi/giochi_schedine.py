@@ -94,15 +94,18 @@ ok(bb[2].startswith("🔒 ") and bb[3].startswith("🔒 "), f"la partita di Gamm
 ok(not bb[4].startswith(("🔒", "✅")) and bb[-2] == "🎟 Schedina · 3 eventi · 6,03", f"le altre libere, il riepilogo {bb[4:]}")
 t, kb = SC.testo_giocatori(A, 0)
 bb = bottoni(kb)
-ok(bb[0].startswith("🔒 Gioc Alfa") and bb[1].startswith("🔒 U"), f"il proprio giocatore col lucchetto {bb[:2]}")
-ok(bb[2].startswith("✅ C · Gioc Beta O 40,5") and bb[3] == "U · 1,82", f"Beta: over con la lettera C, under libero {bb[2:4]}")
-ok(bb[4].startswith("✅ A · Gioc Beta Due"), f"Beta Due con la A {bb[4:6]}")
+ok(bb[0] == "📍 mar 15/12", f"v8.15.0: la notte sempre in cima, 📍 quella della pagina {bb[0]}")
+ok(bb[1] == "🔒 1 Over 1,82" and bb[2] == "🔒 1 Under 1,82", f"il proprio giocatore col lucchetto {bb[1:3]}")
+ok(bb[3] == "✅ C · 2 Over 1,82" and bb[4] == "2 Under 1,82", f"Beta: over con la lettera C, under libero {bb[3:5]}")
+ok(bb[5].startswith("✅ A · 3 Over"), f"Beta Due con la A {bb[5:7]}")
+ok("<b>2.</b> Gioc Beta (Beta) · linea <b>40,5</b>" in t and "📅 <b>notte di mar 15/12</b>" in t,
+   f"v8.15.0: i nomi numerati nel testo, la notte in evidenza {t!r}")
 ok("🔒" not in t and "tuo giocatore" not in t, "il motivo non nel testo (solo nell'avviso al tocco)")
 t, kb = SC.testo_giocatori(A, 1)
 bb = bottoni(kb)
-ok(bb[0].startswith("✅ B · Gioc Gamma") and not bb[2].startswith(("🔒", "✅")) and bb[4].startswith("🔒 Gioc Delta"),
-   f"Gamma con la B, Gamma Due libero, Delta (stessa partita NBA di Gamma) col lucchetto {bb[:6]}")
-ok("fs:add:g:" in kb.inline_keyboard[0][0].callback_data and kb.inline_keyboard[0][0].callback_data.endswith(":1"),
+ok(bb[1].startswith("✅ B · 1 Over") and not bb[3].startswith(("🔒", "✅")) and bb[5].startswith("🔒 3 Over"),
+   f"Gamma con la B, Gamma Due libero, Delta (stessa partita NBA di Gamma) col lucchetto {bb[:7]}")
+ok("fs:add:g:" in kb.inline_keyboard[1][0].callback_data and kb.inline_keyboard[1][0].callback_data.endswith(":1"),
    "il bottone si ricorda la pagina")
 err, fatto = SC.tocca(A, "giocatore", g_d, "over")
 ok(err and "partita NBA" in err, f"tocco sul lucchetto: il motivo {err}")
@@ -125,7 +128,7 @@ class _Q:                                                  # un tocco vero sul b
         self.testi.append((t, reply_markup))
 q = _Q(f"fs:add:g:{g_c2}:o:1")
 asyncio.run(SC.cb_schedine(types.SimpleNamespace(callback_query=q), None))
-ok(q.testi and any(b.startswith("✅ D · Gioc Gamma Due") for b in bottoni(q.testi[0][1])), f"tocco: la pagina 2 ridisegnata con la D {q.risposte}")
+ok(q.testi and any(b.startswith("✅ D · 2 Over") for b in bottoni(q.testi[0][1])), f"tocco: la pagina 2 ridisegnata con la D {q.risposte}")
 class _QG(_Q):                                            # lo stesso tocco nel gruppo
     def __init__(self, data):
         super().__init__(data)
@@ -220,18 +223,28 @@ t, _ = SC.testo_banco()
 ok("singole partite" in t and "banco" in t, "/banco_schedine")
 t, _ = SC.testo_mie(A)
 ok(f"#{sid_a}" in t and "❌" in t, "le mie schedine")
+_t, kb = SC.testo_mie(A)
+ok(f"🖼 #{sid_a}" in bottoni(kb), "Le mie: un bottone per rivedere la grafica")
+d = SC.dati_grafica(sid_a)
+ok(d["stato"] == "persa" and [x["lettera"] for x in d["eventi"]] == ["A", "B"] and d["eventi"][1]["esito"] == "perso"
+   and d["etichetta_vincita"] == "ha preso" and d["eventi"][0]["esito"] == "rimborso", f"v8.15.0: i dati della grafica {d}")
+png = SC.immagine(sid_a)
+ok(png and png[:4] == b"\x89PNG" and len(png) > 20000, f"la grafica in Typst: un PNG ({len(png or b'')} byte)")
+open(os.path.join(os.environ.get("TMPDIR", "/tmp"), "fantaschedina_prova.png"), "wb").write(png)
 t, _ = SC.testo_classifica()
 ok("1. Alfa" in t and "-10,00" in t, "il testo della classifica\n" + t)
 
 # ── nel gruppo ──
 class Bot:
-    def __init__(s): s.m, s.d, s.mod = [], [], []
+    def __init__(s): s.m, s.d, s.mod, s.foto = [], [], [], []
     async def send_message(s, chat_id, text, **k):
         s.m.append((chat_id, text)); return types.SimpleNamespace(message_id=len(s.m))
     async def edit_message_text(s, chat_id, message_id, text, **k):
         s.mod.append((chat_id, message_id, text))
     async def send_document(s, chat_id, document, caption=None, **k):
         s.d.append((chat_id, document.name, document.getvalue().decode())); return types.SimpleNamespace(message_id=99)
+    async def send_photo(s, chat_id, photo, caption=None, **k):
+        s.foto.append((chat_id, photo.name, caption, photo.getvalue()[:4])); return types.SimpleNamespace(message_id=98)
 bot = Bot()
 asyncio.run(SC.pubblica_quote(bot))
 ok(len(bot.m) == 1 and "giornata 9" in bot.m[0][1] and "1,59" in bot.m[0][1] and bot.m[0][0] == -777, "le quote delle partite nel gruppo")
@@ -244,8 +257,9 @@ sid_v = SC.gioca(B_)["id"]
 db.q("UPDATE lega_quote SET esito = 'casa', esito_versione = 1 WHERE id = %s", (p56,))
 db.q("UPDATE lega_quote_giocatori SET esito = 'over', esito_versione = 1 WHERE id = %s", (g_a,))
 asyncio.run(SC.job_paga(ctx))
-ok(any(c == -777 and "Schedina vincente" in t for c, t in ctx.bot.m) and any(c == B_ and "vinta" in t for c, t in ctx.bot.m),
-   f"vincente da 2 eventi: nel gruppo e in privato {ctx.bot.m}")
+ok(any(c == -777 and "ha vinto la schedina" in (d or "") and png == b"\x89PNG" for c, _n, d, png in ctx.bot.foto)
+   and any(c == B_ and "vinta" in t for c, t in ctx.bot.m),
+   f"vincente da 2 eventi: nel gruppo la grafica (v8.15.0), in privato il messaggio {ctx.bot.m} {[x[:3] for x in ctx.bot.foto]}")
 
 # ── le prove del mese di loucabot leggono il banco ──
 r = subprocess.run([_sys.executable, "-c", "import db, controlli_mensili as CM; from datetime import date; db.init_db(); "

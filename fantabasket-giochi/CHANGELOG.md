@@ -142,3 +142,9 @@
 - **Fantaschedine, una notte a scelta** (Luca, 11/12): i giocatori di tutte le notti della giornata che mancano, una pagina per notte e partita del fanta con i bottoni delle notti in cima; tra una notte e l'altra si gioca chi non ha ancora giocato. Il .md nel gruppo ha una sezione per notte.
 - **Si paga a fine giornata**: anche i giocatori alla convalida, come le partite; finita la sua notte l'evento è già «vinto/perso, provvisorio».
 - **Puntata massima dinamica** (Luca, 11/12): il più alto tra 50 e il 25% del proprio saldo (`schedine.max_puntata_saldo`), con un bottone per il massimo quando supera 50.
+
+## v30 (2026-12-11, progettone v8.15.0)
+
+- **Il biglietto della schedina** (Luca, 11/12: «delle grafiche per le schedine», in Typst; mockup approvato): appena giocata il bot manda l'immagine (lettere, eventi, quote, quota totale, puntata, vincita possibile, timbro «aperta»); da 🧾 Le mie il bottone 🖼 la rimanda aggiornata, con ✓/✗ per evento e «prov.» prima della convalida; nel gruppo le vincenti escono come biglietto «vinta» con i fantapunti fatti e i punteggi.
+- **Pagina dei giocatori**: i bottoni delle notti sempre in cima e più visibili (📍 quella che stai guardando, 📅 le altre); i nomi nel testo, numerati con la linea, e sui bottoni solo «1 Over 1,83» / «1 Under 1,81» (prima il nome lungo tagliava la quota).
+- `/puntata` senza numero mostra la schedina con la puntata di adesso.

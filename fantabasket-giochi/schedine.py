@@ -29,6 +29,7 @@ import html
 import io
 import json
 import logging
+import os
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -594,6 +595,82 @@ def md_giocatori() -> tuple[str, str] | None:
     return notte.isoformat(), "\n".join(out)
 
 
+# ── grafica (v8.15.0, Luca 11/12, mockup approvato: in Typst come le card) ────────────────────────────────────
+
+TPL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "schedina.typ")
+
+
+def _num(x) -> str:
+    return f"{float(x):.2f}".replace(".", ",")
+
+
+def dati_grafica(sid: int) -> dict | None:
+    """I dati di schedina.typ: testata, eventi a lettere (con l'esito, provvisorio o no, e cosa è successo), quota,
+    puntata, vincita (possibile se aperta, vera se decisa)."""
+    s = db.q("SELECT * FROM giochi_fs_schedine WHERE id = %s", (sid,), one=True)
+    if not s:
+        return None
+    evs = db.q("SELECT * FROM giochi_fs_eventi WHERE schedina_id = %s ORDER BY id", (sid,), many=True) or []
+    out, giornate = [], set()
+    for i, ev in enumerate(evs):
+        m = mercato(ev["tipo"], ev["rif"])
+        evento, scelta = descr2(m, ev["tipo"], ev["scelta"]) if m else (ev["descr"], "")
+        esito, prov, dett = ev["esito"], False, None
+        if m:
+            giornate.add(m["giornata"])
+            if esito is None and s["stato"] == "aperta":
+                x, _v = esito_evento(ev, provvisorio=True)
+                if x:
+                    esito, prov = x, True
+            if ev["tipo"] == "giocatore" and m.get("fp") is not None and esito in ("vinto", "perso"):
+                dett = f"ne ha fatti {_num(m['fp'])}"
+            elif ev["tipo"] == "giocatore" and esito == "rimborso":
+                dett = "non è entrato, o fantapunti uguali alla linea"
+            elif ev["tipo"] == "partita" and esito in ("vinto", "perso"):
+                r = db.q("""SELECT punti_casa, punti_trasferta FROM lega_risultati WHERE stagione = %s AND giornata = %s
+                            AND casa = %s AND trasferta = %s""", (m["stagione"], m["giornata"], m["casa"], m["trasferta"]), one=True)
+                if r and r["punti_casa"] is not None:
+                    dett = f"{_num(r['punti_casa'])} a {_num(r['punti_trasferta'])}"
+        out.append({"lettera": LETTERE[i], "evento": evento, "scelta": scelta, "quota": _q(ev["quota"]), "esito": esito,
+                    "provvisorio": prov, "dettaglio": dett})
+    deciso = s["stato"] in ("vinta", "persa", "rimborsata")
+    possibile = round(float(s["puntata"]) * float(s["quota"]), 2)
+    sotto = [nome(s["uid"], s["team_id"])]
+    if giornate:
+        sotto.append("giornata " + ", ".join(str(g) for g in sorted(giornate)))
+    sotto.append(f"{s['creata'].astimezone(ROMA):%d/%m %H:%M}")
+    return {"titolo": ("🎉 " if s["stato"] == "vinta" else "🎟 ") + f"Fantaschedina #{sid}", "sotto": " · ".join(sotto),
+            "stato": s["stato"], "eventi": out, "quota": _q(s["quota"]), "puntata": _fs(s["puntata"]),
+            "vincita": _fs(s["vincita"] if deciso else (0 if s["stato"] == "annullata" else possibile)),
+            "etichetta_vincita": "ha preso" if deciso else "vincita possibile"}
+
+
+def immagine(sid: int) -> bytes | None:
+    d = dati_grafica(sid)
+    if not d:
+        return None
+    import typst
+    fonts = [x for x in ("/usr/share/fonts",) if os.path.isdir(x)]
+    return typst.compile(TPL, root="/", font_paths=fonts, format="png", ppi=220,
+                         sys_inputs={"dati": json.dumps(d, ensure_ascii=False, default=str)})
+
+
+async def manda_immagine(bot, chat_id, sid: int, caption: str | None = None) -> bool:
+    """Manda la grafica (compilata fuori dal loop); False se non riesce (chi chiama manda il testo)."""
+    import asyncio
+    try:
+        png = await asyncio.to_thread(immagine, sid)
+        if not png:
+            return False
+        f = io.BytesIO(png)
+        f.name = f"fantaschedina_{sid}.png"
+        await bot.send_photo(chat_id=chat_id, photo=f, caption=caption, parse_mode="HTML" if caption else None)
+        return True
+    except Exception as err:
+        logger.warning("Fantaschedine, grafica #%s: %s", sid, err)
+        return False
+
+
 def testo_vincita(r: dict) -> str:
     evs = " · ".join(e(ev["descr"]) + (" ↩️" if x == "rimborso" else "") for ev, x, _v in r["eventi"])
     return (f"🎉 <b>Schedina vincente!</b>\n<b>{e(nome(r['uid'], r['team_id']))}</b> ha preso "
@@ -650,20 +727,23 @@ def testo_giocatori(uid: int, pagina: int) -> tuple[str, InlineKeyboardMarkup]:
     pagina = max(0, min(pagina, len(sfide) - 1))
     n, c, tr = sfide[pagina]
     xs = per[(n, c, tr)]
-    t = [f"🏀 <b>Giocatori</b> · notte del {GIORNI[n.weekday()]} {n:%d/%m} · {e(config.nome(c))} – {e(config.nome(tr))} "
-         f"({pagina + 1}/{len(sfide)})", "<i>Over/under dei fantapunti in quella notte · si paga alla convalida</i>"]
+    t = [f"🏀 <b>Giocatori</b> · 📅 <b>notte di {GIORNI[n.weekday()]} {n:%d/%m}</b>",
+         f"{e(config.nome(c))} – {e(config.nome(tr))} ({pagina + 1}/{len(sfide)})",
+         "<i>Over/under dei fantapunti in quella notte · si paga alla convalida</i>", ""]
     bt = _Bottoni(uid)
     prime = {}
     for i, k in enumerate(sfide):
         prime.setdefault(k[0], i)
     kb = []
-    if len(prime) > 1:
-        kb.append([B(("• " if k == n else "") + f"{GIORNI[k.weekday()]} {k:%d/%m}", callback_data=f"fs:gio:{i}")
-                   for k, i in prime.items()])
-    for x in xs:
-        kb.append([B(bt.etichetta("giocatore", x, "over", f"{x['nome'][:16]} O {_linea(x)} · {_q(x['q_over'])}"),
-                     callback_data=f"fs:add:g:{x['id']}:o:{pagina}"),
-                   B(bt.etichetta("giocatore", x, "under", f"U · {_q(x['q_under'])}"), callback_data=f"fs:add:g:{x['id']}:u:{pagina}")])
+    # v8.15.0 (Luca 11/12: «più visibili i giorni»): sempre in cima, 📍 la notte di questa pagina
+    notti = [B(("📍 " if k == n else "📅 ") + f"{GIORNI[k.weekday()]} {k:%d/%m}", callback_data=f"fs:gio:{i}")
+             for k, i in prime.items()]
+    kb += [notti[j:j + 3] for j in range(0, len(notti), 3)]
+    # v8.15.0: i nomi nel testo, numerati; sui bottoni solo numero, over/under e quota (prima il nome tagliava la quota)
+    for k, x in enumerate(xs, 1):
+        t.append(f"<b>{k}.</b> {e(x['nome'])} ({e(config.nome(x['team_id']))}) · linea <b>{_linea(x)}</b>")
+        kb.append([B(bt.etichetta("giocatore", x, "over", f"{k} Over {_q(x['q_over'])}"), callback_data=f"fs:add:g:{x['id']}:o:{pagina}"),
+                   B(bt.etichetta("giocatore", x, "under", f"{k} Under {_q(x['q_under'])}"), callback_data=f"fs:add:g:{x['id']}:u:{pagina}")])
     nav = []
     if pagina > 0:
         nav.append(B("◀️", callback_data=f"fs:gio:{pagina - 1}"))
@@ -732,6 +812,8 @@ def testo_mie(uid: int) -> tuple[str, InlineKeyboardMarkup]:
                and _ora() - s["creata"] <= timedelta(minutes=int(SR.valore("schedine.annulla_minuti")))]
     for s in recenti:
         kb.append([B(f"↩️ Annulla #{s['id']}", callback_data=f"fs:ann:{s['id']}")])
+    img = [B(f"🖼 #{s['id']}", callback_data=f"fs:img:{s['id']}") for s in righe if s["stato"] != "annullata"][:8]
+    kb += [img[j:j + 4] for j in range(0, len(img), 4)]
     kb.append([B("⬅️ Fantaschedine", callback_data="fs:home")])
     return "\n".join(t), InlineKeyboardMarkup(kb)
 
@@ -820,7 +902,9 @@ async def cmd_puntata(update, context):
     try:
         v = int((context.args or [""])[0])
     except ValueError:
-        await update.effective_message.reply_text(f"Uso: /puntata N (da 1 a {max_puntata(update.effective_user.id)})")
+        uid = update.effective_user.id                 # v8.15.0: senza numero, la schedina con la puntata di adesso
+        t, kb = testo_schedina(uid, f"Per cambiare la puntata: /puntata N (da 1 a {max_puntata(uid)}) o i bottoni 💰")
+        await update.effective_message.reply_text(t, parse_mode="HTML", reply_markup=kb)
         return
     err = imposta_puntata(update.effective_user.id, v)
     t, kb = testo_schedina(update.effective_user.id, err)
@@ -853,7 +937,7 @@ async def cb_schedine(update, context):
             await q.answer("🎟 Le Fantaschedine si giocano in privato: scrivimi /fantaschedine", show_alert=True)
         return
     p = q.data.split(":")
-    avviso = None
+    avviso, giocata = None, None
     if p[1] == "home":
         t, kb = menu_testo(uid)
     elif p[1] == "par":
@@ -894,6 +978,7 @@ async def cb_schedine(update, context):
                  f"Puoi annullarla per {int(SR.valore('schedine.annulla_minuti'))} minuti.")
             kb = InlineKeyboardMarkup([[B(f"↩️ Annulla #{r['id']}", callback_data=f"fs:ann:{r['id']}")],
                                        [B("🧾 Le mie", callback_data="fs:mie"), B("⬅️ Fantaschedine", callback_data="fs:home")]])
+            giocata = r["id"]
     elif p[1] == "ann":
         err = annulla(uid, int(p[2]))
         if err:
@@ -903,6 +988,13 @@ async def cb_schedine(update, context):
         avviso = "↩️ annullata"
     elif p[1] == "mie":
         t, kb = testo_mie(uid)
+    elif p[1] == "img":                            # v8.15.0: la grafica di una schedina, solo la propria
+        sid = int(p[2])
+        mia = db.q("SELECT 1 AS x FROM giochi_fs_schedine WHERE id = %s AND uid = %s", (sid, uid), one=True)
+        await q.answer(None if mia else "Non è una tua schedina", show_alert=not mia)
+        if mia and not await manda_immagine(context.bot, uid, sid):
+            await context.bot.send_message(chat_id=uid, text="La grafica non è venuta: riprova tra poco.")
+        return
     elif p[1] == "cla":
         t, kb = testo_classifica(p[2] == "t")
     elif p[1] == "ban":
@@ -916,6 +1008,8 @@ async def cb_schedine(update, context):
     except Exception as err:                       # «message is not modified» e simili
         if "not modified" not in str(err):
             logger.warning("Fantaschedine, modifica: %s", err)
+    if giocata:                                    # v8.15.0: il biglietto della schedina appena giocata
+        await manda_immagine(context.bot, uid, giocata)
 
 
 async def job_paga(context) -> None:
@@ -941,7 +1035,10 @@ async def job_paga(context) -> None:
             logger.info("Fantaschedine, messaggio a %s: %s", r["uid"], err)
         if r["annuncio"] and gruppo:
             try:
-                await context.bot.send_message(chat_id=gruppo, text=testo_vincita(r), parse_mode="HTML")
+                dida = (f"🎉 <b>{e(nome(r['uid'], r['team_id']))}</b> ha vinto la schedina #{r['id']}: "
+                        f"{_fs(r['puntata'])} a {_q(r['quota'])} → <b>{_fs(r['vincita'])}</b> fantasoldi")
+                if not await manda_immagine(context.bot, gruppo, r["id"], dida):
+                    await context.bot.send_message(chat_id=gruppo, text=testo_vincita(r), parse_mode="HTML")
             except Exception as err:
                 logger.warning("Fantaschedine, vincita nel gruppo: %s", err)
 

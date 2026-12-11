@@ -39,8 +39,9 @@ giocatore, deviazione, compagni Out, chi è Out e la sua quota di rientro, FADD 
 - **larghezza**: la sua deviazione, pesata allo stesso modo;
 - **forma**: non la campana, ma come vanno davvero i fantapunti di **tutti** i giocatori (gli errori di ogni
   partita, in deviazioni): tante serate un po' sotto la media, poche molto sopra;
-- **linea**: la **mediana** di quella curva, al mezzo punto (di solito mezzo punto o un punto sotto l'xFP), così
-  parte quasi 50 e 50; fantapunti uguali alla linea = rimborso.
+- **linea**: la **mediana** di quella curva, sempre a **,5** (dalla v8.15.0: il ,5 più vicino; prima anche gli interi,
+  che facevano più rimborsi), di solito mezzo punto o un punto sotto l'xFP, così parte quasi 50 e 50; fantapunti
+  uguali alla linea (possibile coi quarti di punto) = rimborso.
 
 ## 2. Quanto sono affidabili (dati veri, 11/12/2026)
 

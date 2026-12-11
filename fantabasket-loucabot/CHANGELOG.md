@@ -878,3 +878,7 @@ Il calcolo dei fantapunti.
 ## v185 (2026-12-11, progettone v8.14.0)
 
 - **Fantaschedine, tutte le notti della giornata** (Luca, 11/12: «una notte a scelta della giornata ed essere pagato a fine giornata»): le quote dei giocatori per ogni notte che manca (i 3 titolari migliori di ogni quintetto che giocano quella notte), chiuse appena inizia la loro partita NBA; l'esito di un giocatore è deciso alla convalida della sua partita del fanta (e con la notte congelata), prima resta provvisorio.
+
+## v186 (2026-12-11, progettone v8.15.0)
+
+- **Fantaschedine, linee sempre a ,5** (Luca, 11/12): il ,5 più vicino alla mediana (28,0 diventa 28,5); prima anche le linee intere, che davano più rimborsi. Le quote si rifanno da sole al giro dopo.

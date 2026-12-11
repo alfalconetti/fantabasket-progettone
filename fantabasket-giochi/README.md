@@ -2,7 +2,7 @@
 
 Il bot dei **giochi** della lega: una raccolta di giochi sui dati della lega e dell'NBA, per i 24 GM e gli ospiti aggiunti dal dev.
 I giochi: **Higher or lower** sui fantapunti e **Indovina il /player**; gli altri si aggiungono come moduli in `giochi/`.
-In più le **🎟 Fantaschedine** (v8.13.0, `schedine.py`): scommesse coi fantasoldi su partite e giocatori, con le quote fatte da loucabot.
+In più le **🎟 Fantaschedine** (v8.13.0, `schedine.py`): scommesse coi fantasoldi su partite e giocatori, con le quote fatte da loucabot; il biglietto della schedina in Typst (`schedina.typ`, v8.15.0).
 
 Fa parte del progettone: stesso PostgreSQL e stessa `config/` degli altri bot (in sola lettura),
 moduli condivisi in `../shared/`. Legge tabellini ESPN, anagrafica e Basketball-Reference; scrive

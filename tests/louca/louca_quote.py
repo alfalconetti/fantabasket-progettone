@@ -92,8 +92,9 @@ ok(all(x["notte"] == D and x["nba_partita"] in ("qsera1", "qsera2") and x["casa"
 mg = SR.valore("schedine.margine_giocatori")
 ok(all(float(x["q_over"]) == Q.quota(x["p_over"], mg) and float(x["q_under"]) == Q.quota(1 - x["p_over"], mg)
        and 0.3 < x["p_over"] < 0.7 for x in gioc), "giocatori col 18% della vincita, probabilità vicine al 50%")
-ok(all(abs(float(x["linea"]) - x["xfp"]) <= 4 and float(x["linea"]) * 2 == int(float(x["linea"]) * 2) for x in gioc),
-   "la linea al mezzo punto, vicina al centro")
+ok(all(abs(float(x["linea"]) - x["xfp"]) <= 4 and float(x["linea"]) % 1 == 0.5 for x in gioc),
+   "la linea sempre a ,5 (v8.15.0), vicina al centro")
+ok(Q._mezzo(28.0) == 28.5 and Q._mezzo(27.9) == 27.5 and Q._mezzo(28.6) == 28.5, "il ,5 più vicino")
 storico = db.q("SELECT tipo, COUNT(*) AS n FROM lega_quote_storico GROUP BY tipo ORDER BY tipo", many=True)
 ok([(x["tipo"], x["n"]) for x in storico] == [("giocatore", 12), ("partita", 2)], f"ogni quota nello storico {storico}")
 

@@ -2756,3 +2756,14 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 > • l'over/under dei giocatori c'è per **ogni notte della giornata**: scegli tu la notte, e tra una notte e l'altra ti giochi chi non ha ancora giocato
 > • si paga tutto **a fine giornata**, alla convalida; finita la notte di un giocatore vedi già vinto o perso, provvisorio
 > • puntata massima: 50, oppure il 25% del tuo saldo se è di più
+
+## v8.15.0 (2026-12-11)
+
+- **🎟 Fantaschedine** (QF Games v30, loucabot v186): il biglietto della schedina in Typst (in privato, da Le mie e nel gruppo per le vincenti), pagina dei giocatori con le notti in cima e i nomi numerati, linee sempre a ,5, `/puntata` che mostra la schedina.
+
+📣 Per i GM:
+> 🎟 **Fantaschedine col biglietto**
+> • quando giochi una schedina arriva il biglietto, e da 🧾 Le mie lo rivedi aggiornato (🖼)
+> • le schedine vincenti escono nel gruppo come biglietto
+> • giocatori: le notti in cima, i nomi nel testo e sui bottoni «1 Over / 1 Under», niente più quote tagliate
+> • linee sempre a ,5: niente più 28,0
