@@ -153,3 +153,7 @@
 
 - **🎰 Totofantabasket** (Luca, 11/12; mockup approvato): il Totocalcio delle 12 partite della giornata, da `/totofantabasket` (o `/toto`) o dal menu. Colonna secca 1/2 anche sulla propria partita, fino a 10 colonne da 5 fantasoldi (saldo delle Fantaschedine), fino alla prima palla a due; montepremi comune 50/30/20 a chi fa 12/11/10, le fasce senza vincitori passano alla giornata dopo (jackpot); pagamento alla convalida, correzioni se la giornata cambia. Nel gruppo montepremi e jackpot la mattina del primo giorno e l'esito alla convalida; classifica della stagione; `/guida_toto`.
 - **`/promemoria`**: i promemoria in privato, per ora quello del Totofantabasket (la mattina del primo giorno di giornata, a chi non ha ancora giocato); `/promemoria totofantabasket no` lo spegne. Varrà anche per il gioco giornaliero.
+
+## v32 (2026-12-11, progettone v8.17.0)
+
+- **Grafiche in Typst** (Luca, 11/12: «un po' di grafica in generale»; prototipi approvati): Totofantabasket con la colonna appena giocata e decisa (🖼 da Le mie colonne), l'apertura col jackpot e l'esito nel gruppo, la classifica col podio; Fantaschedine con la classifica col podio (`/classifica_schedine` e 🖼), il banco con le barre (`/banco_schedine` e 🖼) e le quote delle partite nel gruppo come immagine, sostituita nello stesso messaggio ogni ora se le quote cambiano. Se una grafica non viene, il bot manda il testo di prima.

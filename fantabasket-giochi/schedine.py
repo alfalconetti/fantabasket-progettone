@@ -25,6 +25,7 @@ giochi_fs_*. Numeri in shared/schedine_regole.py (chiavi «schedine.*» di gioch
   (puntato, pagato, guadagno per mercato).
 Bottoni fs:…; comandi /fantaschedine, /puntata N, /classifica_schedine, /banco_schedine.
 """
+import hashlib
 import html
 import io
 import json
@@ -830,7 +831,7 @@ def testo_classifica(storica: bool = False) -> tuple[str, InlineKeyboardMarkup]:
         g = f"{x['guadagno']:+.2f}".replace(".", ",")
         t.append(f"{i}. {e(nome(x['uid'], tid))} · <b>{g}</b> · vinte {x['vinte']}/{x['giocate']}")
     kb = [[B("📅 Stagione" if storica else "🏛 Di sempre", callback_data="fs:cla:" + ("s" if storica else "t")),
-           B("⬅️ Fantaschedine", callback_data="fs:home")]]
+           B("🖼 Immagine", callback_data="fs:gcl:" + ("t" if storica else "s"))], [B("⬅️ Fantaschedine", callback_data="fs:home")]]
     return "\n".join(t), InlineKeyboardMarkup(kb)
 
 
@@ -855,7 +856,7 @@ def testo_banco() -> tuple[str, InlineKeyboardMarkup]:
                          f"banco <b>{x['banco']:+.0f}</b> ({x['banco'] / x['puntato']:+.1%})")
         if tp:
             t.append(f"totale: banco <b>{tp - tv:+.0f}</b> ({(tp - tv) / tp:+.1%})")
-    return "\n".join(t), InlineKeyboardMarkup([[B("⬅️ Fantaschedine", callback_data="fs:home")]])
+    return "\n".join(t), InlineKeyboardMarkup([[B("🖼 Immagine", callback_data="fs:gban"), B("⬅️ Fantaschedine", callback_data="fs:home")]])
 
 
 GUIDA = (
@@ -912,11 +913,19 @@ async def cmd_puntata(update, context):
 
 
 async def cmd_classifica_schedine(update, context):
-    t, _kb = testo_classifica("storica" in [a.lower() for a in (context.args or [])])
+    import grafiche                                    # v8.17.0: la classifica col podio, il testo se la grafica non viene
+    storica = "storica" in [a.lower() for a in (context.args or [])]
+    if await grafiche.foto(context.bot, update.effective_chat.id, "grafiche.typ", grafiche.classifica_schedine(storica),
+                           "classifica_schedine.png"):
+        return
+    t, _kb = testo_classifica(storica)
     await update.effective_message.reply_text(t, parse_mode="HTML")
 
 
 async def cmd_banco_schedine(update, context):
+    import grafiche                                    # v8.17.0
+    if await grafiche.foto(context.bot, update.effective_chat.id, "grafiche.typ", grafiche.banco(), "banco_schedine.png"):
+        return
     t, _kb = testo_banco()
     await update.effective_message.reply_text(t, parse_mode="HTML")
 
@@ -988,6 +997,13 @@ async def cb_schedine(update, context):
         avviso = "↩️ annullata"
     elif p[1] == "mie":
         t, kb = testo_mie(uid)
+    elif p[1] in ("gcl", "gban"):                  # v8.17.0: classifica e banco come immagine
+        import grafiche
+        await q.answer()
+        d = grafiche.classifica_schedine(p[2] == "t") if p[1] == "gcl" else grafiche.banco()
+        if not await grafiche.foto(context.bot, uid, "grafiche.typ", d, f"{p[1]}.png"):
+            await context.bot.send_message(chat_id=uid, text="La grafica non è venuta: riprova tra poco.")
+        return
     elif p[1] == "img":                            # v8.15.0: la grafica di una schedina, solo la propria
         sid = int(p[2])
         mia = db.q("SELECT 1 AS x FROM giochi_fs_schedine WHERE id = %s AND uid = %s", (sid, uid), one=True)
@@ -1051,17 +1067,33 @@ async def pubblica_quote(bot) -> None:
         return
     t = testo_quote_partite()
     if t:
+        import grafiche                                # v8.17.0: le quote come immagine, aggiornata nello stesso messaggio
         g = str(partite()[0]["giornata"])
         m = db.q("SELECT * FROM giochi_fs_messaggi WHERE chiave = 'quote_partite'", one=True)
+        d = grafiche.quote_partite()
+        dida = (f"🎟 <b>Fantaschedine · giornata {g}</b>: le quote delle partite. Si gioca in privato con QF Games → "
+                "🎟 Fantaschedine")
         fatto = False
-        if m and m["valore"] == g and m["chat_id"] == int(gruppo):
-            try:
-                await bot.edit_message_text(chat_id=gruppo, message_id=m["msg_id"], text=t, parse_mode="HTML")
-                fatto = True
-            except Exception as err:
-                fatto = "not modified" in str(err)
+        impronta = hashlib.md5(json.dumps(d["partite"], sort_keys=True).encode()).hexdigest()[:10] if d else ""
+        vg, vtipo, vimp = ((m["valore"] if m else "") + "||").split("|")[:3]
+        if m and vg == g and m["chat_id"] == int(gruppo):
+            if vtipo == "foto":
+                fatto = vimp == impronta or await grafiche.modifica(bot, gruppo, m["msg_id"], "grafiche.typ", d, f"quote_{g}.png", caption=dida)
+                if fatto and vimp != impronta:
+                    db.q("UPDATE giochi_fs_messaggi SET valore = %s, aggiornato = NOW() WHERE chiave = 'quote_partite'",
+                         (f"{g}|foto|{impronta}",))
+            else:
+                try:
+                    await bot.edit_message_text(chat_id=gruppo, message_id=m["msg_id"], text=t, parse_mode="HTML")
+                    fatto = True
+                except Exception as err:
+                    fatto = "not modified" in str(err)
         if not fatto:
-            r = await bot.send_message(chat_id=gruppo, text=t, parse_mode="HTML")
+            r = await grafiche.foto(bot, gruppo, "grafiche.typ", d, f"quote_{g}.png", caption=dida)
+            if r:
+                g = f"{g}|foto|{impronta}"
+            else:
+                r = await bot.send_message(chat_id=gruppo, text=t, parse_mode="HTML")
             db.q("""INSERT INTO giochi_fs_messaggi (chiave, chat_id, msg_id, valore, aggiornato) VALUES ('quote_partite', %s, %s, %s, NOW())
                     ON CONFLICT (chiave) DO UPDATE SET chat_id = EXCLUDED.chat_id, msg_id = EXCLUDED.msg_id, valore = EXCLUDED.valore,
                     aggiornato = NOW()""", (int(gruppo), r.message_id, g))
@@ -1085,6 +1117,30 @@ async def job_quote_gruppo(context) -> None:
         logger.warning("Fantaschedine, quote nel gruppo: %s", err)
 
 
+async def job_aggiorna_quote(context) -> None:
+    """v8.17.0: ogni ora l'immagine delle quote nel gruppo si aggiorna (stesso messaggio), se le quote sono cambiate;
+    mai un messaggio nuovo (quello lo manda job_quote_gruppo la mattina)."""
+    gruppo = config.globali().get("gruppo_lega_id")
+    m = db.q("SELECT * FROM giochi_fs_messaggi WHERE chiave = 'quote_partite'", one=True)
+    if not gruppo or not m or not attivo() or "|foto" not in (m["valore"] or "") or not partite():
+        return
+    if (m["valore"].split("|")[0]) != str(partite()[0]["giornata"]):
+        return
+    try:
+        import grafiche
+        d = grafiche.quote_partite()
+        imp = hashlib.md5(json.dumps(d["partite"], sort_keys=True).encode()).hexdigest()[:10]
+        if m["valore"].split("|")[2:3] == [imp]:
+            return
+        dida = (f"🎟 <b>Fantaschedine · giornata {partite()[0]['giornata']}</b>: le quote delle partite. Si gioca in privato "
+                "con QF Games → 🎟 Fantaschedine")
+        if await grafiche.modifica(context.bot, gruppo, m["msg_id"], "grafiche.typ", d, "quote.png", caption=dida):
+            db.q("UPDATE giochi_fs_messaggi SET valore = %s, aggiornato = NOW() WHERE chiave = 'quote_partite'",
+                 (f"{m['valore'].split('|')[0]}|foto|{imp}",))
+    except Exception as err:
+        logger.warning("Fantaschedine, aggiornare le quote nel gruppo: %s", err)
+
+
 def get_handlers() -> list:
     return [CommandHandler("fantaschedine", cmd_fantaschedine), CommandHandler("puntata", cmd_puntata),
             CommandHandler("classifica_schedine", cmd_classifica_schedine), CommandHandler("banco_schedine", cmd_banco_schedine),
@@ -1095,3 +1151,4 @@ def installa(app) -> None:
     from shared import regole
     app.job_queue.run_repeating(job_paga, interval=timedelta(minutes=5), first=240)
     app.job_queue.run_daily(job_quote_gruppo, time=regole.orario("quote_gruppo").replace(tzinfo=ROMA))
+    app.job_queue.run_repeating(job_aggiorna_quote, interval=timedelta(hours=1), first=900)

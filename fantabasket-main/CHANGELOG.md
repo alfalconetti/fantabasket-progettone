@@ -2778,3 +2778,13 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 > • tutto va ai vincitori: 50% a chi fa 12, 30% a chi fa 11, 20% a chi fa 10; se nessuno prende una fascia, passa alla giornata dopo (jackpot)
 > • si paga alla convalida; la mattina della giornata ti arriva un promemoria se non hai ancora giocato (/promemoria totofantabasket no per spegnerlo)
 > Regole: /guida_toto
+
+## v8.17.0 (2026-12-11)
+
+- **Grafiche delle Fantaschedine e del Totofantabasket** (QF Games v32): classifiche col podio, quote nel gruppo come immagine, banco, colonne, apertura ed esito del Totofantabasket.
+
+📣 Per i GM:
+> 🖼 **Fantaschedine e Totofantabasket con le grafiche**
+> • le quote delle partite nel gruppo sono un'immagine, che si aggiorna da sola
+> • classifiche col podio e il banco con le barre (/classifica_schedine, /banco_schedine, o 🖼 nei menu)
+> • Totofantabasket: la tua colonna come immagine, verde e rossa dopo la convalida; nel gruppo jackpot ed esito

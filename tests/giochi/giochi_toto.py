@@ -167,6 +167,19 @@ ok(cl[0]["uid"] == A and float(cl[0]["guadagno"]) > 0, f"classifica sul guadagno
 ok("Alfa" in T.testo_classifica()[0], "il testo della classifica")
 t, _ = T.testo_mie(A)
 ok("Giornata 70" in t and "12 su 12 · ✅ +35" in t and "Giusta:" in t, f"le mie colonne {t!r}")
+import grafiche
+for d_, n_ in ((T.dati_colonna(a2["id"]), "colonna"), (T.dati_apertura(T.aperta(MATT)), "apertura"), (T.dati_esito(S, 70), "esito")):
+    png_ = grafiche.compila("toto.typ", d_)
+    ok(png_[:4] == b"\x89PNG" and len(png_) > 15000, f"v8.17.0: la grafica {n_} ({len(png_)} byte)")
+    open(os.path.join("/tmp", f"t_{n_}.png"), "wb").write(png_)
+dc = T.dati_colonna(a2["id"])
+ok(dc["giuste"] == 12 and dc["premio"] == "35" and all(x["stato"] == "giusta" for x in dc["partite"]) and dc["numero"] == "2",
+   f"i dati della colonna decisa {dc['giuste']} {dc['premio']}")
+de = T.dati_esito(S, 70)
+ok(de["giusta"] == list("121212121211") and de["vincitori"][0]["fascia"] == 12, f"i dati dell'esito {de['vincitori']}")
+png_ = grafiche.compila("grafiche.typ", grafiche.classifica_toto())
+ok(png_[:4] == b"\x89PNG", "la classifica del Totofantabasket")
+open("/tmp/t_classifica.png", "wb").write(png_)
 class _QG:
     def __init__(s):
         s.data, s.from_user, s.risposte = "tt:home", types.SimpleNamespace(id=A), []

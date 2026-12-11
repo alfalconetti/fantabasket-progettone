@@ -331,7 +331,10 @@ def testo_mie(uid: int) -> tuple[str, InlineKeyboardMarkup]:
             spesi = sum(float(c["costo"]) for c in cc)
             presi = sum(float(c["vincita"]) for c in cc)
             t.append(f"<i>Hai giocato {_fs(spesi)}, preso {_fs(presi)}</i>")
-    return "\n".join(t), InlineKeyboardMarkup([[B("🎰 Totofantabasket", callback_data="tt:home")]])
+    img = [B(f"🖼 G{c['giornata']} #{k}", callback_data=f"tt:img:{c['id']}")
+           for g_, cc in list(per.items())[:1] for k, c in enumerate(cc, 1)][:10]
+    kb = [img[j:j + 5] for j in range(0, len(img), 5)] + [[B("🎰 Totofantabasket", callback_data="tt:home")]]
+    return "\n".join(t), InlineKeyboardMarkup(kb)
 
 
 def classifica(s: str) -> list[dict]:
@@ -351,7 +354,7 @@ def testo_classifica() -> tuple[str, InlineKeyboardMarkup]:
         gu = f"{float(x['guadagno']):+.2f}".replace(".", ",")
         t.append(f"{i}. {e(SC.nome(x['uid'], x['team_id']))} · <b>{gu}</b> · {x['giuste']} indovinati in {x['colonne']} colonne "
                  f"(migliore {x['migliore']})")
-    return "\n".join(t), InlineKeyboardMarkup([[B("🎰 Totofantabasket", callback_data="tt:home")]])
+    return "\n".join(t), InlineKeyboardMarkup([[B("🖼 Immagine", callback_data="tt:gcl"), B("🎰 Totofantabasket", callback_data="tt:home")]])
 
 
 def testo_apertura(g: dict) -> str:
@@ -437,6 +440,70 @@ def testo_promemoria_giornata(g: dict) -> str:
             "<i>Per non riceverlo più: /promemoria totofantabasket no</i>")
 
 
+# ── grafiche (v8.17.0, toto.typ; mockup approvato) ──────────────────────────────
+
+def _n(x) -> str:
+    import grafiche
+    return grafiche._n(x)
+
+
+def dati_colonna(cid: int) -> dict | None:
+    c = db.q("SELECT * FROM giochi_toto_colonne WHERE id = %s", (cid,), one=True)
+    if not c:
+        return None
+    s, g = c["stagione"], c["giornata"]
+    gs = (db.q("SELECT giusta FROM giochi_toto_giornate WHERE stagione = %s AND giornata = %s", (s, g), one=True) or {}).get("giusta")
+    k = [x["id"] for x in colonne(c["uid"], s, g)].index(cid) + 1
+    pp = []
+    for i, p in enumerate(partite(s, g)):
+        sc = c["scelte"][i]
+        pp.append({"casa": config.nome(p["casa"]), "trasferta": config.nome(p["trasferta"]), "scelta": sc,
+                   "giusta": gs[i] if gs else "", "stato": ("giusta" if gs[i] == sc else "sbagliata") if gs else ""})
+    d = {"tipo": "colonna", "titolo": f"🎰 Totofantabasket · giornata {g}",
+         "sotto": f"{SC.nome(c['uid'], c['team_id'])} · colonna {k} · {c['creata'].astimezone(ROMA):%d/%m %H:%M}",
+         "partite": pp, "numero": str(k), "costo": _n(c["costo"])}
+    if gs and c["giuste"] is not None:
+        d.update(giuste=c["giuste"], etichetta="ha preso", premio=_n(c["vincita"]), vinta=float(c["vincita"]) > 0)
+    else:
+        d.update(etichetta="jackpot del 12", premio=_n(jackpot(s, g)[12] + raccolta(s, g) * parti()[12]))
+    return d
+
+
+def dati_apertura(g: dict) -> dict:
+    s, n = g["stagione"], g["numero"]
+    jp = jackpot(s, n)
+    pa = parti()
+    fasce = [{"fascia": f, "importo": (f"{_n(jp[f])} + " if jp[f] else "") + f"{pa[f]:.0%}", "nota": "di quello che si gioca"}
+             for f in FASCE]
+    return {"tipo": "apertura", "titolo": f"🎰 Totofantabasket · giornata {n}", "sotto": "si gioca in privato con QF Games → 🎰",
+            "jackpot": _n(jp[12]), "costo": str(int(SR.valore("toto.costo"))), "max": str(int(SR.valore("toto.max_colonne"))),
+            "chiude": _quando(g["chiude"]), "fasce": fasce}
+
+
+def dati_esito(s: str, g: int) -> dict | None:
+    r = db.q("SELECT * FROM giochi_toto_giornate WHERE stagione = %s AND giornata = %s", (s, g), one=True)
+    if not r or not r["giusta"]:
+        return None
+    n_col = db.q("SELECT COUNT(*) AS n FROM giochi_toto_colonne WHERE stagione = %s AND giornata = %s", (s, g), one=True)["n"]
+    fasce, vincitori = [], []
+    for k in FASCE:
+        x = (r["premi"] or {}).get(str(k))
+        if not x:
+            continue
+        f = x["fascia"]
+        if not x["colonne"]:
+            fasce.append({"fascia": f, "importo": _n(x["riporto"]), "nota": "nessuno: jackpot" if k == 12 else "nessuno: alla prossima"})
+            continue
+        fasce.append({"fascia": f, "importo": _n(x["a_testa"]), "nota": f"{x['colonne']} {'colonna' if x['colonne'] == 1 else 'colonne'}"})
+        for c in db.q("""SELECT uid, MAX(team_id) AS team_id, COUNT(*) AS n FROM giochi_toto_colonne WHERE stagione = %s
+                         AND giornata = %s AND giuste = %s GROUP BY uid ORDER BY COUNT(*) DESC""", (s, g, f), many=True) or []:
+            vincitori.append({"fascia": f, "nome": SC.nome(c["uid"], c["team_id"]) + (f" ×{c['n']}" if c["n"] > 1 else ""),
+                              "importo": _n(float(x["a_testa"]) * c["n"])})
+    return {"tipo": "esito", "titolo": f"🎰 Totofantabasket · giornata {g}",
+            "sotto": f"{n_col} colonne · montepremi {_n(r['raccolta'])}", "giusta": list(r["giusta"]), "fasce": fasce,
+            "vincitori": vincitori}
+
+
 # ── job ─────────────────────────────────────────────────────────────────────────
 
 async def job_paga(context) -> None:
@@ -453,7 +520,11 @@ async def job_paga(context) -> None:
         if not gruppo or db.q("SELECT 1 AS x FROM giochi_fs_messaggi WHERE chiave = %s", (chiave,), one=True):
             continue
         try:
-            r = await context.bot.send_message(chat_id=gruppo, text=testo_esito(s, x["giornata"]), parse_mode="HTML")
+            import grafiche
+            r = await grafiche.foto(context.bot, gruppo, "toto.typ", dati_esito(s, x["giornata"]), f"toto_{x['giornata']}.png",
+                                    caption=f"🎰 <b>Totofantabasket · giornata {x['giornata']}</b>: la colonna giusta e chi ha vinto")
+            if not r:
+                r = await context.bot.send_message(chat_id=gruppo, text=testo_esito(s, x["giornata"]), parse_mode="HTML")
             db.q("INSERT INTO giochi_fs_messaggi (chiave, chat_id, msg_id, valore) VALUES (%s, %s, %s, %s)",
                  (chiave, int(gruppo), r.message_id, x["giusta"]))
         except Exception as err:
@@ -473,7 +544,10 @@ async def mattina(bot, ora: datetime | None = None) -> dict:
     chiave = f"toto_apertura:{s}:{n}"
     if gruppo and not db.q("SELECT 1 AS x FROM giochi_fs_messaggi WHERE chiave = %s", (chiave,), one=True):
         try:
-            r = await bot.send_message(chat_id=gruppo, text=testo_apertura(g), parse_mode="HTML")
+            import grafiche
+            r = await grafiche.foto(bot, gruppo, "toto.typ", dati_apertura(g), f"toto_apertura_{n}.png", caption=testo_apertura(g))
+            if not r:
+                r = await bot.send_message(chat_id=gruppo, text=testo_apertura(g), parse_mode="HTML")
             db.q("INSERT INTO giochi_fs_messaggi (chiave, chat_id, msg_id, valore) VALUES (%s, %s, %s, %s)",
                  (chiave, int(gruppo), r.message_id, str(n)))
             out["gruppo"] = 1
@@ -533,7 +607,19 @@ async def cb_toto(update, context):
             await q.answer("🎰 Il Totofantabasket si gioca in privato: scrivimi /totofantabasket", show_alert=True)
         return
     p = q.data.split(":")
-    avviso = None
+    avviso, giocata = None, None
+    if p[1] in ("img", "gcl"):                         # v8.17.0: le grafiche
+        import grafiche
+        if p[1] == "img":
+            mia = db.q("SELECT 1 AS x FROM giochi_toto_colonne WHERE id = %s AND uid = %s", (int(p[2]), uid), one=True)
+            await q.answer(None if mia else "Non è una tua colonna", show_alert=not mia)
+            ok = mia and await grafiche.foto(context.bot, uid, "toto.typ", dati_colonna(int(p[2])), f"colonna_{p[2]}.png")
+        else:
+            await q.answer()
+            ok = await grafiche.foto(context.bot, uid, "grafiche.typ", grafiche.classifica_toto(), "classifica_toto.png")
+        if not ok and (p[1] == "gcl" or mia):
+            await context.bot.send_message(chat_id=uid, text="La grafica non è venuta: riprova tra poco.")
+        return
     if p[1] == "home":
         t, kb = testo(uid)
     elif p[1] == "s":
@@ -550,7 +636,7 @@ async def cb_toto(update, context):
         if not r["ok"]:
             await q.answer("❌ " + r["motivo"], show_alert=True)
             return
-        avviso = f"🎰 colonna {r['n']} giocata"
+        avviso, giocata = f"🎰 colonna {r['n']} giocata", r["id"]
         t, kb = testo(uid, f"Colonna {r['n']} giocata: {' '.join(r['scelte'])}. Puoi farne un'altra.")
     elif p[1] == "mie":
         t, kb = testo_mie(uid)
@@ -565,6 +651,9 @@ async def cb_toto(update, context):
     except Exception as err:
         if "not modified" not in str(err):
             logger.warning("Totofantabasket, modifica: %s", err)
+    if giocata:                                        # v8.17.0: la grafica della colonna appena giocata
+        import grafiche
+        await grafiche.foto(context.bot, uid, "toto.typ", dati_colonna(giocata), f"colonna_{giocata}.png")
 
 
 def get_handlers() -> list:

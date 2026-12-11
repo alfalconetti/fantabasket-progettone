@@ -16,8 +16,8 @@ Il bot dei giochi della lega. Ci giocano solo i 24 GM, in privato col bot e anch
 | `/guida` | questa guida in breve |
 | `/fantaschedine` | 🎟 le Fantaschedine: partite, giocatori, la tua schedina, le tue giocate, classifica e banco (in privato) |
 | `/puntata N` | la puntata della schedina (da 1 a 50, o fino al 25% del tuo saldo se è di più); `/puntata` da solo mostra la schedina |
-| `/classifica_schedine [storica]` | la classifica delle Fantaschedine, della stagione o di sempre |
-| `/banco_schedine` | quanto hanno puntato tutti e quanto ha pagato il banco |
+| `/classifica_schedine [storica]` | la classifica delle Fantaschedine, della stagione o di sempre (immagine col podio) |
+| `/banco_schedine` | quanto hanno puntato tutti e quanto ha pagato il banco (immagine con le barre) |
 | `/guida_schedine` | le regole delle Fantaschedine |
 | `/totofantabasket` (o `/toto`) | 🎰 il Totofantabasket: la colonna della giornata, le tue colonne, la classifica (in privato) |
 | `/guida_toto` | le regole del Totofantabasket |
@@ -121,7 +121,7 @@ Scommesse coi **fantasoldi** sulle partite del fanta e sui fantapunti dei giocat
 - **La tua squadra**: sulla tua partita non si scommette e nemmeno sui tuoi giocatori; sui giocatori dell'avversario sì.
 - **Le quote** cambiano dopo ogni notte, quando cambia un infortunio e quando un GM cambia il quintetto: tieni quella del momento in cui giochi (se nel frattempo è cambiata, il bot te la mostra e confermi). Mentre si gioca una partita NBA è tutto chiuso. Puoi giocare più schedine sulla stessa giornata, anche tra una notte e l'altra. Una schedina appena giocata si annulla entro 5 minuti.
 - **Pagamenti**: tutto alla **convalida della giornata**, giocatori e partite; finita la notte di un giocatore vedi già vinto o perso, provvisorio. La schedina si paga quando sono decisi tutti gli eventi (un rimborso vale 1); è persa appena un evento è perso. Se un risultato cambia dopo (tabellino corretto, giornata ricalcolata), il saldo si corregge e il bot ti scrive.
-- **Nel gruppo**: ogni mattina le quote delle partite (lo stesso messaggio, aggiornato) e un file con l'over/under dei giocatori della notte; quando si paga una schedina vincente da almeno 2 eventi, un messaggio per tutti.
+- **Nel gruppo**: ogni mattina le quote delle partite come **immagine** (v8.17.0; la stessa immagine si aggiorna ogni ora se le quote cambiano) e un file con l'over/under dei giocatori della notte; quando si paga una schedina vincente da almeno 2 eventi, un messaggio per tutti.
 - **Classifica**: sul guadagno (vinto meno puntato; le ricariche non contano), della stagione e di sempre. `/banco_schedine` dice quanto guadagna il banco: in media il margine, cioè chi gioca a caso perde circa il 5% sulle partite alla pari (meno sulle favorite, di più sulle sorprese) e il 9% sui giocatori, di più nelle schedine lunghe. Numeri e quanto si vince o si perde: [fantaschedine.md](fantaschedine.md).
 
 ## 🎰 Totofantabasket
@@ -135,6 +135,7 @@ Il Totocalcio delle 12 partite di una giornata del fanta, coi fantasoldi delle F
 - **Nel gruppo**: la mattina del primo giorno della giornata il montepremi e il jackpot; alla convalida la colonna giusta, chi ha fatto 12, 11 e 10 e quanto prende.
 - **Promemoria**: la stessa mattina, in privato, se non hai ancora giocato una colonna. `/promemoria totofantabasket no` per spegnerlo (arriva solo se hai già scritto al bot in privato almeno una volta).
 - **Classifica** della stagione: sul guadagno (vinto meno giocato), poi i risultati indovinati.
+- **Le grafiche** (v8.17.0): la colonna appena giocata arriva come immagine (le 12 partite con la tua scelta), e da 🧾 Le mie colonne la rivedi dopo la convalida, verde le giuste e rosso le sbagliate; nel gruppo l'apertura col jackpot e l'esito sono immagini; la classifica ha il bottone 🖼 col podio.
 
 ## 👤 Ospiti
 

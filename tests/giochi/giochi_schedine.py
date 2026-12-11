@@ -243,14 +243,30 @@ class Bot:
         s.mod.append((chat_id, message_id, text))
     async def send_document(s, chat_id, document, caption=None, **k):
         s.d.append((chat_id, document.name, document.getvalue().decode())); return types.SimpleNamespace(message_id=99)
+    async def edit_message_media(s, chat_id, message_id, media, **k):
+        s.mod.append((chat_id, message_id, media.caption))
     async def send_photo(s, chat_id, photo, caption=None, **k):
         s.foto.append((chat_id, photo.name, caption, photo.getvalue()[:4])); return types.SimpleNamespace(message_id=98)
 bot = Bot()
 asyncio.run(SC.pubblica_quote(bot))
-ok(len(bot.m) == 1 and "giornata 9" in bot.m[0][1] and "1,59" in bot.m[0][1] and bot.m[0][0] == -777, "le quote delle partite nel gruppo")
+ok(not bot.m and len(bot.foto) == 1 and bot.foto[0][0] == -777 and "giornata 9" in bot.foto[0][2] and bot.foto[0][3] == b"\x89PNG",
+   f"v8.17.0: le quote delle partite nel gruppo come immagine {bot.m} {[x[:3] for x in bot.foto]}")
+import grafiche
+dq = grafiche.quote_partite()
+ok(dq["partite"][0]["q1"] == "1,59" and dq["partite"][0]["fav"] == "1", f"i dati delle quote {dq['partite'][0]}")
 ok(len(bot.d) == 1 and "| Gioc Beta |" in bot.d[0][2] and bot.d[0][1].endswith("2026-12-15.md"), "il .md dei giocatori della notte")
 asyncio.run(SC.pubblica_quote(bot))
-ok(len(bot.m) == 1 and len(bot.mod) == 1 and len(bot.d) == 1, "la seconda volta: lo stesso messaggio modificato, niente .md doppio")
+ok(len(bot.foto) == 1 and len(bot.mod) == 0 and len(bot.d) == 1, "la seconda volta, quote uguali: niente di nuovo, niente .md doppio")
+db.q("UPDATE lega_quote SET q_casa = 1.62 WHERE id = %s", (p12,))
+asyncio.run(SC.job_aggiorna_quote(types.SimpleNamespace(bot=bot)))
+ok(len(bot.foto) == 1 and len(bot.mod) == 1, "quote cambiate: ogni ora la stessa immagine sostituita (editMessageMedia)")
+asyncio.run(SC.job_aggiorna_quote(types.SimpleNamespace(bot=bot)))
+ok(len(bot.mod) == 1, "e non di nuovo se non cambiano")
+db.q("UPDATE lega_quote SET q_casa = 1.59 WHERE id = %s", (p12,))
+for d_, n_ in ((grafiche.classifica_schedine(), "classifica"), (grafiche.banco(), "banco"), (dq, "quote")):
+    png_ = grafiche.compila("grafiche.typ", d_)
+    ok(png_[:4] == b"\x89PNG" and len(png_) > 15000, f"la grafica {n_} ({len(png_)} byte)")
+    open(os.path.join("/tmp", f"g_{n_}.png"), "wb").write(png_)
 ctx = types.SimpleNamespace(bot=Bot())
 SC.aggiungi(B_, "partita", p56, "casa"); SC.aggiungi(B_, "giocatore", g_a, "over"); SC.imposta_puntata(B_, 10)
 sid_v = SC.gioca(B_)["id"]
