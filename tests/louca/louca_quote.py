@@ -75,9 +75,11 @@ r = Q.aggiorna(ORA)
 ok(r["aperto"] and r["partite"] == 2, f"mercato aperto prima della palla a due: le due partite quotate {r}")
 q1 = db.q("SELECT * FROM lega_quote WHERE casa = 'team01'", one=True)
 m = SR.valore("schedine.margine_partite")
-ok(float(q1["q_casa"]) == Q.quota(0.6, m) == 1.59 and float(q1["q_trasferta"]) == 2.38,
-   f"60/40 col 5%: 1,59 e 2,38 ({q1['q_casa']}, {q1['q_trasferta']})")
-ok(abs(1 / float(q1["q_casa"]) + 1 / float(q1["q_trasferta"]) - (1 + m)) < 0.02, "le probabilità implicite sommano 1 + margine")
+ok(float(q1["q_casa"]) == Q.quota(0.6, m) == 1.60 and float(q1["q_trasferta"]) == 2.35,
+   f"60/40 col 10% della vincita: 1,60 e 2,35 ({q1['q_casa']}, {q1['q_trasferta']})")
+ok(Q.quota(0.5, m) == 1.90 and Q.quota(0.94, m) == 1.06 and Q.quota(0.06, m) == 15.10,
+   f"margine sulla vincita: 50% → 1,90, 94% → 1,06 (non 1,01), 6% → 15,10 ({Q.quota(0.94, m)}, {Q.quota(0.06, m)})")
+ok(Q.quota(0.5, SR.valore("schedine.margine_giocatori")) == 1.82 and Q.quota(0.99, m) == Q.quota(0.98, m) == 1.02, "giocatori al 50/50 1,82; oltre il 98% come al 98% (1,02)")
 gioc = db.q("SELECT * FROM lega_quote_giocatori WHERE attivo ORDER BY team_id, xfp DESC", many=True)
 per_sq = {}
 for x in gioc:
@@ -88,8 +90,8 @@ ok([x["atleta"] for x in per_sq["team01"]] == ["qq4", "qq3", "qq2"], f"i miglior
 ok(all(x["notte"] == D and x["nba_partita"] in ("qsera1", "qsera2") and x["casa"] in ("team01", "team03") for x in gioc),
    "la notte di stasera, con la partita NBA e la partita del fanta")
 mg = SR.valore("schedine.margine_giocatori")
-ok(all(abs(1 / float(x["q_over"]) + 1 / float(x["q_under"]) - (1 + mg)) < 0.03 and 0.3 < x["p_over"] < 0.7 for x in gioc),
-   "giocatori col 10%, probabilità vicine al 50%")
+ok(all(float(x["q_over"]) == Q.quota(x["p_over"], mg) and float(x["q_under"]) == Q.quota(1 - x["p_over"], mg)
+       and 0.3 < x["p_over"] < 0.7 for x in gioc), "giocatori col 18% della vincita, probabilità vicine al 50%")
 ok(all(abs(float(x["linea"]) - x["xfp"]) <= 4 and float(x["linea"]) * 2 == int(float(x["linea"]) * 2) for x in gioc),
    "la linea al mezzo punto, vicina al centro")
 storico = db.q("SELECT tipo, COUNT(*) AS n FROM lega_quote_storico GROUP BY tipo ORDER BY tipo", many=True)

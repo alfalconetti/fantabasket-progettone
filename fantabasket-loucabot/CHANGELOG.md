@@ -870,3 +870,7 @@ Il calcolo dei fantapunti.
 
 - **Banco delle quote delle Fantaschedine** (`quote.py`): ogni 5 minuti, mai mentre si gioca, le quote delle partite della giornata dalla probabilità di /xpartita (5% di margine) e l'over/under dei 3 titolari migliori di ogni quintetto per la prossima notte (metodo C, linea alla mediana, metà vita 12, compagni Out; 10% di margine); si ricalcola una partita solo quando cambiano i quintetti, gli infortuni o i tabellini; esiti dei giocatori a notte congelata e delle partite alla convalida, con la versione se cambiano dopo. `/xpartita` dà anche le probabilità esatte.
 - **Prove del 1° del mese** (`controlli_mensili.py`, Luca 11/12: «si testeranno da sole e manderanno i log»): sul canale log, alle 9:40, /xpartita (probabilità della vigilia contro i risultati), metodi e pesi dei giocatori (anche la prova dei pesi degli xFP), le quote vere, i rientri dagli infortuni, il banco. `verifiche_quote.py` è il codice dei due script in strumenti/.
+
+## v184 (2026-12-11, progettone v8.13.1)
+
+- **Fantaschedine, margine sulla vincita** (Luca, 11/12: «è normale quota 1.01 con 94%?»): il banco tiene una parte fissa della vincita netta giusta, quota = 1 + (1/p − 1) × (1 − margine), 10% sulle partite e 18% sui giocatori. Alla pari le quote restano 1,90 e 1,82; una favorita al 94% passa da 1,01 a 1,06, una sorpresa al 6% da 15,87 a 15,10: poco margine sui favoriti, di più dove il modello sbaglia più facilmente. Le quote si rifanno da sole al primo giro dopo l'aggiornamento. Stessa formula nelle prove del mese e negli script di `strumenti/`.

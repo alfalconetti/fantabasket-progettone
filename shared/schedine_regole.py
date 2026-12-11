@@ -17,9 +17,10 @@ def percorso() -> str:
 
 # chiave: (valore di partenza, tipo per impostazioni.py di QF Games, descrizione)
 DEFAULT = {
-    "schedine.margine_partite": (0.05, "frazione", "Fantaschedine: margine del banco sulle partite (0.05 = 5%: le probabilità "
-                                                   "implicite delle due quote sommano 1,05)"),
-    "schedine.margine_giocatori": (0.10, "frazione", "Fantaschedine: margine del banco sull'over/under dei giocatori"),
+    "schedine.margine_partite": (0.10, "frazione", "Fantaschedine: parte della vincita netta giusta che tiene il banco "
+                                                    "sulle partite (0.10: al 50/50 quota 1,90, al 94% 1,06)"),
+    "schedine.margine_giocatori": (0.18, "frazione", "Fantaschedine: parte della vincita netta giusta che tiene il banco "
+                                                     "sull'over/under dei giocatori (0.18: al 50/50 quota 1,82)"),
     "schedine.giocatori_per_quintetto": (3, "intero1", "Fantaschedine: quanti titolari di ogni quintetto (i migliori per "
                                                        "fantapunti attesi, che giocano quella notte) hanno l'over/under"),
     "schedine.meta_vita": (12, "intero1", "Fantaschedine: metà vita (in partite) dei pesi del centro dei giocatori: la "

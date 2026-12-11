@@ -120,6 +120,9 @@ def testo_classifiche() -> str:
 
 
 async def cmd_giochi(update, context):
+    if getattr(context, "args", None) and context.args[0] == "fs" and not _gruppo(update.effective_message):
+        import schedine                                # v8.13.1: dal bottone 🎟 nel gruppo, t.me/BOT?start=fs
+        return await schedine.cmd_fantaschedine(update, context)
     t, kb = menu()
     await update.effective_message.reply_text(t, parse_mode="HTML", reply_markup=kb)
 

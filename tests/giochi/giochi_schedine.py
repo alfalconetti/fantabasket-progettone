@@ -1,5 +1,5 @@
 import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))); import guardia  # noqa: E402,F401  — blocca le prove sul server (TRUNCATE)
-"""🎟 Fantaschedine (v8.13.0, schedine.py): ricarica una volta al mese e solo in regular season; le regole (propria
+"""🎟 Fantaschedine (v8.13.0, schedine.py): bottoni a lettere con ✅ e 🔒, il tocco mette e toglie (v8.13.1); ricarica una volta al mese e solo in regular season; le regole (propria
 partita, giocatori dell'avversario sì, partita + suoi giocatori no, 2 per partita fanta, 1 per partita NBA, 8 eventi,
 puntata); quote cambiate da confermare; saldo; annullo entro 5 minuti e a mercato aperto; chiuso mentre si gioca;
 pagamenti (persa appena un evento è perso, rimborsi a 1, tutto rimborsato, correzione dopo, anche sotto zero);
@@ -81,6 +81,63 @@ ok(SC.aggiungi(A, "giocatore", g_b, "over") is None and [x["scelta"] for x in SC
    and len(SC.bozza(A)["eventi"]) == 3, "lo stesso evento cambia scelta, non si duplica")
 ok(SC.imposta_puntata(A, 51) == "la puntata va da 1 a 50" and SC.imposta_puntata(A, 0) and SC.imposta_puntata(A, 20) is None,
    "puntata da 1 a 50")
+
+# ── i bottoni (v8.13.1, Luca 11/12): lettere, ✅ sulle scelte, 🔒 su quello che le regole bloccano, il tocco toglie ──
+def bottoni(kb):
+    return [b.text for riga in kb.inline_keyboard for b in riga]
+ev_a = [(x["tipo"], x["rif"]) for x in SC.bozza(A)["eventi"]]
+ok(ev_a == [("giocatore", g_b2), ("giocatore", g_c), ("giocatore", g_b)], f"schedina di Alfa: A Beta Due, B Gamma, C Beta {ev_a}")
+t, kb = SC.testo_partite(A)
+bb = bottoni(kb)
+ok(bb[0].startswith("🔒 1 ") and bb[1].startswith("🔒 2 "), f"la propria partita col lucchetto {bb[:2]}")
+ok(bb[2].startswith("🔒 ") and bb[3].startswith("🔒 "), f"la partita di Gamma (già in schedina) col lucchetto {bb[2:4]}")
+ok(not bb[4].startswith(("🔒", "✅")) and bb[-2] == "🎟 Schedina · 3 eventi · 6,03", f"le altre libere, il riepilogo {bb[4:]}")
+t, kb = SC.testo_giocatori(A, 0)
+bb = bottoni(kb)
+ok(bb[0].startswith("🔒 Gioc Alfa") and bb[1].startswith("🔒 U"), f"il proprio giocatore col lucchetto {bb[:2]}")
+ok(bb[2].startswith("✅ C · Gioc Beta O 40,5") and bb[3] == "U · 1,82", f"Beta: over con la lettera C, under libero {bb[2:4]}")
+ok(bb[4].startswith("✅ A · Gioc Beta Due"), f"Beta Due con la A {bb[4:6]}")
+ok("🔒" not in t and "tuo giocatore" not in t, "il motivo non nel testo (solo nell'avviso al tocco)")
+t, kb = SC.testo_giocatori(A, 1)
+bb = bottoni(kb)
+ok(bb[0].startswith("✅ B · Gioc Gamma") and not bb[2].startswith(("🔒", "✅")) and bb[4].startswith("🔒 Gioc Delta"),
+   f"Gamma con la B, Gamma Due libero, Delta (stessa partita NBA di Gamma) col lucchetto {bb[:6]}")
+ok("fs:add:g:" in kb.inline_keyboard[0][0].callback_data and kb.inline_keyboard[0][0].callback_data.endswith(":1"),
+   "il bottone si ricorda la pagina")
+err, fatto = SC.tocca(A, "giocatore", g_d, "over")
+ok(err and "partita NBA" in err, f"tocco sul lucchetto: il motivo {err}")
+ok(SC.tocca(A, "giocatore", g_b, "over") == (None, "tolto") and len(SC.bozza(A)["eventi"]) == 2, "ritocco sulla ✅: esce")
+ok(SC.tocca(A, "giocatore", g_b, "under") == (None, "messo") and SC.bozza(A)["eventi"][-1]["scelta"] == "under", "tocco: rientra")
+t, kb = SC.testo_schedina(A)
+bb = bottoni(kb)
+ok("<b>A</b> · Gioc Beta Due (" in t and "over 40,5 FP stanotte" in t and "<b>C</b> · Gioc Beta (" in t and "3 eventi" in t,
+   f"la schedina a lettere {t[:200]!r}")
+ok(bb[:3] == ["🗑 Togli A", "🗑 Togli B", "🗑 Togli C"] and "✅ 20" in bb and "💰 10" in bb and "✅ Gioca 20 → 120,60" in bb,
+   f"bottoni: togli con la lettera, puntata scelta, gioca con la vincita {bb}")
+ok(SC.descr(SC.mercato("partita", p34), "partita", "trasferta").startswith("vince ") and
+   SC.descr2(SC.mercato("partita", p34), "partita", "casa")[1].startswith("vince "), "descrizione della partita senza ripetere la squadra")
+class _Q:                                                  # un tocco vero sul bottone: il messaggio si ridisegna
+    def __init__(self, data):
+        self.data, self.from_user, self.risposte, self.testi = data, types.SimpleNamespace(id=A), [], []
+    async def answer(self, testo=None, show_alert=False):
+        self.risposte.append((testo, show_alert))
+    async def edit_message_text(self, t, parse_mode=None, reply_markup=None):
+        self.testi.append((t, reply_markup))
+q = _Q(f"fs:add:g:{g_c2}:o:1")
+asyncio.run(SC.cb_schedine(types.SimpleNamespace(callback_query=q), None))
+ok(q.testi and any(b.startswith("✅ D · Gioc Gamma Due") for b in bottoni(q.testi[0][1])), f"tocco: la pagina 2 ridisegnata con la D {q.risposte}")
+class _QG(_Q):                                            # lo stesso tocco nel gruppo
+    def __init__(self, data):
+        super().__init__(data)
+        self.message = types.SimpleNamespace(chat=types.SimpleNamespace(type="supergroup"))
+    async def answer(self, testo=None, show_alert=False, url=None):
+        self.risposte.append((testo, show_alert, url))
+q = _QG("fs:home")
+asyncio.run(SC.cb_schedine(types.SimpleNamespace(callback_query=q), types.SimpleNamespace(bot=types.SimpleNamespace(username="QFBot"))))
+ok(not q.testi and q.risposte == [(None, False, "https://t.me/QFBot?start=fs")], f"nel gruppo: il messaggio resta, si apre il privato {q.risposte}")
+q = _Q(f"fs:add:g:{g_d}:o:1")
+asyncio.run(SC.cb_schedine(types.SimpleNamespace(callback_query=q), None))
+ok(not q.testi and q.risposte and q.risposte[0][1] and q.risposte[0][0].startswith("🔒 "), f"tocco sul lucchetto: solo l'avviso {q.risposte}")
 SC.svuota(A)
 for gid_ in (p56,):
     SC.aggiungi(C, "partita", gid_, "casa")

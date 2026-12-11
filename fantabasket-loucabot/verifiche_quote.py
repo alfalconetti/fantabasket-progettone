@@ -12,7 +12,7 @@ import db
 import scenari as SC
 import xpartita as XP
 
-MARGINE = 0.10
+MARGINE = 0.18                      # sulla vincita, come schedine.margine_giocatori (v8.13.1)
 MIN_FORMA = 200
 VITE = (3, 5, 8, 12)
 
@@ -100,9 +100,9 @@ def _logloss(r, m):
 
 
 def _quote(p: float) -> tuple[float, float]:
-    """(over, under) col margine: le probabilità implicite sommano 1 + MARGINE."""
+    """(over, under) col margine sulla vincita, come quote.quota (senza arrotondare)."""
     p = min(max(p, 0.02), 0.98)
-    return 1 / (p * (1 + MARGINE)), 1 / ((1 - p) * (1 + MARGINE))
+    return 1 + (1 / p - 1) * (1 - MARGINE), 1 + (1 / (1 - p) - 1) * (1 - MARGINE)
 
 
 def _guadagno(r, m, scegli) -> tuple[float, int]:
@@ -132,7 +132,7 @@ def testo_metodi(r: list[dict], s: str) -> str:
     media = sum(scarti) / n
     dev = math.sqrt(sum((v - media) ** 2 for v in scarti) / n) or 1
     asim = sum(((v - media) / dev) ** 3 for v in scarti) / n
-    out.append(f"Stagione {s}: {n} partite valutate di {giocatori} giocatori, margine {MARGINE:.0%}.")
+    out.append(f"Stagione {s}: {n} partite valutate di {giocatori} giocatori, margine {MARGINE:.0%} della vincita.")
     out.append("")
     out.append("1. FORMA DEI FANTAPUNTI")
     out.append(f"  sopra la linea (xFP al mezzo punto): {over / n:.1%}  (50% = linea pari)")
@@ -157,7 +157,7 @@ def testo_metodi(r: list[dict], s: str) -> str:
                 pezzi.append(f"{a:.0%}-{min(b, 1):.0%}: {sum(x['over'] for x in g) / len(g):.0%} ({len(g)})")
         out.append(f"  {nomi[m]}: " + " · ".join(pezzi))
     out.append("")
-    out.append(f"4. SI BATTE IL BANCO?  (guadagno per fantasoldo puntato, alle quote del metodo col {MARGINE:.0%})")
+    out.append(f"4. SI BATTE IL BANCO?  (guadagno per fantasoldo puntato, alle quote del metodo, margine {MARGINE:.0%} della vincita)")
     strat = {
         "sempre over": lambda x: "over",
         "sempre under": lambda x: "under",
@@ -306,7 +306,7 @@ def testo_pesi(righe, beta, s) -> str:
         return "Nessuna partita da valutare."
     nomi = list(righe[0]["p"])
     n = len(righe)
-    out = [f"Stagione {s}: {n} partite valutate, margine {MARGINE:.0%}.", "",
+    out = [f"Stagione {s}: {n} partite valutate, margine {MARGINE:.0%} della vincita.", "",
            "1. IL CENTRO  (errore dei fantapunti rispetto al centro della variante: più basso meglio)"]
     for k in nomi:
         e = [x["fp"] - x["centro"][k] for x in righe]
@@ -318,7 +318,7 @@ def testo_pesi(righe, beta, s) -> str:
         b = sum((x["p"][k] - x["over"]) ** 2 for x in righe) / n
         ll[k] = -sum(math.log(min(max(x["p"][k] if x["over"] else 1 - x["p"][k], 1e-4), 1 - 1e-4)) for x in righe) / n
         out.append(f"  {k:<14} Brier {b:.4f}   log loss {ll[k]:.4f}")
-    out += ["", f"3. CONTRO LE QUOTE DI ADESSO  (attuale, forma comune, {MARGINE:.0%}: chi scommette con la variante "
+    out += ["", f"3. CONTRO LE QUOTE DI ADESSO  (attuale, forma comune, margine {MARGINE:.0%} della vincita: chi scommette con la variante "
                 "quando gli conviene)"]
     for k in nomi:
         if k == "attuale":
@@ -326,7 +326,7 @@ def testo_pesi(righe, beta, s) -> str:
         punt, vinto = 0, 0.0
         for x in righe:
             pa = min(max(x["p"]["attuale"], 0.02), 0.98)
-            qo, qu = 1 / (pa * (1 + MARGINE)), 1 / ((1 - pa) * (1 + MARGINE))
+            qo, qu = _quote(pa)
             pv = x["p"][k]
             if pv * qo > 1:
                 punt += 1

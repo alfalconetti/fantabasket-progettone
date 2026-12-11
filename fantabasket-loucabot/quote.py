@@ -4,7 +4,8 @@ QF Games (fantabasket-giochi/schedine.py), che legge queste tabelle. Numeri in s
 giocatori per quintetto, metà vita), metodo e affidabilità in fantabasket-giochi/docs/fantaschedine.md.
 
 - **Partite** (lega_quote): la probabilità di vittoria di /xpartita (partita.dati con la proiezione, 10.000
-  simulazioni), quota = 1 / (p × (1 + margine)). Solo la giornata di /xpartita (la prima non calcolata) di regular
+  simulazioni); margine sulla vincita (v8.13.1, Luca 11/12): quota = 1 + (1/p − 1) × (1 − margine), cioè il banco
+  tiene una parte fissa della vincita netta giusta (poco sui favoriti, di più sulle sorprese). Solo la giornata di /xpartita (la prima non calcolata) di regular
   season; quando nella giornata non c'è più niente da giocare la partita non si offre più.
 - **Giocatori** (lega_quote_giocatori): over/under dei fantapunti nella prossima notte della giornata. Per ogni
   quintetto (congelato se la giornata è chiusa, se no quello di adesso) i migliori N titolari per fantapunti attesi
@@ -107,8 +108,9 @@ def migra() -> None:
 # ── numeri ──────────────────────────────────────────────────────────────────────
 
 def quota(p: float, margine: float) -> float:
+    """Quota col margine sulla vincita (v8.13.1): il banco tiene `margine` della vincita netta giusta (1/p − 1)."""
     p = min(max(p, 0.02), 0.98)
-    return max(1.01, round(1 / (p * (1 + margine)), 2))
+    return max(1.01, round(1 + (1 / p - 1) * (1 - margine), 2))
 
 
 def _media_dev(xs: list[float], w: list[float]) -> tuple[float, float]:

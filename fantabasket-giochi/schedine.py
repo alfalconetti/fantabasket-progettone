@@ -202,24 +202,44 @@ def quota_di(m: dict, tipo: str, scelta: str) -> float:
     return float(m[k])
 
 
+def _linea(m: dict) -> str:
+    return str(float(m["linea"])).replace(".", ",")
+
+
 def descr(m: dict, tipo: str, scelta: str) -> str:
+    """Una riga per l'evento (salvata nella schedina: Le mie, avvisi, gruppo). v8.13.1: senza ripetere la squadra."""
     if tipo == "partita":
         c, t = config.nome(m["casa"]), config.nome(m["trasferta"])
-        return f"{c} – {t}: {'1 ' + c if scelta == 'casa' else '2 ' + t}"
-    return f"{m['nome']} ({config.nome(m['team_id'])}) {scelta} {str(float(m['linea'])).replace('.', ',')}"
+        return f"vince {c} (in casa con {t})" if scelta == "casa" else f"vince {t} (in trasferta con {c})"
+    return f"{m['nome']} ({config.nome(m['team_id'])}) {scelta} {_linea(m)}"
+
+
+def descr2(m: dict, tipo: str, scelta: str) -> tuple[str, str]:
+    """(evento, scelta) per la schedina in due righe (v8.13.1, Luca 11/12)."""
+    if tipo == "partita":
+        c, t = config.nome(m["casa"]), config.nome(m["trasferta"])
+        return f"{c} – {t}", f"vince {c if scelta == 'casa' else t}"
+    return f"{m['nome']} ({config.nome(m['team_id'])})", f"{scelta} {_linea(m)} FP stanotte"
 
 
 # ── regole ──────────────────────────────────────────────────────────────────────
 
-def controlla(eventi: list[dict], io: dict) -> str | None:
-    """Il motivo per cui la schedina non va, o None. eventi: [{tipo, rif, scelta}]; io: chi()."""
+def controlla(eventi: list[dict], io: dict, cache: dict | None = None) -> str | None:
+    """Il motivo per cui la schedina non va, o None. eventi: [{tipo, rif, scelta}]; io: chi(); cache: {(tipo, rif):
+    mercato} per non rileggere gli stessi mercati (i lucchetti dei bottoni, v8.13.1)."""
     if len(eventi) > int(SR.valore("schedine.max_eventi")):
         return f"al massimo {int(SR.valore('schedine.max_eventi'))} eventi in una schedina"
     mie = io.get("team_id")
     partite_in, per_partita, per_nba = set(), {}, {}
     mercati = []
     for ev in eventi:
-        m = mercato(ev["tipo"], ev["rif"])
+        k = (ev["tipo"], ev["rif"])
+        if cache is not None and k in cache:
+            m = cache[k]
+        else:
+            m = mercato(*k)
+            if cache is not None:
+                cache[k] = m
         if not m or not m["attivo"]:
             return "un evento non è più in gioco: toglilo"
         mercati.append((ev, m))
@@ -278,6 +298,53 @@ def aggiungi(uid: int, tipo: str, rif: int, scelta: str) -> str | None:
     b["eventi"] = ev
     _salva_bozza(uid, b)
     return None
+
+
+def tocca(uid: int, tipo: str, rif: int, scelta: str) -> tuple[str | None, str]:
+    """Un tocco su una quota (v8.13.1): la scelta già in schedina esce, un'altra la mette o la cambia.
+    → (motivo se non si può, «tolto»/«messo»)."""
+    b = bozza(uid)
+    for i, x in enumerate(b["eventi"]):
+        if x["tipo"] == tipo and x["rif"] == rif and x["scelta"] == scelta:
+            togli(uid, i)
+            return None, "tolto"
+    return aggiungi(uid, tipo, rif, scelta), "messo"
+
+
+LETTERE = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+class _Bottoni:
+    """Stato dei bottoni delle quote per un GM (v8.13.1, Luca 11/12): ✅ con la lettera se la scelta è in schedina,
+    🔒 se le regole non la fanno entrare (il motivo arriva nell'avviso al tocco)."""
+
+    def __init__(self, uid: int):
+        self.io = chi(uid) or {}
+        self.eventi = bozza(uid)["eventi"]
+        self.cache: dict = {}
+        self.dentro = {(x["tipo"], x["rif"]): (LETTERE[i], x["scelta"]) for i, x in enumerate(self.eventi)}
+
+    def stato(self, tipo: str, m: dict, scelta: str) -> tuple[str, str]:
+        """(«on» + lettera, «lock», o «»)."""
+        k = (tipo, m["id"])
+        self.cache.setdefault(k, m)
+        d = self.dentro.get(k)
+        if d and d[1] == scelta:
+            return "on", d[0]
+        if not self.io:
+            return "", ""
+        prova = [x for x in self.eventi if (x["tipo"], x["rif"]) != k] + [{"tipo": tipo, "rif": m["id"], "scelta": scelta}]
+        return ("lock", "") if controlla(prova, self.io, self.cache) else ("", "")
+
+    def etichetta(self, tipo: str, m: dict, scelta: str, testo: str) -> str:
+        st, lettera = self.stato(tipo, m, scelta)
+        return f"✅ {lettera} · {testo}" if st == "on" else (f"🔒 {testo}" if st == "lock" else testo)
+
+    def riepilogo(self) -> str:
+        n = len(self.eventi)
+        if not n:
+            return "🎟 Schedina"
+        return f"🎟 Schedina · {n} {'evento' if n == 1 else 'eventi'} · {_q(quota_totale(self.eventi))}"
 
 
 def togli(uid: int, i: int) -> None:
@@ -544,24 +611,22 @@ def menu_testo(uid: int) -> tuple[str, InlineKeyboardMarkup]:
 
 
 def testo_partite(uid: int) -> tuple[str, InlineKeyboardMarkup]:
-    io = chi(uid) or {}
     pp = partite()
     if not pp:
         return "Nessuna partita in gioco adesso.", InlineKeyboardMarkup([[B("⬅️ Fantaschedine", callback_data="fs:home")]])
-    kb, t = [], ["📋 <b>Partite</b> · tocca la quota per metterla in schedina"]
+    bt = _Bottoni(uid)
+    kb, t = [], ["📋 <b>Partite</b> · tocca una quota per metterla o toglierla", "<i>1 vince la squadra di casa, "
+                                                                              "2 quella in trasferta</i>"]
     for p in pp:
         c, tr = config.nome(p["casa"]), config.nome(p["trasferta"])
-        if io.get("team_id") in (p["casa"], p["trasferta"]):
-            t.append(f"🔒 {e(c)} – {e(tr)}: è la tua partita")
-            continue
-        kb.append([B(f"1 {c[:14]} {_q(p['q_casa'])}", callback_data=f"fs:add:p:{p['id']}:c"),
-                   B(f"2 {tr[:14]} {_q(p['q_trasferta'])}", callback_data=f"fs:add:p:{p['id']}:t")])
-    kb.append([B("🎟 Schedina", callback_data="fs:sch"), B("⬅️ Fantaschedine", callback_data="fs:home")])
+        kb.append([B(bt.etichetta("partita", p, "casa", f"1 {c[:14]} {_q(p['q_casa'])}"), callback_data=f"fs:add:p:{p['id']}:c"),
+                   B(bt.etichetta("partita", p, "trasferta", f"2 {tr[:14]} {_q(p['q_trasferta'])}"),
+                     callback_data=f"fs:add:p:{p['id']}:t")])
+    kb.append([B(bt.riepilogo(), callback_data="fs:sch"), B("⬅️", callback_data="fs:home")])
     return "\n".join(t), InlineKeyboardMarkup(kb)
 
 
 def testo_giocatori(uid: int, pagina: int) -> tuple[str, InlineKeyboardMarkup]:
-    io = chi(uid) or {}
     per = {}
     for x in giocatori():
         per.setdefault((x["casa"], x["trasferta"]), []).append(x)
@@ -573,14 +638,12 @@ def testo_giocatori(uid: int, pagina: int) -> tuple[str, InlineKeyboardMarkup]:
     xs = per[(c, tr)]
     t = [f"🏀 <b>Giocatori</b> · notte del {xs[0]['notte']:%d/%m} · {e(config.nome(c))} – {e(config.nome(tr))} "
          f"({pagina + 1}/{len(sfide)})", "<i>Over/under dei fantapunti di stanotte</i>"]
+    bt = _Bottoni(uid)
     kb = []
     for x in xs:
-        if io.get("team_id") and x["team_id"] == io["team_id"]:
-            t.append(f"🔒 {e(x['nome'])}: è un tuo giocatore")
-            continue
-        li = str(float(x["linea"])).replace(".", ",")
-        kb.append([B(f"{x['nome'][:16]} O {li} · {_q(x['q_over'])}", callback_data=f"fs:add:g:{x['id']}:o"),
-                   B(f"U · {_q(x['q_under'])}", callback_data=f"fs:add:g:{x['id']}:u")])
+        kb.append([B(bt.etichetta("giocatore", x, "over", f"{x['nome'][:16]} O {_linea(x)} · {_q(x['q_over'])}"),
+                     callback_data=f"fs:add:g:{x['id']}:o:{pagina}"),
+                   B(bt.etichetta("giocatore", x, "under", f"U · {_q(x['q_under'])}"), callback_data=f"fs:add:g:{x['id']}:u:{pagina}")])
     nav = []
     if pagina > 0:
         nav.append(B("◀️", callback_data=f"fs:gio:{pagina - 1}"))
@@ -588,13 +651,14 @@ def testo_giocatori(uid: int, pagina: int) -> tuple[str, InlineKeyboardMarkup]:
         nav.append(B("▶️", callback_data=f"fs:gio:{pagina + 1}"))
     if nav:
         kb.append(nav)
-    kb.append([B("🎟 Schedina", callback_data="fs:sch"), B("⬅️ Fantaschedine", callback_data="fs:home")])
+    kb.append([B(bt.riepilogo(), callback_data="fs:sch"), B("⬅️", callback_data="fs:home")])
     return "\n".join(t), InlineKeyboardMarkup(kb)
 
 
 def testo_schedina(uid: int, avviso: str | None = None) -> tuple[str, InlineKeyboardMarkup]:
     b = bozza(uid)
-    t = ["🎟 <b>La tua schedina</b>"]
+    n = len(b["eventi"])
+    t = ["🎟 <b>La tua schedina</b>" + (f" · {n} {'evento' if n == 1 else 'eventi'}" if n else "")]
     if avviso:
         t.append(f"<i>{e(avviso)}</i>")
     kb = []
@@ -602,15 +666,17 @@ def testo_schedina(uid: int, avviso: str | None = None) -> tuple[str, InlineKeyb
         t.append("Vuota: aggiungi partite o giocatori.")
     for i, x in enumerate(b["eventi"]):
         m = mercato(x["tipo"], x["rif"])
-        t.append(f"{i + 1}. {e(descr(m, x['tipo'], x['scelta']) if m else '—')} · <b>{_q(x['quota'])}</b>")
-    togli_b = [B(f"❌ {i + 1}", callback_data=f"fs:del:{i}") for i in range(len(b["eventi"]))]
-    kb += [togli_b[j:j + 4] for j in range(0, len(togli_b), 4)]
-    if b["eventi"]:
+        evento, scelta = descr2(m, x["tipo"], x["scelta"]) if m else ("—", "non più in gioco")
+        t.append(f"{'' if i == 0 else chr(10)}<b>{LETTERE[i]}</b> · {e(evento)}\n      {e(scelta)} · <b>{_q(x['quota'])}</b>")
+    togli_b = [B(f"🗑 Togli {LETTERE[i]}", callback_data=f"fs:del:{i}") for i in range(n)]
+    kb += [togli_b[j:j + 3] for j in range(0, len(togli_b), 3)]
+    if n:
         qt = quota_totale(b["eventi"])
-        t.append(f"\nQuota totale <b>{_q(qt)}</b> · puntata {b['puntata']} → vincita <b>{_fs(round(qt * b['puntata'], 2))}</b>")
+        vinc = _fs(round(qt * b["puntata"], 2))
+        t.append(f"\nQuota totale <b>{_q(qt)}</b> · puntata {b['puntata']} → vincita <b>{vinc}</b>")
         t.append(f"Saldo {_fs(saldo(uid))} · puntata da 1 a {int(SR.valore('schedine.max_puntata'))} (o /puntata N)")
-        kb.append([B(("• " if b["puntata"] == v else "") + str(v), callback_data=f"fs:pun:{v}") for v in PUNTATE])
-        kb.append([B("✅ Gioca", callback_data="fs:gioca"), B("🗑 Svuota", callback_data="fs:svu")])
+        kb.append([B(("✅ " if b["puntata"] == v else "💰 ") + str(v), callback_data=f"fs:pun:{v}") for v in PUNTATE])
+        kb.append([B(f"✅ Gioca {b['puntata']} → {vinc}", callback_data="fs:gioca"), B("🧹 Svuota", callback_data="fs:svu")])
     kb.append([B("📋 Partite", callback_data="fs:par"), B("🏀 Giocatori", callback_data="fs:gio:0"),
                B("⬅️", callback_data="fs:home")])
     return "\n".join(t), InlineKeyboardMarkup(kb)
@@ -666,8 +732,9 @@ def testo_classifica(storica: bool = False) -> tuple[str, InlineKeyboardMarkup]:
 
 def testo_banco() -> tuple[str, InlineKeyboardMarkup]:
     t = ["🏦 <b>Il banco delle Fantaschedine</b>",
-         "<i>Quanto è stato puntato e pagato sulle schedine decise. Il banco guadagna circa il margine (5% sulle partite, "
-         "10% sui giocatori, di più sulle multiple): se perde, qualcuno ha capito qualcosa o il modello sbaglia.</i>"]
+         "<i>Quanto è stato puntato e pagato sulle schedine decise. Il banco guadagna circa il margine (5% sulle partite "
+         "alla pari, meno sulle favorite e di più sulle sorprese, 9% sui giocatori, di più sulle multiple): se perde, "
+         "qualcuno ha capito qualcosa o il modello sbaglia.</i>"]
     for titolo, s in ((f"Stagione {config.stagione()}", config.stagione()), ("Di sempre", None)):
         b = banco(s)
         t.append(f"\n<b>{titolo}</b>")
@@ -696,6 +763,8 @@ GUIDA = (
     "<b>Partite</b>: 1 (casa) o 2 (trasferta), quote dalla probabilità di /xpartita.\n"
     "<b>Giocatori</b>: over/under dei fantapunti di stanotte, i 3 titolari migliori di ogni quintetto. Non entra in "
     "campo, partita rinviata o fantapunti uguali alla linea: rimborso.\n"
+    "<b>Come</b>: tocca una quota e va in schedina (✅ con la lettera dell'evento); ritoccala per toglierla. 🔒 = "
+    "non si può: toccandola vedi perché.\n"
     "<b>Schedina</b>: fino a 8 eventi, puntata da 1 a 50; le quote si moltiplicano. Mai una partita insieme ai suoi "
     "giocatori, al massimo 2 giocatori della stessa partita del fanta e 1 della stessa partita NBA.\n"
     "<b>La tua squadra</b>: sulla tua partita non si scommette, tranne i giocatori dell'avversario.\n"
@@ -751,6 +820,14 @@ async def cmd_guida_schedine(update, context):
 async def cb_schedine(update, context):
     q = update.callback_query
     uid = q.from_user.id
+    chat = getattr(getattr(q, "message", None), "chat", None)
+    if getattr(chat, "type", "private") in ("group", "supergroup"):
+        # v8.13.1: nel gruppo il messaggio non si tocca (saldo e schedina sono di chi tocca): si apre il privato
+        try:
+            await q.answer(url=f"https://t.me/{context.bot.username}?start=fs")
+        except Exception:                              # bot mai avviato in privato da chi tocca, o vecchio client
+            await q.answer("🎟 Le Fantaschedine si giocano in privato: scrivimi /fantaschedine", show_alert=True)
+        return
     p = q.data.split(":")
     avviso = None
     if p[1] == "home":
@@ -759,12 +836,17 @@ async def cb_schedine(update, context):
         t, kb = testo_partite(uid)
     elif p[1] == "gio":
         t, kb = testo_giocatori(uid, int(p[2]) if len(p) > 2 else 0)
-    elif p[1] == "add":
+    elif p[1] == "add":                            # v8.13.1: il messaggio si ridisegna, ✅ e 🔒 sui bottoni
         tipo = "partita" if p[2] == "p" else "giocatore"
         scelta = {"c": "casa", "t": "trasferta", "o": "over", "u": "under"}[p[4]]
-        err = aggiungi(uid, tipo, int(p[3]), scelta)
-        await q.answer(("❌ " + err) if err else "➕ in schedina", show_alert=bool(err))
-        return
+        err, _fatto = tocca(uid, tipo, int(p[3]), scelta)
+        if err:
+            await q.answer("🔒 " + err, show_alert=True)
+            return
+        if tipo == "partita":
+            t, kb = testo_partite(uid)
+        else:
+            t, kb = testo_giocatori(uid, int(p[5]) if len(p) > 5 else 0)
     elif p[1] == "sch":
         t, kb = testo_schedina(uid)
     elif p[1] == "del":

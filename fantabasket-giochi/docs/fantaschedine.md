@@ -1,22 +1,31 @@
 # Fantaschedine: quote, affidabilità, quanto si vince e si perde
 
-Dalla v8.13.0 (Luca, 11/12/2026). Le regole del gioco sono nella [guida dei GM](guida_gm.md) e nel MIGRATION; qui
+Dalla v8.13.0 (Luca, 11/12/2026; margine sulla vincita dalla v8.13.1). Le regole del gioco sono nella [guida dei GM](guida_gm.md) e nel MIGRATION; qui
 ci sono i numeri: da dove vengono le quote, quanto sono giuste, cosa aspettarsi giocando. Si aggiorna con le prove
 automatiche del 1° del mese (loucabot, `controlli_mensili.py`, sul canale log).
 
 ## In breve
 
-- Le quote vengono dagli stessi conti di `/xpartita`, con un margine: **5% sulle partite, 10% sui giocatori**.
+- Le quote vengono dagli stessi conti di `/xpartita`, con un margine **sulla vincita**: il banco tiene il **10%** della
+  vincita netta giusta sulle partite e il **18%** sui giocatori. A metà strada fa 1,90 e 1,82; sui favoriti toglie
+  poco, sulle sorprese di più.
 - Sui giocatori il bot sbaglia in media **10,5 fantapunti a partita**: è il rumore di una sera NBA, non si toglie.
   Per questo un over/under è quasi una moneta, e le quote stanno quasi tutte tra **1,75 e 1,90**.
 - Le quote sono **giuste**: quando il bot dà l'over al 47%, esce il 47%. Nessuna strategia semplice le batte.
-- Chi gioca a caso perde in media **il margine**: circa il 5% sulle partite, il 10% sui giocatori, di più nelle
-  schedine lunghe. Ma nel breve conta la **fortuna**: in un mese quasi 4 giocatori su 10 chiudono in guadagno.
+- Chi gioca a caso perde in media circa il **5% sulle partite alla pari** (meno sulle favorite, fino al 9% sulle
+  grandi sorprese) e il **9% sui giocatori**, di più nelle schedine lunghe. Ma nel breve conta la **fortuna**: in un mese quasi 4 giocatori su 10 chiudono in guadagno.
 
 ## 1. Da dove vengono le quote
 
-**Probabilità → quota.** Quota giusta = 1 / probabilità (60% → 1,67). Il bot abbassa un po' tutte e due le quote
-così che le probabilità «implicite» sommino 1 + margine: con il 60/40 e il 5% vengono **1,59 / 2,38**.
+**Probabilità → quota.** Quota giusta = 1 / probabilità (60% → 1,67). La vincita netta giusta è quella meno 1
+(0,67 ogni fantasoldo puntato); il banco ne tiene una parte fissa, il **margine** (v8.13.1, Luca 11/12):
+
+  quota = 1 + (1 / probabilità − 1) × (1 − margine)
+
+Con il 60/40 e il 10% vengono **1,60 / 2,35**. Fino alla v8.13.0 il margine si toglieva dalla probabilità
+(quota = 1 / (p × 1,05)): sui favoriti si mangiava quasi tutta la vincita (94% → 1,01 invece di 1,06) e sulle
+sorprese quasi niente, proprio dove il modello sbaglia di più. Così fanno anche i bookmaker veri: poco margine sui
+favoriti, tanto sugli sfavoriti. La quota più bassa è 1,02 (sopra il 98% si conta il 98%).
 
 **Partite.** La probabilità di vittoria di `/xpartita`: 10.000 simulazioni delle partite NBA che mancano, xFP di ogni
 giocatore, deviazione, compagni Out, chi è Out e la sua quota di rientro, FADD prevista, bonus casa, supplementari
@@ -57,17 +66,21 @@ mensili misureranno la calibrazione sulle quote vere giocate (fascia per fascia,
 
 **Quanto bisogna indovinare per andare in pari** (= 1 / quota):
 
-| Scommessa | Quota | Per andare in pari | Se giochi «alla cieca» |
-|---|---|---|---|
-| Giocatore 50/50 | 1,82 | **55%** | −9% |
-| Partita 50/50 | 1,90 | 53% | −5% |
-| Favorita al 60% | 1,59 | 63% | −5% |
-| Favorita al 70% | 1,36 | 74% | −5% |
-| Favorita all'80% | 1,19 | 84% | −5% |
+| Scommessa | Quota | Per andare in pari | Se giochi «alla cieca» | Prima della v8.13.1 |
+|---|---|---|---|---|
+| Giocatore 50/50 | 1,82 | **55%** | −9% | 1,82, −9% |
+| Partita 50/50 | 1,90 | 53% | −5% | 1,90, −5% |
+| Favorita al 60% | 1,60 | 63% | −4% | 1,59, −5% |
+| Favorita al 70% | 1,39 | 72% | −3% | 1,36, −5% |
+| Favorita all'80% | 1,23 | 81% | −2% | 1,19, −5% |
+| Favorita al 94% | 1,06 | 94% | −0,4% | 1,01, −5% |
+| Sfavorita al 30% | 3,10 | 32% | −7% | 3,17, −5% |
+| Sfavorita al 6% | 15,10 | 7% | −9% | 15,87, −5% |
 
-Le favorite non sono un affare: si perde il 5% come sulle altre, solo con meno sorprese.
+Le favorite rendono poco ma costano poco: sono il modo per alzare un po' la quota di una schedina senza rischiare
+molto. Le sorprese pagano tanto ma costano di più: il banco si copre dove il modello sbaglia più facilmente.
 
-**Schedine.** Le quote si moltiplicano, e si moltiplica anche il margine:
+**Schedine.** Le quote si moltiplicano, e si moltiplica anche il margine (eventi alla pari):
 
 | Schedina | Ritorno medio | Si perde in media | Probabilità di vincerla (50/50) |
 |---|---|---|---|
@@ -98,7 +111,8 @@ Le schedine lunghe sono il biglietto della lotteria: si perde di più in media, 
   il 58% per guadagnare bene; i nostri test dicono che le strategie semplici arrivano al 48–52%;
 - in classifica (guadagno della stagione) davanti ci saranno un po' i bravi e un po' i fortunati, soprattutto chi
   azzecca una schedina lunga;
-- i saldi non scappano: le ricariche da 100 arrivano a tutti, il margine ne toglie un po' a ogni giro.
+- i saldi non scappano: le ricariche da 100 arrivano a tutti, il margine ne toglie un po' a ogni giro;
+- giocatori e partite alla pari hanno le stesse quote di prima della v8.13.1: le simulazioni valgono uguale.
 
 ## 4. Cosa si controlla ogni mese (in automatico)
 

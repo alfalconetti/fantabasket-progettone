@@ -14,7 +14,7 @@ della larghezza della curva del giocatore, tutte con la forma comune (il metodo 
               prima (minimi quadrati): 0 = la forma recente è già tutta nell'xFP
 1. Il centro: errore medio (RMSE, MAE) dei fantapunti rispetto al centro di ogni variante, e lo scarto medio.
 2. Over/under alla linea del bot (xFP attuale al mezzo punto): Brier e log loss di ogni variante.
-3. Contro le quote di adesso (attuale, forma comune, margine 10%): quanto guadagnerebbe chi scommette con la
+3. Contro le quote di adesso (attuale, forma comune, margine 18% della vincita): quanto guadagnerebbe chi scommette con la
    variante quando gli conviene. Sopra 0 = la variante sa qualcosa che le quote di adesso non sanno.
 4. Il β degli scarti alla fine della stagione.
 Limiti: i compagni Out (+b di /xpartita) non ci sono; tutti i giocatori NBA sopra MIN_XFP.

@@ -19,7 +19,7 @@ Tutto a finestra che cresce: k, la forma di C e tutto il resto usano solo le par
 2. I tre metodi: Brier e log loss (più bassi meglio), quanti lati giusti.
 3. Calibrazione per fascia: delle volte che il metodo dà l'over al 40-45%, quante è uscito davvero.
 4. Si batte il banco? Con le quote di ogni metodo e il margine (MARGINE) il guadagno di strategie semplici e degli
-   altri due metodi usati per scegliere: se viene intorno a −10% il metodo regge; se una strategia guadagna, va
+   altri due metodi usati per scegliere: se viene intorno a −9% il metodo regge; se una strategia guadagna, va
    sistemato (o il margine alzato).
 5. La linea alla mediana: con la linea alla mediana del metodo invece che all'xFP, quante volte esce l'over (50% è
    giusto: le quote partono pari).

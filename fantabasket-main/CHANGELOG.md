@@ -2734,3 +2734,15 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 > • schedine fino a 8 eventi, puntata da 1 a 50; sulla tua partita solo i giocatori dell'avversario
 > • quote ogni mattina nel gruppo; chiuso durante le partite NBA; si paga da solo (giocatori alle 20 del giorno dopo, partite alla convalida)
 > Regole complete: /guida_schedine
+
+## v8.13.1 (2026-12-11)
+
+- **🎟 Fantaschedine** (QF Games v28, loucabot v184): bottoni con ✅ e la lettera dell'evento, 🔒 su quello che non si può aggiungere, il messaggio che si aggiorna a ogni tocco, schedina a lettere; dal gruppo il bottone apre la chat privata; margine sulla vincita invece che sulla probabilità (le favorite non scendono più a 1,01).
+
+📣 Per i GM:
+> 🎟 **Fantaschedine, più chiare**
+> • tocchi una quota e il messaggio si aggiorna: ✅ con la lettera dell'evento (A, B, C…), ritocchi per toglierla
+> • 🔒 su quello che non puoi aggiungere: toccalo e il bot ti dice perché
+> • in fondo vedi sempre quanti eventi hai e la quota totale
+> • dal menu nel gruppo, 🎟 Fantaschedine ti porta in privato col bot
+> • quote nuove sulle favorite: il banco tiene una parte della vincita, quindi una favorita al 94% paga 1,06 e non più 1,01; alla pari non cambia niente (1,90 le partite, 1,82 i giocatori)
