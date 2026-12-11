@@ -14,6 +14,11 @@ Il bot dei giochi della lega. Ci giocano solo i 24 GM, in privato col bot e anch
 | 📋 Recap (a fine partita) | l'immagine della partita mano per mano, per rivederla subito: la chiede chi ha giocato, una volta |
 | `/stats_giochi [SQUADRA o GM]` | le tue statistiche (o di un altro): partite, record, medie, risposte giuste, giocatori indovinati, sfide e **tempo giocato** (senza le pause e senza i momenti in cui la partita resta ferma). Anche nel gruppo |
 | `/guida` | questa guida in breve |
+| `/fantaschedine` | 🎟 le Fantaschedine: partite, giocatori, la tua schedina, le tue giocate, classifica e banco (in privato) |
+| `/puntata N` | la puntata della schedina (da 1 a 50) |
+| `/classifica_schedine [storica]` | la classifica delle Fantaschedine, della stagione o di sempre |
+| `/banco_schedine` | quanto hanno puntato tutti e quanto ha pagato il banco |
+| `/guida_schedine` | le regole delle Fantaschedine |
 
 ## ↕️ Higher or lower
 
@@ -98,6 +103,20 @@ accetta gioca. Stessa card per tutti e due: scrivete il nome in chat, **la card 
 Vince chi arriva prima a 2 card su 3 (o 1 su 1, 3 su 5); 🏳️ chi si arrende perde. Sfide vinte e perse in classifica.
 
 I numeri di questi giochi (tempi, punti, tentativi, giocatori per partita) li può cambiare l'admin del bot.
+
+## 🎟 Fantaschedine
+
+Scommesse coi **fantasoldi** sulle partite del fanta e sui fantapunti dei giocatori. Niente soldi veri, niente premi: si gioca per la classifica.
+
+- **Fantasoldi**: 100 a inizio regular season e 100 ogni mese (arrivano la prima volta che apri le Fantaschedine nel mese). A fine stagione si riparte da zero.
+- **Partite**: 1 (vince la squadra di casa) o 2 (vince quella in trasferta). Le quote vengono dalla probabilità di `/xpartita`, con il 5% di margine per il banco.
+- **Giocatori**: over/under dei fantapunti di stanotte per i 3 titolari migliori di ogni quintetto (fino a 72), con il 10% di margine. Se il giocatore non entra in campo, la partita NBA è rinviata o fa esattamente la linea: rimborso.
+- **Schedina**: fino a 8 eventi, puntata da 1 a 50; le quote si moltiplicano (2 eventi a 1,82 = 3,31). In una schedina mai una partita insieme ai suoi giocatori, al massimo 2 giocatori della stessa partita del fanta e 1 della stessa partita NBA.
+- **La tua squadra**: sulla tua partita non si scommette e nemmeno sui tuoi giocatori; sui giocatori dell'avversario sì.
+- **Le quote** cambiano dopo ogni notte, quando cambia un infortunio e quando un GM cambia il quintetto: tieni quella del momento in cui giochi (se nel frattempo è cambiata, il bot te la mostra e confermi). Mentre si gioca una partita NBA è tutto chiuso. Puoi giocare più schedine sulla stessa giornata, anche tra una notte e l'altra. Una schedina appena giocata si annulla entro 5 minuti.
+- **Pagamenti**: i giocatori alle 20 del giorno dopo, quando la notte si congela (la mattina vedi già vinto o perso, provvisorio); le partite alla convalida della giornata. La schedina si paga quando sono decisi tutti gli eventi (un rimborso vale 1); è persa appena un evento è perso. Se un risultato cambia dopo (tabellino corretto, giornata ricalcolata), il saldo si corregge e il bot ti scrive.
+- **Nel gruppo**: ogni mattina le quote delle partite (lo stesso messaggio, aggiornato) e un file con l'over/under dei giocatori della notte; quando si paga una schedina vincente da almeno 2 eventi, un messaggio per tutti.
+- **Classifica**: sul guadagno (vinto meno puntato; le ricariche non contano), della stagione e di sempre. `/banco_schedine` dice quanto guadagna il banco: in media il margine, cioè chi gioca a caso perde circa il 5% sulle partite e il 10% sui giocatori, di più nelle schedine lunghe. Numeri e quanto si vince o si perde: [fantaschedine.md](fantaschedine.md).
 
 ## 👤 Ospiti
 

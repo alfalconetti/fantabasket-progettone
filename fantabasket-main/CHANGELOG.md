@@ -2722,3 +2722,15 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 ## v8.12.2 (2026-12-11)
 
 - **loucabot v182**: `/notte` fuori giornata dice che non c'è una giornata in corso (niente panchina, i punti non contano); `strumenti/quote_giocatori.py`, il primo passo delle Fantaschedine: quale metodo dà le quote più giuste per l'over/under dei fantapunti di un giocatore (sola lettura).
+
+## v8.13.0 (2026-12-11)
+
+- **🎟 Fantaschedine** (QF Games v27, loucabot v183): scommesse coi fantasoldi sulle partite del fanta e sull'over/under dei giocatori, con quote fatte da loucabot sul motore di /xpartita, pagamenti automatici, classifiche e il banco; prove automatiche del 1° del mese sul canale log (quote e /xpartita). Numeri e affidabilità: `fantabasket-giochi/docs/fantaschedine.md`.
+
+📣 Per i GM:
+> 🎟 **Arrivano le Fantaschedine!** Sul bot dei giochi (/fantaschedine) si scommette coi **fantasoldi** sulle partite del fanta e sui fantapunti dei giocatori. Niente soldi veri: si gioca per la classifica.
+> • 100 fantasoldi a inizio regular season e 100 ogni mese
+> • partite: 1 o 2, con le probabilità di /xpartita; giocatori: over/under dei fantapunti di stanotte, i 3 titolari migliori di ogni quintetto
+> • schedine fino a 8 eventi, puntata da 1 a 50; sulla tua partita solo i giocatori dell'avversario
+> • quote ogni mattina nel gruppo; chiuso durante le partite NBA; si paga da solo (giocatori alle 20 del giorno dopo, partite alla convalida)
+> Regole complete: /guida_schedine

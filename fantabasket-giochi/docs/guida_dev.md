@@ -108,6 +108,16 @@ riga per l'esito di ogni card (uid vuoto nelle sfide). `mosse.segna` non ferma m
 (`giochi_sfide`, attesa/domanda/rivelata) occupa il gruppo; Higher or lower da solo fermo da più di
 `hol.gruppo_inattiva` secondi si chiude lì. La usano `hol.nuova`, `player.nuova`, `sfide.apri`, `player.sfida_apri`.
 
+## 4f. Fantaschedine (`schedine.py`, v8.13.0)
+
+Le quote e gli esiti li fa **loucabot** (`fantabasket-loucabot/quote.py`: `lega_quote`, `lega_quote_giocatori`, `lega_quote_storico`, `lega_quote_stato`, job ogni 5 minuti); qui saldi, schedine e pagamenti, nelle tabelle `giochi_fs_*` (`schedine.migra`, chiamato da bot.py). Numeri: `shared/schedine_regole.py`, chiavi `schedine.*` di giochi.json (in `impostazioni.DEFAULT`, quindi `/dev_giochi_imposta schedine.margine_giocatori 0.12`; loucabot le legge dallo stesso file, in sola lettura, al più ogni 30 secondi).
+- `giochi_fs_movimenti`: il saldo è la somma (ricarica, puntata, vincita, rimborso, annullo, correzione), per stagione e per persona (uid). `ricarica`: una per mese (chiave unica `ricarica:STAGIONE:MESE:UID`), al primo uso, solo in `FASI` (regular season).
+- `giochi_fs_bozze` (la schedina in preparazione, JSON), `giochi_fs_schedine` (puntata, quota giocata, stato aperta/vinta/persa/rimborsata/annullata, `vincita` pagata finora, `annunciata`), `giochi_fs_eventi` (tipo partita/giocatore, `rif` = id del mercato di loucabot, scelta, quota, `esito`, `versione` = l'`esito_versione` del mercato visto).
+- `controlla`: propria partita (`team_id` in casa/trasferta), propri giocatori, partita + suoi giocatori, `schedine.max_giocatori_partita`, `schedine.max_giocatori_nba`, `schedine.max_eventi`. `gioca` rilegge le quote: se una è cambiata la salva nella bozza e chiede di confermare. `aperto`: fase, `lega_quote_stato.aperto` e una partita NBA iniziata da meno di 8 ore e non finita (riletto qui, lo stato di loucabot può avere 5 minuti).
+- `paga` (job ogni 5 minuti, `job_paga`): le schedine aperte e quelle con un evento il cui mercato ha cambiato `esito_versione`; `conto` = persa se un evento è perso, aperta se uno manca, rimborsata se tutti rimborsati, se no puntata × quote dei vinti. La differenza con `vincita` va in un movimento (vincita/rimborso, o correzione se la schedina era già decisa): il saldo può andare sotto zero. Messaggio in privato; nel gruppo (`gruppo_lega_id`) `testo_vincita` una volta, solo con almeno 2 eventi.
+- `pubblica_quote` (alle `orari.quote_gruppo`, 10:20): il messaggio delle partite (`giochi_fs_messaggi` `quote_partite`: modificato se la giornata è la stessa) e il .md dei giocatori della notte (`md:NOTTE`, uno per notte).
+- Bottoni `fs:home`, `fs:par`, `fs:gio:PAGINA`, `fs:add:p|g:ID:c|t|o|u`, `fs:sch`, `fs:del:I`, `fs:svu`, `fs:pun:N`, `fs:gioca`, `fs:ann:ID`, `fs:mie`, `fs:cla:s|t`, `fs:ban`. I handler di `schedine.py` si registrano prima di quelli di handlers.py (il MessageHandler del /player).
+
 ## 5. Comandi dev
 
 - **Per persona** (v8.9.0, Luca 08/12: «per i GM doppi contare per persona»): partite, record, classifiche, sfide (`sfide.bilancio` per uid) e /stats_giochi sono di chi gioca, non della squadra. `persone.py`: `nome(uid, team_id)` → «Squadra», o «Squadra (Nome)» quando nella squadra giocano almeno due GM (`giocano`: partite o sfide), col nome Telegram (`giochi_nomi`, salvato da un TypeHandler in bot.py, gruppo -100, solo per i GM di squadre con più GM; stesso nome → nome e cognome; mai visto → «GM 2»). Due GM della stessa squadra non si sfidano (`sfide.accetta`). /stats_giochi SQUADRA con più GM: un messaggio per GM; col nome Telegram di uno (`persone.cerca`): solo lui.
@@ -125,7 +135,7 @@ riga per l'esito di ogni card (uid vuoto nelle sfide). `mosse.segna` non ferma m
 
 ## 6. Prove
 
-`bash tests/run.sh giochi_hol giochi_sfide giochi_player` (girano dopo loucabot e il principale: usa le loro tabelle).
+`bash tests/run.sh giochi_hol giochi_sfide giochi_player giochi_utente_pg giochi_schedine` (girano dopo loucabot e il principale: usa le loro tabelle; `giochi_schedine` crea le tabelle delle quote col migra di loucabot).
 
 ## 7. Da fare
 

@@ -251,6 +251,9 @@ ORARI = {
     "foglio_parziale": "10:00",         # tab «Calcolo GN» provvisorio nei giorni in mezzo alla giornata (l'ultimo: calcolo delle 7:45)     # tabellini corretti da ESPN? (il live si aggiorna 5 minuti dopo)
     "partita_nuova": "16:00",           # /partita senza argomenti passa alla giornata nuova dalle 16 del suo primo giorno
     "injury_fitti": "19:00",            # primo giorno di una giornata: injury report ogni mezz'ora da qui alla prima partita
+    "controlli_mensili": "09:40",       # il 1° del mese: prove di quote e /xpartita sul canale log (v8.13.0)
+    # QF Games
+    "quote_gruppo": "10:20",            # Fantaschedine: quote delle partite nel gruppo e .md dei giocatori (dopo il controllo delle 10:05)
     # IPanchinari
     "fine_blocco_panchine": "06:00",    # giorno dopo l'ultima notte: si apre la giornata successiva
     "promemoria_quintetti": "08:00",    # dell'ultimo giorno prima della prima partita

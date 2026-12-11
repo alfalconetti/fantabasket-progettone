@@ -126,3 +126,7 @@
 ## v26 (2026-12-10, progettone v8.11.0)
 
 - **Utente PostgreSQL suo** (Luca, 10/12): il bot dei giochi si collega come `giochi`, che scrive solo le tabelle `giochi_*` (ne è il proprietario) e del resto della lega legge e basta (`setup_db.sql`, come klra). La password la crea il deploy se manca, lo script lo esegue il deploy prima di avviare il bot.
+
+## v27 (2026-12-11, progettone v8.13.0)
+
+- **🎟 Fantaschedine** (Luca, 11/12; mockup approvato): scommesse coi fantasoldi sulle partite del fanta (1/2) e sull'over/under dei fantapunti dei giocatori nella notte (i 3 titolari migliori di ogni quintetto), da `/fantaschedine` o dal menu. 100 fantasoldi a inizio regular season e ogni mese; schedine fino a 8 eventi, puntata da 1 a 50; niente sulla propria partita (sì sui giocatori dell'avversario), mai una partita coi suoi giocatori, al massimo 2 giocatori della stessa partita del fanta e 1 della stessa partita NBA; chiuso mentre si gioca; annullo entro 5 minuti; quote cambiate da confermare. Pagamenti automatici (giocatori a notte congelata, partite alla convalida, rimborsi, correzioni se un risultato cambia dopo), quote nel gruppo ogni mattina (messaggio aggiornato e .md dei giocatori), schedine vincenti annunciate, `/classifica_schedine` (stagione e di sempre), `/banco_schedine`, `/guida_schedine`, `/puntata`. Le quote le fa loucabot. Numeri in giochi.json (`schedine.*`), quote e affidabilità in docs/fantaschedine.md.

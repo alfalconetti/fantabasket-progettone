@@ -88,6 +88,9 @@ DEFAULT = {
                                                         "chi lancia la sfida"),
     "player.sfida.tentativi": (3, "intero1", "Indovina il /player, 1 contro 1: tentativi a testa per ogni giocatore"),
 }
+# v8.13.0: i numeri delle Fantaschedine (li legge anche loucabot, in sola lettura)
+from shared.schedine_regole import DEFAULT as _SCHEDINE  # noqa: E402
+DEFAULT.update(_SCHEDINE)
 _svuota = []
 _CACHE = {"t": 0.0, "json": {}}
 TTL = 5.0

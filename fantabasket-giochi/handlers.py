@@ -58,6 +58,7 @@ def chi_gioca(uid) -> tuple[bool, str | None]:
 
 def menu() -> tuple[str, InlineKeyboardMarkup]:
     righe = [[B(f"{g.EMOJI} {g.NOME}", callback_data=f"qf:g:{gid}")] for gid, g in GIOCHI.items()]
+    righe.append([B("🎟 Fantaschedine", callback_data="fs:home")])   # v8.13.0
     righe.append([B("🏆 Classifiche", callback_data="qf:cls")])
     t = ("🎮 <b>QF Games</b>\nI giochi della lega, per i GM. Scegline uno: ogni gioco ha le sue modalità, i tuoi "
          "record e la classifica.\n<i>Altri giochi arriveranno qui.</i>")

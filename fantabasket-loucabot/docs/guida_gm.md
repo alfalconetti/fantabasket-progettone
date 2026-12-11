@@ -41,6 +41,9 @@ Scrivi `/calendario` e vedi la giornata in corso, o la prossima se non ne è in 
 
 La filigrana «PROIEZIONE» ricorda che non è un risultato: non sa di cambi di formazione, trade o infortuni nuovi.
 
+
+Le stesse probabilità fanno le **quote delle partite** delle Fantaschedine di QF Games (le Fantaschedine sul bot dei giochi).
+
 ## La classifica: `/classifica` e `/classifica_full`
 
 `/classifica` manda l'immagine della classifica: vittorie, sconfitte, punti fatti e subiti (col bonus casa), media punti e striscia (3W = tre vittorie di fila, 1L = una sconfitta). Contano solo le giornate convalidate dagli admin. A parità di vittorie e sconfitte la vincitrice della **Quasi NBA Cup** passa davanti a tutte (v7.9.4: con un 🏆 accanto al nome, solo quando è servito); poi contano gli scontri diretti tra le squadre a pari (solo vittorie e sconfitte, mai lo scarto; con tre o più squadre la classifica avulsa tra loro), poi la media punti, poi la differenza.

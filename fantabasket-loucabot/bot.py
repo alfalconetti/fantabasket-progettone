@@ -77,6 +77,8 @@ def main():
     sorteggio_calendario.migra()
     import archivio_calcolo                         # v7.36.0: archivio del foglio di controllo a fine stagione
     archivio_calcolo.migra()
+    import quote                                    # v8.13.0: il banco delle quote delle Fantaschedine
+    quote.migra()
     app = ApplicationBuilder().token(_token()).post_init(post_init).build()
     # comandi admin e dev solo in privato e nel gruppo admin (Luca, 31/10): prima di tutto il resto
     # solo per la lega (Luca, 31/10): GM, admin e dev in privato, solo i gruppi e i canali della lega
@@ -158,6 +160,10 @@ def main():
     app.job_queue.run_repeating(_nba.job_loghi, interval=timedelta(days=1), first=90)
     # formazioni congelate sul foglio di controllo (e le correzioni degli admin), fino al calcolo
     app.job_queue.run_repeating(formazioni_foglio.job_formazioni, interval=timedelta(minutes=5), first=90)
+    # v8.13.0: quote ed esiti delle Fantaschedine (QF Games le legge), ogni 5 minuti; mai mentre si gioca
+    app.job_queue.run_repeating(quote.job_quote, interval=timedelta(minutes=5), first=200)
+    import controlli_mensili                         # v8.13.0: il 1° del mese le prove di quote e /xpartita sul canale log
+    app.job_queue.run_monthly(controlli_mensili.job_mensile, when=regole.orario("controlli_mensili").replace(tzinfo=ROME), day=1)
     logger.info("loucabot %s avviato.", BOT_VERSION)
     # v7.19.0: se Telegram non risponde a questo bot, si aspetta qui (niente crash in giro continuo) e intanto
     # si scaricano partite e tabellini, che non hanno bisogno di Telegram (avvio.scarica_senza_telegram)

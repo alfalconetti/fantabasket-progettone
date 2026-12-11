@@ -531,7 +531,8 @@ def applica(d: dict, *, s, n, giorni, partite_giorno, tab, inf, c, r, bonus, ora
                      f"agli xFP del giocatore con la sua variabilità{allargata} (bonus casa, scarto e supplementari compresi). "
                      "È una proiezione, non un risultato.")
     d["supplementari"] = 0
-    d["proiezione"] = {"etichetta": "PROIEZIONE · xFP", "ora": adesso, "vittoria": [_pct(pc), _pct(pt)]}
+    d["proiezione"] = {"etichetta": "PROIEZIONE · xFP", "ora": adesso, "vittoria": [_pct(pc), _pct(pt)],
+                       "p": (pc, pt)}                     # v8.13.0: le probabilità esatte, per le quote delle Fantaschedine
     d["filigrana"], d["filigrana_colore"] = "PROIEZIONE", "#5F01D1"
 
 

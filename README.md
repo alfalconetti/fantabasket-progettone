@@ -29,7 +29,8 @@ le procedure e tengono il foglio aggiornato.
 - **What-if**: le stesse giornate rigiocate con sistemi di punteggio inventati dai GM, sempre
   segnate come **non ufficiali** e separate dai dati veri.
 - **Giochi**: QF Games, giochi sui dati della lega e dell'NBA (Higher or lower, Indovina il
-  /player), da soli o 1 contro 1 nel gruppo, con classifiche e statistiche.
+  /player), da soli o 1 contro 1 nel gruppo, con classifiche e statistiche; e le Fantaschedine,
+  scommesse coi fantasoldi su partite e giocatori con le quote di loucabot.
 - **Storia della lega**: genealogia dei GM di ogni franchigia e, man mano, gli archivi degli anni
   prima del bot (draft, classifiche, trofei).
 - **Foglio della lega**: il Google Sheet condiviso resta aggiornato in automatico.

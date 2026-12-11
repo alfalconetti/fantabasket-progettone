@@ -1,0 +1,119 @@
+# Fantaschedine: quote, affidabilità, quanto si vince e si perde
+
+Dalla v8.13.0 (Luca, 11/12/2026). Le regole del gioco sono nella [guida dei GM](guida_gm.md) e nel MIGRATION; qui
+ci sono i numeri: da dove vengono le quote, quanto sono giuste, cosa aspettarsi giocando. Si aggiorna con le prove
+automatiche del 1° del mese (loucabot, `controlli_mensili.py`, sul canale log).
+
+## In breve
+
+- Le quote vengono dagli stessi conti di `/xpartita`, con un margine: **5% sulle partite, 10% sui giocatori**.
+- Sui giocatori il bot sbaglia in media **10,5 fantapunti a partita**: è il rumore di una sera NBA, non si toglie.
+  Per questo un over/under è quasi una moneta, e le quote stanno quasi tutte tra **1,75 e 1,90**.
+- Le quote sono **giuste**: quando il bot dà l'over al 47%, esce il 47%. Nessuna strategia semplice le batte.
+- Chi gioca a caso perde in media **il margine**: circa il 5% sulle partite, il 10% sui giocatori, di più nelle
+  schedine lunghe. Ma nel breve conta la **fortuna**: in un mese quasi 4 giocatori su 10 chiudono in guadagno.
+
+## 1. Da dove vengono le quote
+
+**Probabilità → quota.** Quota giusta = 1 / probabilità (60% → 1,67). Il bot abbassa un po' tutte e due le quote
+così che le probabilità «implicite» sommino 1 + margine: con il 60/40 e il 5% vengono **1,59 / 2,38**.
+
+**Partite.** La probabilità di vittoria di `/xpartita`: 10.000 simulazioni delle partite NBA che mancano, xFP di ogni
+giocatore, deviazione, compagni Out, chi è Out e la sua quota di rientro, FADD prevista, bonus casa, supplementari
+(tarata il 03/12 con `strumenti/calibra_probabilita.py`).
+
+**Giocatori**, over/under dei fantapunti in una notte (scelto l'11/12 con `strumenti/quote_giocatori.py` e
+`strumenti/quote_recenti.py` sui dati veri):
+- **centro**: la media delle sue partite con **metà vita 12** (l'ultima vale 1, 12 partite fa 0,5, 24 partite fa
+  0,25), la stagione scorsa che conta finché ne ha giocate poche, e i **compagni Out** di `/xpartita` (+b a
+  partita per ogni compagno della rotazione che manca);
+- **larghezza**: la sua deviazione, pesata allo stesso modo;
+- **forma**: non la campana, ma come vanno davvero i fantapunti di **tutti** i giocatori (gli errori di ogni
+  partita, in deviazioni): tante serate un po' sotto la media, poche molto sopra;
+- **linea**: la **mediana** di quella curva, al mezzo punto (di solito mezzo punto o un punto sotto l'xFP), così
+  parte quasi 50 e 50; fantapunti uguali alla linea = rimborso.
+
+## 2. Quanto sono affidabili (dati veri, 11/12/2026)
+
+1324 partite di 150 giocatori (almeno 10 partite e xFP almeno 20), ognuna rifatta com'era la sera prima.
+
+| | Valore | Cosa vuol dire |
+|---|---|---|
+| Errore sul singolo giocatore | **10,5 fantapunti** (RMSE), 8,2 in media assoluta | uno da 45 fa spesso 35 o 55 senza un perché |
+| Over con la linea all'xFP | 47,8% | le serate enormi alzano la media: meglio la mediana |
+| Over con la linea alla mediana | 48,7% | quasi pari |
+| Asimmetria degli errori | +0,35 | le serate buone vanno più lontano di quelle storte |
+| Log loss del metodo scelto | 0,6925 (moneta: 0,6931) | sopra o sotto è quasi imprevedibile, ed è giusto così |
+| Calibrazione | detto 47% → uscito 47% | le quote dicono il vero |
+| Forma recente (β delle ultime 5) | +0,01 | la «mano calda» non c'è: è già tutta nell'xFP |
+
+Con 1324 partite ogni percentuale ha un margine d'errore di circa **±1,4 punti**: le differenze tra i metodi (pochi
+decimi) sono dentro questo rumore. Il metodo è il più giusto **oggi**; le prove del 1° del mese lo ricontrollano.
+
+**Partite.** `/xpartita` è stata ricalibrata nella v7.51.0 dopo che la fascia 80–90% vinceva circa il 70%. Le prove
+mensili misureranno la calibrazione sulle quote vere giocate (fascia per fascia, quante ne vince davvero la favorita).
+
+## 3. Quanto si vince e quanto si perde
+
+**Quanto bisogna indovinare per andare in pari** (= 1 / quota):
+
+| Scommessa | Quota | Per andare in pari | Se giochi «alla cieca» |
+|---|---|---|---|
+| Giocatore 50/50 | 1,82 | **55%** | −9% |
+| Partita 50/50 | 1,90 | 53% | −5% |
+| Favorita al 60% | 1,59 | 63% | −5% |
+| Favorita al 70% | 1,36 | 74% | −5% |
+| Favorita all'80% | 1,19 | 84% | −5% |
+
+Le favorite non sono un affare: si perde il 5% come sulle altre, solo con meno sorprese.
+
+**Schedine.** Le quote si moltiplicano, e si moltiplica anche il margine:
+
+| Schedina | Ritorno medio | Si perde in media | Probabilità di vincerla (50/50) |
+|---|---|---|---|
+| 2 partite | 0,91 | 9% | |
+| 2 giocatori | 0,83 | 17% | 25% |
+| 4 giocatori | 0,68 | 32% | 6% (1 su 16), quota ~11 |
+| 2 partite + 2 giocatori | 0,75 | 25% | |
+| 4 partite + 4 giocatori | 0,56 | 44% | |
+| 8 giocatori | 0,47 | 53% | 0,4% (1 su 256), quota ~120 |
+
+Le schedine lunghe sono il biglietto della lotteria: si perde di più in media, ma ogni tanto esce la vincita grossa.
+
+**In una stagione** (simulazioni: 20.000 giocatori finti, scommesse sui giocatori a 1,82):
+
+| Chi gioca | Come | Guadagno medio | Chiude in guadagno | 1 su 10 sotto / sopra |
+|---|---|---|---|---|
+| a caso (50%) | 10 singole da 10 al mese, 1 mese | −9 | **37%** | −45 / +27 |
+| a caso (50%) | 10 singole da 10 al mese, 6 mesi | −54 | 26% | −145 / +37 |
+| un po' bravo (52%) | come sopra, 6 mesi | −33 | 37% | −127 / +55 |
+| bravo (55%) | come sopra, 6 mesi | **+1** | 56% | −90 / +92 |
+| molto bravo (58%) | come sopra, 6 mesi | +33 | 73% | −54 / +128 |
+| a caso | 1 schedina da 4 giocatori da 20 a settimana, 6 mesi | −163 | 20% | −520 / +138 |
+| bravo (55%) | come sopra | +3 | 40% | −301 / +358 |
+
+**Cosa vuol dire:**
+- nel breve vince la fortuna: in un mese più di un terzo di chi gioca a caso è in guadagno;
+- in una stagione emerge chi è bravo, ma piano: serve indovinare il **55%** degli over/under solo per andare in pari,
+  il 58% per guadagnare bene; i nostri test dicono che le strategie semplici arrivano al 48–52%;
+- in classifica (guadagno della stagione) davanti ci saranno un po' i bravi e un po' i fortunati, soprattutto chi
+  azzecca una schedina lunga;
+- i saldi non scappano: le ricariche da 100 arrivano a tutti, il margine ne toglie un po' a ogni giro.
+
+## 4. Cosa si controlla ogni mese (in automatico)
+
+Il 1° del mese il bot rifà da solo i conti dei due script e manda il risultato sul canale log:
+- i metodi dei giocatori (A normale, B partite vere, C forma comune) e i pesi (metà vita 3/5/8/12, uguali, minuti
+  recenti, forma recente): si cambia solo se un'alternativa batte le quote di adesso **su abbastanza partite**;
+- la calibrazione delle quote **vere giocate**, partite e giocatori, fascia per fascia;
+- quanto hanno guadagnato i giocatori della lega e il banco, per mercato (se un mercato perde soldi per il banco, si
+  guarda se il modello sbaglia o se qualcuno ha capito qualcosa);
+- i **rientri dagli infortuni**: le prime partite dopo un'assenza vanno più spesso sotto la linea? Se sì, una
+  correzione apposta (oggi non c'è: chi rientra a minuti contingentati ha l'xFP di prima dell'infortunio).
+
+## Fonti
+
+- `strumenti/quote_giocatori.py`, `strumenti/quote_recenti.py` (v8.12.2 e v8.13.0), output dell'11/12/2026.
+- `strumenti/calibra_probabilita.py` (v7.50.1) e `xpartita.py` (v7.51.0) per le partite.
+- Le simulazioni della sezione 3: ogni giocatore finto vince ogni scommessa con la probabilità indicata, quote 1,82;
+  schedine da 4 giocatori indipendenti.

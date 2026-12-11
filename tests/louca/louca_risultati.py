@@ -1202,6 +1202,8 @@ _pr7 = _dx.get("proiezione") or {}
 _xc = [c for sq in _dx["squadre"] for r in sq["righe"] for c in r["celle"] if c.get("x")]
 ok(_pr7 and sum(_pr7["vittoria"]) == 100 and _dx["filigrana"] == "PROIEZIONE" and _xc,
    f"/xpartita: gli xFP nelle notti da giocare, la probabilità, la filigrana {_pr7}")
+ok(_pr7 and abs(sum(_pr7["p"]) - 1) < 1e-9 and abs(_pr7["p"][0] * 100 - _pr7["vittoria"][0]) <= 1,
+   "v8.13.0: anche le probabilità esatte (per le quote delle Fantaschedine)")
 ok(all(float(c["x"].replace(",", ".")) * 4 == int(float(c["x"].replace(",", ".")) * 4) for c in _xc), "gli xFP nelle celle sono al quarto")
 ok(any(r["tag"] in ("x", "xentra") for sq in _dx["squadre"] for r in sq["righe"]) and "proiezione" not in _dn
    and not any(k.startswith("_") for sq in _dn["squadre"] for r in sq["righe"] for k in r),

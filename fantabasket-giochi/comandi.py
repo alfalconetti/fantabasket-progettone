@@ -15,6 +15,11 @@ def liste_comandi() -> dict:
           BotCommand("indovina", "Indovina il /player [facile|medio|difficile|impossibile]"),
           BotCommand("classifica_giochi", "Record e sfide 1 contro 1"),
           BotCommand("stats_giochi", "Le tue statistiche (o di un altro: [SQUADRA o GM])"),
+          BotCommand("fantaschedine", "🎟 Fantaschedine: scommesse coi fantasoldi"),
+          BotCommand("classifica_schedine", "Fantaschedine: classifica [storica]"),
+          BotCommand("banco_schedine", "Fantaschedine: quanto guadagna il banco"),
+          BotCommand("guida_schedine", "Fantaschedine: le regole"),
+          BotCommand("puntata", "Fantaschedine: puntata della schedina, N"),
           BotCommand("guida", "Come si gioca")]
     admin = gm + [BotCommand("admin_partite", "Storico delle partite: [giorni:N] [SQUADRA] [gioco:…] [giocatore:…] [sfide], un ID o aiuto")]
     dev = admin + [BotCommand("dev_giochi", "Impostazioni dei giochi e giocatori in gioco"),

@@ -1,0 +1,195 @@
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))); import guardia  # noqa: E402,F401  — blocca le prove sul server (TRUNCATE)
+"""🎟 Fantaschedine (v8.13.0, schedine.py): ricarica una volta al mese e solo in regular season; le regole (propria
+partita, giocatori dell'avversario sì, partita + suoi giocatori no, 2 per partita fanta, 1 per partita NBA, 8 eventi,
+puntata); quote cambiate da confermare; saldo; annullo entro 5 minuti e a mercato aperto; chiuso mentre si gioca;
+pagamenti (persa appena un evento è perso, rimborsi a 1, tutto rimborsato, correzione dopo, anche sotto zero);
+annuncio solo per le vincenti da almeno 2 eventi; classifica (senza ricariche) e banco; quote nel gruppo (stesso
+messaggio modificato, un .md per notte); le prove del mese di loucabot leggono il banco."""
+import asyncio, json, os, subprocess, types
+from datetime import date, datetime, timedelta, timezone
+import config, db
+ok = lambda c, m: print(("✅" if c else "❌ FAIL"), m)
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+db.init_db()
+# le tabelle delle quote sono di loucabot: le crea il suo migra (come sul server)
+r = subprocess.run([_sys.executable, "-c", "import db, quote; db.init_db(); quote.migra()"], cwd=os.path.join(ROOT, "fantabasket-loucabot"),
+                   env={**os.environ, "PYTHONPATH": ".:.."}, capture_output=True, text=True)
+ok(r.returncode == 0, "tabelle delle quote di loucabot " + r.stderr[-300:])
+import schedine as SC
+SC.migra()
+from shared import schedine_regole as SR
+
+G = json.load(open(config.GLOBALS_PATH))
+def fase(f, gruppo=-777):
+    G["fase"] = f
+    G["gruppo_lega_id"] = gruppo
+    json.dump(G, open(config.GLOBALS_PATH, "w"))
+fase("regular-season-fa")
+S = config.stagione()
+for t in ("giochi_fs_eventi", "giochi_fs_schedine", "giochi_fs_movimenti", "giochi_fs_bozze", "giochi_fs_messaggi",
+          "lega_quote", "lega_quote_giocatori", "lega_quote_stato", "lega_quote_storico"):
+    db.q(f"DELETE FROM {t}")
+db.q("DELETE FROM nba_partite WHERE espn_id LIKE 'fs%%'")
+A, B_, C = 101, 102, 103                              # Alfa (team01), Beta (team02), Gamma (team03)
+
+def quota_p(casa, trasf, qc, qt, g=9):
+    return db.q("""INSERT INTO lega_quote (stagione, giornata, casa, trasferta, p_casa, q_casa, q_trasferta, attivo, aggiornato)
+                   VALUES (%s, %s, %s, %s, 0.5, %s, %s, TRUE, NOW()) RETURNING id""", (S, g, casa, trasf, qc, qt), one=True)["id"]
+
+def quota_g(atleta, nome, team, casa, trasf, nba, linea=40.5, qo=1.82, qu=1.82):
+    return db.q("""INSERT INTO lega_quote_giocatori (stagione, giornata, notte, atleta, nome, team_id, casa, trasferta, nba_partita,
+                   nba_squadra, xfp, linea, p_over, q_over, q_under, attivo, aggiornato)
+                   VALUES (%s, 9, %s, %s, %s, %s, %s, %s, %s, 'XXX', 41, %s, 0.5, %s, %s, TRUE, NOW()) RETURNING id""",
+                (S, date(2026, 12, 15), atleta, nome, team, casa, trasf, nba, linea, qo, qu), one=True)["id"]
+
+p12 = quota_p("team01", "team02", 1.59, 2.38)
+p34 = quota_p("team03", "team04", 1.90, 1.90)
+p56 = quota_p("team05", "team06", 1.36, 3.30)
+g_a = quota_g("fa1", "Gioc Alfa", "team01", "team01", "team02", "fsn1")
+g_b = quota_g("fb1", "Gioc Beta", "team02", "team01", "team02", "fsn1")
+g_b2 = quota_g("fb2", "Gioc Beta Due", "team02", "team01", "team02", "fsn2")
+g_c = quota_g("fc1", "Gioc Gamma", "team03", "team03", "team04", "fsn3")
+g_c2 = quota_g("fc2", "Gioc Gamma Due", "team03", "team03", "team04", "fsn4")
+g_d = quota_g("fd1", "Gioc Delta", "team04", "team03", "team04", "fsn3")
+
+# ── ricarica ──
+ORA = datetime(2026, 12, 11, 12, tzinfo=timezone.utc)
+ok(SC.ricarica(A, ORA) == 100 and SC.ricarica(A, ORA + timedelta(days=3)) == 0 and SC.saldo(A) == 100,
+   "100 al primo uso del mese, poi niente fino al mese dopo")
+ok(SC.ricarica(A, datetime(2027, 1, 2, 12, tzinfo=timezone.utc)) == 100 and SC.saldo(A) == 200, "il mese dopo altri 100")
+db.q("DELETE FROM giochi_fs_movimenti WHERE uid = %s AND chiave LIKE %s", (A, "%2027-01%"))
+fase("offseason-fa")
+ok(SC.ricarica(B_, ORA) == 0 and not SC.attivo() and SC.aperto()[0] is False, "fuori dalla regular season: niente ricarica, chiuso")
+fase("regular-season-fa")
+ok(SC.ricarica(B_, ORA) == 100 and SC.ricarica(C, ORA) == 100, "chi entra a metà mese ha subito 100")
+
+# ── regole ──
+ok(SC.aggiungi(A, "partita", p12, "casa") == "sulla tua partita non si scommette (solo sui giocatori dell'avversario)",
+   "la propria partita no")
+ok(SC.aggiungi(A, "giocatore", g_a, "over") == "sui tuoi giocatori non si scommette", "i propri giocatori no")
+ok(SC.aggiungi(A, "giocatore", g_b, "under") is None, "i giocatori dell'avversario nella tua partita sì")
+ok(SC.aggiungi(A, "giocatore", g_b2, "over") is None and SC.aggiungi(A, "giocatore", g_c, "over") is None, "due della stessa partita fanta")
+ok(SC.aggiungi(A, "giocatore", g_c2, "over") is None, "Gamma Due (altra partita NBA)")
+ok("2 giocatori della stessa partita del fanta" in (SC.aggiungi(A, "giocatore", g_d, "over") or ""),
+   "terzo giocatore della stessa partita fanta: no")
+SC.togli(A, 3)                                            # via Gamma Due
+ok("1 giocatore della stessa partita NBA" in (SC.aggiungi(A, "giocatore", g_d, "over") or ""),
+   "due giocatori della stessa partita NBA (Gamma e Delta): no")
+ok(SC.aggiungi(A, "partita", p34, "casa") == "una partita e i suoi giocatori non vanno nella stessa schedina",
+   "partita insieme ai suoi giocatori: no")
+ok(SC.aggiungi(A, "giocatore", g_b, "over") is None and [x["scelta"] for x in SC.bozza(A)["eventi"]][-1] == "over"
+   and len(SC.bozza(A)["eventi"]) == 3, "lo stesso evento cambia scelta, non si duplica")
+ok(SC.imposta_puntata(A, 51) == "la puntata va da 1 a 50" and SC.imposta_puntata(A, 0) and SC.imposta_puntata(A, 20) is None,
+   "puntata da 1 a 50")
+SC.svuota(A)
+for gid_ in (p56,):
+    SC.aggiungi(C, "partita", gid_, "casa")
+ev = [{"tipo": "partita", "rif": p56, "scelta": "casa"}] * 9
+ok("al massimo 8 eventi" in (SC.controlla(ev, {"team_id": "team09"}) or ""), "al massimo 8 eventi")
+
+# ── giocare ──
+SC.svuota(B_)
+SC.aggiungi(B_, "partita", p34, "casa"); SC.aggiungi(B_, "partita", p56, "casa")
+SC.imposta_puntata(B_, 20)
+db.q("UPDATE lega_quote SET q_casa = 1.80 WHERE id = %s", (p34,))
+r = SC.gioca(B_)
+ok(not r["ok"] and r.get("cambiate") and r["cambiate"][0][1:] == (1.90, 1.80), f"quote cambiate: si mostrano {r}")
+r = SC.gioca(B_)
+ok(r["ok"] and r["quota"] == round(1.80 * 1.36, 2) and SC.saldo(B_) == 80, f"giocata alla quota nuova, saldo 100 → 80 {r}")
+sid_b = r["id"]
+SC.svuota(C); SC.aggiungi(C, "partita", p12, "trasferta"); SC.imposta_puntata(C, 50)
+r = SC.gioca(C); sid_c = r["id"]
+SC.aggiungi(C, "partita", p56, "trasferta"); SC.imposta_puntata(C, 50)
+r = SC.gioca(C)
+ok(r["ok"] and SC.saldo(C) == 0, "Gamma punta tutto: saldo 0")
+sid_c2 = r["id"]
+SC.aggiungi(C, "partita", p56, "casa"); SC.imposta_puntata(C, 5)
+ok(SC.gioca(C)["motivo"].startswith("saldo insufficiente"), "senza saldo non si gioca")
+SC.svuota(C)
+ok(SC.annulla(C, sid_c2) is None and SC.saldo(C) == 50, "annullata subito: puntata restituita")
+db.q("UPDATE giochi_fs_schedine SET creata = creata - interval '6 minutes' WHERE id = %s", (sid_c,))
+ok("primi 5 minuti" in (SC.annulla(C, sid_c) or ""), "dopo 5 minuti non si annulla")
+SC.aggiungi(A, "giocatore", g_b, "under"); SC.aggiungi(A, "giocatore", g_c, "over"); SC.imposta_puntata(A, 10)
+sid_a = SC.gioca(A)["id"]
+db.q("INSERT INTO nba_partite (espn_id, stagione, tipo, data_et, inizio, casa, trasferta, stato) VALUES ('fsx', %s, 2, %s, %s, 'AAA', 'BBB', 'STATUS_IN_PROGRESS')",
+     (S, datetime.now(timezone.utc).date(), datetime.now(timezone.utc) - timedelta(hours=1)))
+ok(SC.aperto()[0] is False and SC.aggiungi(B_, "partita", p56, "trasferta") and SC.annulla(A, sid_a),
+   "partita NBA in corso: niente aggiunte, niente annulli")
+db.q("DELETE FROM nba_partite WHERE espn_id = 'fsx'")
+
+# ── pagamenti ──
+ok(SC.paga() == [], "niente deciso: niente pagato")
+db.q("UPDATE lega_quote SET esito = 'trasferta', esito_versione = 1 WHERE id = %s", (p34,))      # B: 3-4 casa → persa
+pag = SC.paga()
+ok([(x["id"], x["dopo"]) for x in pag] == [(sid_b, "persa")], f"persa appena un evento è perso (l'altro ancora da giocare) {pag}")
+db.q("UPDATE lega_quote_giocatori SET esito = 'rimborso', esito_versione = 1 WHERE id = %s", (g_b,))
+db.q("UPDATE lega_quote_giocatori SET esito = 'over', esito_versione = 1 WHERE id = %s", (g_c,))
+pag = SC.paga()
+x = next(x for x in pag if x["id"] == sid_a)
+ok(x["dopo"] == "vinta" and x["vincita"] == 18.2 and x["annuncio"] and SC.saldo(A) == 100 - 10 + 18.2,
+   f"un rimborso vale 1: 10 × 1,82 = 18,20, annunciata (2 eventi) {x}")
+db.q("UPDATE lega_quote_giocatori SET esito = 'under', esito_versione = 2 WHERE id = %s", (g_c,))   # tabellino corretto
+pag = SC.paga()
+x = next(x for x in pag if x["id"] == sid_a)
+ok(x["dopo"] == "persa" and x["diff"] == -18.2 and SC.saldo(A) == 90 and not x["annuncio"], f"correzione dopo: −18,20 dal saldo {x}")
+db.q("UPDATE lega_quote SET esito = 'trasferta', esito_versione = 1 WHERE id = %s", (p12,))      # C: 1-2 trasferta → vinta (1 evento)
+pag = SC.paga()
+x = next(x for x in pag if x["id"] == sid_c)
+ok(x["dopo"] == "vinta" and x["vincita"] == 119.0 and not x["annuncio"], "vinta la singola: 50 × 2,38, niente annuncio (1 evento)")
+db.q("UPDATE lega_quote SET esito = 'casa', esito_versione = 2 WHERE id = %s", (p12,))           # giornata ricalcolata
+SC.paga()
+ok(SC.saldo(C) == 50 and db.q("SELECT stato FROM giochi_fs_schedine WHERE id = %s", (sid_c,), one=True)["stato"] == "persa",
+   "ricalcolo che cambia chi vince: vincita tolta (Gamma di nuovo a 50)")
+SC.aggiungi(B_, "giocatore", g_c2, "over"); SC.imposta_puntata(B_, 10)
+sid_r = SC.gioca(B_)["id"]
+db.q("UPDATE lega_quote_giocatori SET esito = 'rimborso', esito_versione = 1 WHERE id = %s", (g_c2,))
+SC.paga()
+ok(db.q("SELECT stato, vincita FROM giochi_fs_schedine WHERE id = %s", (sid_r,), one=True)["stato"] == "rimborsata"
+   and SC.saldo(B_) == 80, "tutto rimborsato: puntata restituita")
+
+# ── classifica e banco ──
+cl = {x["uid"]: x for x in SC.classifica(S)}
+ok(cl[A]["guadagno"] == -10 and cl[B_]["guadagno"] == -20 and cl[C]["guadagno"] == -50, f"classifica sul guadagno, ricariche escluse {cl}")
+bn = SC.banco(S)
+ok(bn["multiple"]["puntato"] == 30 and bn["multiple"]["pagato"] == 0 and bn["singole partite"]["puntato"] == 50
+   and bn["singoli giocatori"]["pagato"] == 10, f"il banco per mercato {bn}")
+t, _ = SC.testo_banco()
+ok("singole partite" in t and "banco" in t, "/banco_schedine")
+t, _ = SC.testo_mie(A)
+ok(f"#{sid_a}" in t and "❌" in t, "le mie schedine")
+t, _ = SC.testo_classifica()
+ok("1. Alfa" in t and "-10,00" in t, "il testo della classifica\n" + t)
+
+# ── nel gruppo ──
+class Bot:
+    def __init__(s): s.m, s.d, s.mod = [], [], []
+    async def send_message(s, chat_id, text, **k):
+        s.m.append((chat_id, text)); return types.SimpleNamespace(message_id=len(s.m))
+    async def edit_message_text(s, chat_id, message_id, text, **k):
+        s.mod.append((chat_id, message_id, text))
+    async def send_document(s, chat_id, document, caption=None, **k):
+        s.d.append((chat_id, document.name, document.getvalue().decode())); return types.SimpleNamespace(message_id=99)
+bot = Bot()
+asyncio.run(SC.pubblica_quote(bot))
+ok(len(bot.m) == 1 and "giornata 9" in bot.m[0][1] and "1,59" in bot.m[0][1] and bot.m[0][0] == -777, "le quote delle partite nel gruppo")
+ok(len(bot.d) == 1 and "| Gioc Beta |" in bot.d[0][2] and bot.d[0][1].endswith("2026-12-15.md"), "il .md dei giocatori della notte")
+asyncio.run(SC.pubblica_quote(bot))
+ok(len(bot.m) == 1 and len(bot.mod) == 1 and len(bot.d) == 1, "la seconda volta: lo stesso messaggio modificato, niente .md doppio")
+ctx = types.SimpleNamespace(bot=Bot())
+SC.aggiungi(B_, "partita", p56, "casa"); SC.aggiungi(B_, "giocatore", g_a, "over"); SC.imposta_puntata(B_, 10)
+sid_v = SC.gioca(B_)["id"]
+db.q("UPDATE lega_quote SET esito = 'casa', esito_versione = 1 WHERE id = %s", (p56,))
+db.q("UPDATE lega_quote_giocatori SET esito = 'over', esito_versione = 1 WHERE id = %s", (g_a,))
+asyncio.run(SC.job_paga(ctx))
+ok(any(c == -777 and "Schedina vincente" in t for c, t in ctx.bot.m) and any(c == B_ and "vinta" in t for c, t in ctx.bot.m),
+   f"vincente da 2 eventi: nel gruppo e in privato {ctx.bot.m}")
+
+# ── le prove del mese di loucabot leggono il banco ──
+r = subprocess.run([_sys.executable, "-c", "import db, controlli_mensili as CM; from datetime import date; db.init_db(); "
+                    "print('\\n'.join(CM.banco(__import__('config').stagione(), date(2026, 1, 1), date(2030, 1, 1))))"],
+                   cwd=os.path.join(ROOT, "fantabasket-loucabot"), env={**os.environ, "PYTHONPATH": ".:.."}, capture_output=True, text=True)
+ok(r.returncode == 0 and "multiple" in r.stdout and "totale" in r.stdout, "prove del mese: il banco dalle tabelle di QF Games\n" + r.stdout + r.stderr[-300:])
+for t in ("giochi_fs_eventi", "giochi_fs_schedine", "giochi_fs_movimenti", "giochi_fs_bozze", "giochi_fs_messaggi",
+          "lega_quote", "lega_quote_giocatori"):
+    db.q(f"DELETE FROM {t}")
+fase("offseason-fa", None)
