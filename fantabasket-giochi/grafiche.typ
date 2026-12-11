@@ -67,6 +67,32 @@
     #if dati.at("nota", default: none) != none { pad(x: 10pt, bottom: 8pt, text(fill: grigio, size: 8pt)[#dati.nota]) }
   ]
   piede("Fantaschedine")
+} else if dati.tipo == "riepilogo" {
+  // v8.18.0 (Luca 11/12): alla convalida un'immagine sola con tutte le schedine vincenti della giornata
+  carta[
+    #testata(dati.titolo, dati.sotto)
+    #if dati.at("top", default: ()).len() > 0 {
+      pad(x: 10pt, top: 9pt, grid(columns: dati.top.map(_ => 1fr), column-gutter: 6pt,
+        ..dati.top.map(x => box(width: 100%, inset: 7pt, radius: 5pt, fill: oro.lighten(82%), stroke: 1pt + oro)[
+          #align(center)[#text(fill: grigio, size: 8pt)[#x.etichetta] \ #text(weight: "bold", size: 15pt, fill: oro.darken(25%))[#x.valore] \ #text(size: 8.5pt, weight: "bold")[#x.nome]]])))
+    }
+    #pad(x: 10pt, y: 6pt)[
+      #set block(spacing: 0pt)
+      #if dati.vincenti.len() == 0 { align(center, pad(6pt, text(fill: grigio, style: "italic")[nessuna schedina da 2 o più eventi vinta questa giornata])) }
+      #for (i, v) in dati.vincenti.enumerate() {
+        if i > 0 { line(length: 100%, stroke: 0.3pt + luma(225)) }
+        grid(columns: (1fr, auto), inset: (y: 4.5pt), align: (left + horizon, right + horizon),
+          [#text(weight: "bold")[#v.nome] #h(4pt) #text(fill: grigio, size: 8pt)[\##v.id · #v.eventi eventi · quota #v.quota · puntata #v.puntata]],
+          text(weight: "bold", fill: verde, size: 11pt)[+#v.vincita])
+      }
+    ]
+    #line(length: 100%, stroke: (paint: luma(190), thickness: 0.8pt, dash: "dashed"))
+    #pad(x: 10pt, y: 7pt)[#grid(columns: (1fr, 1fr, 1fr), align: center,
+      [#text(fill: grigio, size: 8pt)[schedine] \ #text(weight: "bold", size: 13pt)[#dati.giocate]],
+      [#text(fill: grigio, size: 8pt)[vinte] \ #text(weight: "bold", size: 13pt)[#dati.vinte]],
+      [#text(fill: grigio, size: 8pt)[il banco] \ #text(weight: "bold", size: 13pt, fill: if dati.segno >= 0 { verde } else { rosso })[#dati.banco]])]
+  ]
+  piede("Fantaschedine")
 } else if dati.tipo == "banco" {
   carta[
     #testata(dati.titolo, dati.sotto)

@@ -546,6 +546,31 @@ def banco(s: str | None = None) -> dict:
     return out
 
 
+def schedine_giornata(s: str, g: int) -> list[dict]:
+    """Le schedine (non annullate) della stagione s il cui ultimo evento è della giornata g (v8.18.0)."""
+    return db.q("""SELECT * FROM (
+                     SELECT sc.*, (SELECT MAX(COALESCE(q.giornata, gq.giornata)) FROM giochi_fs_eventi e
+                                   LEFT JOIN lega_quote q ON e.tipo = 'partita' AND q.id = e.rif
+                                   LEFT JOIN lega_quote_giocatori gq ON e.tipo = 'giocatore' AND gq.id = e.rif
+                                   WHERE e.schedina_id = sc.id) AS giornata
+                     FROM giochi_fs_schedine sc WHERE sc.stagione = %s AND sc.stato <> 'annullata') x
+                   WHERE giornata = %s ORDER BY id""", (s, g), many=True) or []
+
+
+def giornate_da_riassumere(s: str) -> list[int]:
+    """Le giornate con schedine decise, nessuna ancora aperta e il riepilogo non ancora mandato (v8.18.0)."""
+    righe = db.q("""SELECT giornata, BOOL_AND(stato <> 'aperta') AS tutte FROM (
+                      SELECT sc.stato, (SELECT MAX(COALESCE(q.giornata, gq.giornata)) FROM giochi_fs_eventi e
+                                        LEFT JOIN lega_quote q ON e.tipo = 'partita' AND q.id = e.rif
+                                        LEFT JOIN lega_quote_giocatori gq ON e.tipo = 'giocatore' AND gq.id = e.rif
+                                        WHERE e.schedina_id = sc.id) AS giornata
+                      FROM giochi_fs_schedine sc WHERE sc.stagione = %s AND sc.stato <> 'annullata') x
+                    WHERE giornata IS NOT NULL GROUP BY giornata ORDER BY giornata""", (s,), many=True) or []
+    fatte = {r["chiave"] for r in (db.q("SELECT chiave FROM giochi_fs_messaggi WHERE chiave LIKE %s", (f"fs_riepilogo:{s}:%",),
+                                        many=True) or [])}
+    return [r["giornata"] for r in righe if r["tutte"] and f"fs_riepilogo:{s}:{r['giornata']}" not in fatte]
+
+
 def nome(uid, team_id) -> str:
     import persone
     return persone.nome(uid, team_id)
@@ -1045,18 +1070,33 @@ async def job_paga(context) -> None:
             else:
                 msg = (f"🔁 Schedina #{r['id']}: un risultato è cambiato dopo (tabellino corretto o giornata ricalcolata). "
                        f"Ora è {r['dopo']}: {'+' if r['diff'] > 0 else ''}{_fs(r['diff'])} fantasoldi sul saldo.")
-            if msg:
+            if msg and r["dopo"] == "vinta" and r["prima"] == "aperta":
+                # v8.18.0: chi vince lo sa in privato, col biglietto «vinta»
+                if not await manda_immagine(context.bot, r["uid"], r["id"], msg):
+                    await context.bot.send_message(chat_id=r["uid"], text=msg)
+            elif msg:
                 await context.bot.send_message(chat_id=r["uid"], text=msg)
         except Exception as err:
             logger.info("Fantaschedine, messaggio a %s: %s", r["uid"], err)
-        if r["annuncio"] and gruppo:
-            try:
-                dida = (f"🎉 <b>{e(nome(r['uid'], r['team_id']))}</b> ha vinto la schedina #{r['id']}: "
-                        f"{_fs(r['puntata'])} a {_q(r['quota'])} → <b>{_fs(r['vincita'])}</b> fantasoldi")
-                if not await manda_immagine(context.bot, gruppo, r["id"], dida):
-                    await context.bot.send_message(chat_id=gruppo, text=testo_vincita(r), parse_mode="HTML")
-            except Exception as err:
-                logger.warning("Fantaschedine, vincita nel gruppo: %s", err)
+    # v8.18.0 (Luca 11/12): nel gruppo niente più un'immagine per schedina, ma un riepilogo per giornata quando
+    # sono decise tutte le sue schedine
+    if not gruppo:
+        return
+    s = config.stagione()
+    for g in giornate_da_riassumere(s):
+        try:
+            import grafiche
+            d = grafiche.riepilogo_schedine(s, g)
+            dida = f"🎉 <b>Fantaschedine · giornata {g}</b>: le schedine vincenti"
+            r = await grafiche.foto(context.bot, gruppo, "grafiche.typ", d, f"riepilogo_{g}.png", caption=dida)
+            if not r:
+                righe = [f"{x['nome']} · {x['eventi']} eventi a {x['quota']} → +{x['vincita']}" for x in d["vincenti"]]
+                r = await context.bot.send_message(chat_id=gruppo, parse_mode="HTML",
+                                                   text=dida + "\n" + ("\n".join(e(x) for x in righe) or "nessuna schedina multipla vinta"))
+            db.q("INSERT INTO giochi_fs_messaggi (chiave, chat_id, msg_id, valore) VALUES (%s, %s, %s, %s) ON CONFLICT (chiave) DO NOTHING",
+                 (f"fs_riepilogo:{s}:{g}", int(gruppo), r.message_id, str(g)))
+        except Exception as err:
+            logger.warning("Fantaschedine, riepilogo della giornata %s: %s", g, err)
 
 
 async def pubblica_quote(bot) -> None:

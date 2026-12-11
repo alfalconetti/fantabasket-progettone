@@ -157,3 +157,7 @@
 ## v32 (2026-12-11, progettone v8.17.0)
 
 - **Grafiche in Typst** (Luca, 11/12: «un po' di grafica in generale»; prototipi approvati): Totofantabasket con la colonna appena giocata e decisa (🖼 da Le mie colonne), l'apertura col jackpot e l'esito nel gruppo, la classifica col podio; Fantaschedine con la classifica col podio (`/classifica_schedine` e 🖼), il banco con le barre (`/banco_schedine` e 🖼) e le quote delle partite nel gruppo come immagine, sostituita nello stesso messaggio ogni ora se le quote cambiano. Se una grafica non viene, il bot manda il testo di prima.
+
+## v33 (2026-12-11, progettone v8.18.0)
+
+- **Riepilogo della giornata nel gruppo** (Luca, 11/12): alla convalida, invece di un'immagine per ogni schedina vincente, una sola con tutte le vincenti da almeno 2 eventi (dalla vincita più alta), la vincita più grossa, la quota più alta presa, quante schedine, quante vinte e quanto ha fatto il banco nella giornata. Chi vince riceve in privato il biglietto «vinta».

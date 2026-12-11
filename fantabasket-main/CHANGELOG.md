@@ -2788,3 +2788,12 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 > • le quote delle partite nel gruppo sono un'immagine, che si aggiorna da sola
 > • classifiche col podio e il banco con le barre (/classifica_schedine, /banco_schedine, o 🖼 nei menu)
 > • Totofantabasket: la tua colonna come immagine, verde e rossa dopo la convalida; nel gruppo jackpot ed esito
+
+## v8.18.0 (2026-12-11)
+
+- **🎟 Fantaschedine** (QF Games v33): nel gruppo un riepilogo della giornata alla convalida al posto di un'immagine per ogni schedina vincente; chi vince lo sa in privato col biglietto.
+
+📣 Per i GM:
+> 🎉 **Fantaschedine: il riepilogo della giornata**
+> • alla convalida nel gruppo arriva un'immagine sola con tutte le schedine vincenti, la vincita più grossa e la quota più alta presa
+> • se vinci, il bot ti manda in privato il tuo biglietto «vinta»

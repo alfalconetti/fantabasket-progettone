@@ -273,9 +273,20 @@ sid_v = SC.gioca(B_)["id"]
 db.q("UPDATE lega_quote SET esito = 'casa', esito_versione = 1 WHERE id = %s", (p56,))
 db.q("UPDATE lega_quote_giocatori SET esito = 'over', esito_versione = 1 WHERE id = %s", (g_a,))
 asyncio.run(SC.job_paga(ctx))
-ok(any(c == -777 and "ha vinto la schedina" in (d or "") and png == b"\x89PNG" for c, _n, d, png in ctx.bot.foto)
-   and any(c == B_ and "vinta" in t for c, t in ctx.bot.m),
-   f"vincente da 2 eventi: nel gruppo la grafica (v8.15.0), in privato il messaggio {ctx.bot.m} {[x[:3] for x in ctx.bot.foto]}")
+ok(any(c == B_ and "vinta" in (d or "") and n_.startswith("fantaschedina_") for c, n_, d, png in ctx.bot.foto),
+   f"v8.18.0: chi vince lo sa in privato, col biglietto {[x[:3] for x in ctx.bot.foto]}")
+gg_ = SC.giornate_da_riassumere(S)
+rie = [x for x in ctx.bot.foto if x[0] == -777 and x[1].startswith("riepilogo_")]
+ok(len(rie) == 1 and "giornata 9" in rie[0][2] and not any(x[0] == -777 and x[1].startswith("fantaschedina_") for x in ctx.bot.foto)
+   and gg_ == [], f"nel gruppo un riepilogo solo per la giornata, niente biglietti singoli {[x[:3] for x in ctx.bot.foto]} {gg_}")
+d_ = grafiche.riepilogo_schedine(S, 9)
+ok(d_["vincenti"] and d_["vincenti"][0]["id"] == sid_v and d_["top"][0]["etichetta"] == "la vincita più grossa",
+   f"i dati del riepilogo {d_['vincenti']} {d_['giocate']} {d_['banco']}")
+png_ = grafiche.compila("grafiche.typ", d_)
+ok(png_[:4] == b"\x89PNG", "la grafica del riepilogo")
+open("/tmp/g_riepilogo.png", "wb").write(png_)
+asyncio.run(SC.job_paga(ctx))
+ok(len([x for x in ctx.bot.foto if x[0] == -777 and x[1].startswith("riepilogo_")]) == 1, "il riepilogo una volta sola")
 
 # ── le prove del mese di loucabot leggono il banco ──
 r = subprocess.run([_sys.executable, "-c", "import db, controlli_mensili as CM; from datetime import date; db.init_db(); "

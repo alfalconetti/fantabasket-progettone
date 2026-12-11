@@ -126,6 +126,26 @@ def banco() -> dict:
             "blocchi": blocchi, "nota": "il banco guadagna in media il margine; se perde, qualcuno ha capito qualcosa o il modello sbaglia"}
 
 
+def riepilogo_schedine(s: str, g: int) -> dict:
+    """v8.18.0 (Luca 11/12): le schedine decise della giornata g (quelle il cui ultimo evento è di g)."""
+    import schedine as SC
+    righe = SC.schedine_giornata(s, g)
+    decise = [x for x in righe if x["stato"] in ("vinta", "persa", "rimborsata")]
+    vinc = sorted([x for x in decise if x["stato"] == "vinta" and x["eventi"] >= 2], key=lambda x: -float(x["vincita"]))
+    top = []
+    if vinc:
+        v = vinc[0]
+        top.append({"etichetta": "la vincita più grossa", "valore": "+" + _n(v["vincita"]), "nome": SC.nome(v["uid"], v["team_id"])})
+        q = max(vinc, key=lambda x: float(x["quota"]))
+        top.append({"etichetta": "la quota più alta presa", "valore": SC._q(q["quota"]), "nome": SC.nome(q["uid"], q["team_id"])})
+    banco_g = sum(float(x["puntata"]) - float(x["vincita"]) for x in decise)
+    return {"tipo": "riepilogo", "titolo": f"🎉 Fantaschedine · giornata {g}", "sotto": "le schedine vincenti da 2 o più eventi",
+            "top": top, "vincenti": [{"id": x["id"], "nome": SC.nome(x["uid"], x["team_id"]), "eventi": x["eventi"],
+                                      "quota": SC._q(x["quota"]), "puntata": _n(x["puntata"]), "vincita": _n(x["vincita"])} for x in vinc],
+            "giocate": str(len(decise)), "vinte": str(sum(1 for x in decise if x["stato"] == "vinta")),
+            "banco": _segnato(banco_g), "segno": banco_g}
+
+
 # ── Totofantabasket ─────────────────────────────────────────────────────────────
 
 def classifica_toto() -> dict:
