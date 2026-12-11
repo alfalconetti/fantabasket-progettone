@@ -2797,3 +2797,11 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 > 🎉 **Fantaschedine: il riepilogo della giornata**
 > • alla convalida nel gruppo arriva un'immagine sola con tutte le schedine vincenti, la vincita più grossa e la quota più alta presa
 > • se vinci, il bot ti manda in privato il tuo biglietto «vinta»
+
+## v8.19.0 (2026-12-11)
+
+- **🎰 Totofantabasket** (QF Games v34): 50 fantasoldi fissi a giornata in più al premio del 12; guide delle Fantaschedine col margine detto in modo più chiaro.
+
+📣 Per i GM:
+> 🎰 **Totofantabasket: 50 fantasoldi in più al 12, ogni giornata**
+> Oltre a quello che si gioca, il bot mette 50 fantasoldi nel premio del 12. Se nessuno lo prende, restano lì e il jackpot cresce.

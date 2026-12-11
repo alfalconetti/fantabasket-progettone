@@ -161,3 +161,8 @@
 ## v33 (2026-12-11, progettone v8.18.0)
 
 - **Riepilogo della giornata nel gruppo** (Luca, 11/12): alla convalida, invece di un'immagine per ogni schedina vincente, una sola con tutte le vincenti da almeno 2 eventi (dalla vincita più alta), la vincita più grossa, la quota più alta presa, quante schedine, quante vinte e quanto ha fatto il banco nella giornata. Chi vince riceve in privato il biglietto «vinta».
+
+## v34 (2026-12-11, progettone v8.19.0)
+
+- **Totofantabasket, 50 fissi al 12** (Luca, 11/12: «altrimenti se giocano pochi diventa triste»): ogni giornata con almeno una colonna il bot aggiunge 50 fantasoldi al premio del 12 (`toto.jackpot_fisso`); se nessuno fa 12 passano avanti col resto, quindi il jackpot cresce di almeno 50 a giornata. Nelle schermate, nelle grafiche e nel promemoria si vede il «premio del 12».
+- Guide delle Fantaschedine: il margine detto come quanto perde in media chi gioca (5% sulle partite alla pari, 9% sui giocatori), non come parte della vincita.

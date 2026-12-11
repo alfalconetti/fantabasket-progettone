@@ -6,8 +6,9 @@ automatiche del 1° del mese (loucabot, `controlli_mensili.py`, sul canale log).
 
 ## In breve
 
-- Le quote vengono dagli stessi conti di `/xpartita`, con un margine **sulla vincita**: il banco tiene il **10%** della
-  vincita netta giusta sulle partite e il **18%** sui giocatori. A metà strada fa 1,90 e 1,82; sui favoriti toglie
+- Le quote vengono dagli stessi conti di `/xpartita`, con un margine **sulla vincita** (impostazione: il banco tiene il
+  10% della vincita netta giusta sulle partite e il 18% sui giocatori; per chi gioca, alla pari, vuol dire perdere in
+  media il **5%** sulle partite e il **9%** sui giocatori, di più sui giocatori perché lì il modello è meno sicuro). A metà strada fa 1,90 e 1,82; sui favoriti toglie
   poco, sulle sorprese di più.
 - Sui giocatori il bot sbaglia in media **10,5 fantapunti a partita**: è il rumore di una sera NBA, non si toglie.
   Per questo un over/under è quasi una moneta, e le quote stanno quasi tutte tra **1,75 e 1,90**.

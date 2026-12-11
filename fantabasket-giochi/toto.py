@@ -113,6 +113,16 @@ def parti() -> dict[int, float]:
     return {12: float(SR.valore("toto.parte_12")), 11: float(SR.valore("toto.parte_11")), 10: float(SR.valore("toto.parte_10"))}
 
 
+def fisso() -> float:
+    """v8.19.0 (Luca 11/12: «se giocano pochi diventa triste»): i fantasoldi aggiunti ogni giornata al premio del 12."""
+    return float(SR.valore("toto.jackpot_fisso"))
+
+
+def premio_12(s: str, g: int) -> float:
+    """Il premio del 12 di adesso: riporto + fisso + la sua parte di quello che si è giocato finora."""
+    return jackpot(s, g)[12] + fisso() + raccolta(s, g) * parti()[12]
+
+
 def fasce_per(n: int) -> tuple[int, ...]:
     """Le fasce con n partite: 12, 11, 10 (con meno partite, il massimo e i due sotto)."""
     return (n, n - 1, n - 2) if n != 12 else FASCE
@@ -236,7 +246,7 @@ def paga(s: str | None = None) -> list[dict]:
         premi, vinc = {}, {}
         for k, f in enumerate(fasce_per(n)):
             quota_f = list(p.values())[k]
-            tot = round(rac * quota_f + riporto.get(FASCE[k], 0.0), 2)
+            tot = round(rac * quota_f + riporto.get(FASCE[k], 0.0) + (fisso() if k == 0 else 0.0), 2)
             chi = [c for c in cc if sum(a == b for a, b in zip(c["scelte"], gs)) == f]
             if chi:
                 a_testa = round(tot / len(chi), 2)
@@ -290,7 +300,7 @@ def testo(uid: int, avviso: str | None = None) -> tuple[str, InlineKeyboardMarku
     jp = jackpot(s, n)
     fatte = len(b) - b.count(".")
     t = [f"🎰 <b>Totofantabasket · giornata {n}</b>", f"Chiude {_quando(g['chiude'])} (prima palla a due)",
-         f"Montepremi <b>{_fs(raccolta(s, n))}</b> · jackpot del 12: <b>{_fs(jp[12] + raccolta(s, n) * parti()[12])}</b>"]
+         f"Montepremi <b>{_fs(raccolta(s, n))}</b> · premio del 12: <b>{_fs(premio_12(s, n))}</b>"]
     if avviso:
         t.append(f"<i>{e(avviso)}</i>")
     t += [f"\nColonna {len(mie) + 1} · <b>{fatte} su {len(b)}</b> · tocca 1 o 2 per ogni partita",
@@ -362,7 +372,7 @@ def testo_apertura(g: dict) -> str:
     jp = jackpot(s, n)
     return (f"🎰 <b>Totofantabasket · giornata {n}</b>\nIndovina le {len(partite(s, n))} partite: colonna da "
             f"{int(SR.valore('toto.costo'))} fantasoldi, chiude {_quando(g['chiude'])}.\n"
-            f"Jackpot del 12 di partenza: <b>{_fs(jp[12])}</b>" + (f" · dell'11: {_fs(jp[11])}" if jp[11] else "")
+            f"Premio del 12 di partenza: <b>{_fs(jp[12] + fisso())}</b>" + (f" · dell'11: {_fs(jp[11])}" if jp[11] else "")
             + (f" · del 10: {_fs(jp[10])}" if jp[10] else "") + "\n<i>Si gioca in privato con QF Games → 🎰 Totofantabasket</i>")
 
 
@@ -396,7 +406,8 @@ GUIDA = (
     "<b>Colonne</b>: 5 fantasoldi l'una, dal saldo delle Fantaschedine; più colonne per giornata (fino a 10). Si gioca "
     "fino alla prima palla a due della giornata.\n"
     "<b>Premi</b>: tutto quello che si gioca va ai vincitori: 50% a chi fa 12, 30% a chi fa 11, 20% a chi fa 10, diviso "
-    "tra le colonne della fascia. Se nessuno prende una fascia, passa alla stessa fascia della giornata dopo (il jackpot).\n"
+    "tra le colonne della fascia; in più ogni giornata il bot aggiunge 50 fantasoldi al premio del 12. Se nessuno prende "
+    "una fascia, passa alla stessa fascia della giornata dopo (il jackpot).\n"
     "<b>Quando si paga</b>: alla convalida della giornata; se viene ricalcolata, il saldo si corregge.\n"
     "<b>Promemoria</b>: la mattina del primo giorno di giornata, se non hai ancora giocato. /promemoria per spegnerlo.")
 
@@ -436,7 +447,7 @@ def destinatari(g: dict) -> list[int]:
 def testo_promemoria_giornata(g: dict) -> str:
     s, n = g["stagione"], g["numero"]
     return (f"🎰 <b>Oggi inizia la giornata {n}</b>\nIl Totofantabasket chiude {_quando(g['chiude'])}.\n"
-            f"Montepremi {_fs(raccolta(s, n))} finora · jackpot del 12: <b>{_fs(jackpot(s, n)[12])}</b>\n"
+            f"Montepremi {_fs(raccolta(s, n))} finora · premio del 12: <b>{_fs(premio_12(s, n))}</b>\n"
             "<i>Per non riceverlo più: /promemoria totofantabasket no</i>")
 
 
@@ -465,7 +476,7 @@ def dati_colonna(cid: int) -> dict | None:
     if gs and c["giuste"] is not None:
         d.update(giuste=c["giuste"], etichetta="ha preso", premio=_n(c["vincita"]), vinta=float(c["vincita"]) > 0)
     else:
-        d.update(etichetta="jackpot del 12", premio=_n(jackpot(s, g)[12] + raccolta(s, g) * parti()[12]))
+        d.update(etichetta="premio del 12", premio=_n(premio_12(s, g)))
     return d
 
 
@@ -473,10 +484,11 @@ def dati_apertura(g: dict) -> dict:
     s, n = g["stagione"], g["numero"]
     jp = jackpot(s, n)
     pa = parti()
-    fasce = [{"fascia": f, "importo": (f"{_n(jp[f])} + " if jp[f] else "") + f"{pa[f]:.0%}", "nota": "di quello che si gioca"}
+    base = {12: jp[12] + fisso(), 11: jp[11], 10: jp[10]}
+    fasce = [{"fascia": f, "importo": (f"{_n(base[f])} + " if base[f] else "") + f"{pa[f]:.0%}", "nota": "di quello che si gioca"}
              for f in FASCE]
     return {"tipo": "apertura", "titolo": f"🎰 Totofantabasket · giornata {n}", "sotto": "si gioca in privato con QF Games → 🎰",
-            "jackpot": _n(jp[12]), "costo": str(int(SR.valore("toto.costo"))), "max": str(int(SR.valore("toto.max_colonne"))),
+            "jackpot": _n(jp[12] + fisso()), "costo": str(int(SR.valore("toto.costo"))), "max": str(int(SR.valore("toto.max_colonne"))),
             "chiude": _quando(g["chiude"]), "fasce": fasce}
 
 
