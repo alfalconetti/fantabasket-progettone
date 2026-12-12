@@ -175,10 +175,34 @@ def aperto(ora: datetime | None = None) -> tuple[bool, str]:
              (ora, ora - timedelta(hours=8), list(FINITE)), one=True)
     if r and r["n"]:
         return False, "si stanno giocando partite NBA: si riapre a fine notte"
+    ch = chiusura()                                    # v8.21.0: si gioca fino alla prima palla a due della giornata
+    if ch and ch <= ora:
+        return False, "la giornata è iniziata: si riapre con la prossima, dopo la convalida"
     st = db.q("SELECT valore FROM lega_quote_stato WHERE chiave = 'aperto'", one=True)
     if st and st["valore"] == "0":
-        return False, "quote ferme (partite NBA in corso)"
+        m = db.q("SELECT valore FROM lega_quote_stato WHERE chiave = 'motivo'", one=True)
+        return False, (m or {}).get("valore") or "quote ferme"
     return True, ""
+
+
+def chiusura():
+    """Quando chiude la giornata su cui si gioca (lega_quote_stato «chiude», v8.21.0), o None."""
+    if not _c_e("lega_quote_stato"):
+        return None
+    r = db.q("SELECT valore FROM lega_quote_stato WHERE chiave = 'chiude'", one=True)
+    try:
+        return datetime.fromisoformat(r["valore"]) if r and r["valore"] else None
+    except ValueError:
+        return None
+
+
+def testo_chiusura() -> str | None:
+    """«⏳ Si gioca fino a sab 12/12 alle 01:00», se è aperto."""
+    ch = chiusura()
+    if not ch or ch <= _ora():
+        return None
+    t = ch.astimezone(ROMA)
+    return f"⏳ Si gioca fino a <b>{GIORNI[t.weekday()]} {t:%d/%m} alle {t:%H:%M}</b> (prima palla a due della giornata)"
 
 
 def partite() -> list[dict]:
@@ -718,6 +742,8 @@ def menu_testo(uid: int) -> tuple[str, InlineKeyboardMarkup]:
         t.append("<i>Si gioca in regular season.</i>")
     elif not ok:
         t.append(f"<i>Chiuso: {e(motivo)}.</i>")
+    elif testo_chiusura():
+        t.append(testo_chiusura())
     t.append("<i>Fantasoldi, niente soldi veri. Regole: /guida_schedine</i>")
     kb = [[B("📋 Partite", callback_data="fs:par"), B("🏀 Giocatori", callback_data="fs:gio:0")],
           [B(f"🎟 Schedina ({len(b['eventi'])})", callback_data="fs:sch"), B("🧾 Le mie", callback_data="fs:mie")],
@@ -732,6 +758,8 @@ def testo_partite(uid: int) -> tuple[str, InlineKeyboardMarkup]:
     bt = _Bottoni(uid)
     kb, t = [], ["📋 <b>Partite</b> · tocca una quota per metterla o toglierla", "<i>1 vince la squadra di casa, "
                                                                               "2 quella in trasferta</i>"]
+    if testo_chiusura():
+        t.append(testo_chiusura())
     for p in pp:
         c, tr = config.nome(p["casa"]), config.nome(p["trasferta"])
         kb.append([B(bt.etichetta("partita", p, "casa", f"1 {c[:14]} {_q(p['q_casa'])}"), callback_data=f"fs:add:p:{p['id']}:c"),
@@ -755,7 +783,10 @@ def testo_giocatori(uid: int, pagina: int) -> tuple[str, InlineKeyboardMarkup]:
     xs = per[(n, c, tr)]
     t = [f"🏀 <b>Giocatori</b> · 📅 <b>notte di {GIORNI[n.weekday()]} {n:%d/%m}</b>",
          f"{e(config.nome(c))} – {e(config.nome(tr))} ({pagina + 1}/{len(sfide)})",
-         "<i>Over/under dei fantapunti in quella notte · si paga alla convalida</i>", ""]
+         "<i>Over/under dei fantapunti in quella notte · si paga alla convalida</i>"]
+    if testo_chiusura():
+        t.append(testo_chiusura())
+    t.append("")
     bt = _Bottoni(uid)
     prime = {}
     for i, k in enumerate(sfide):
@@ -785,6 +816,8 @@ def testo_schedina(uid: int, avviso: str | None = None) -> tuple[str, InlineKeyb
     b = bozza(uid)
     n = len(b["eventi"])
     t = ["🎟 <b>La tua schedina</b>" + (f" · {n} {'evento' if n == 1 else 'eventi'}" if n else "")]
+    if n and testo_chiusura():
+        t.append(testo_chiusura())
     if avviso:
         t.append(f"<i>{e(avviso)}</i>")
     kb = []
@@ -891,7 +924,7 @@ GUIDA = (
     "<b>Fantasoldi</b>: 100 a inizio regular season e 100 ogni mese (arrivano la prima volta che apri le "
     "Fantaschedine nel mese); a fine stagione si riparte da zero.\n"
     "<b>Partite</b>: 1 (casa) o 2 (trasferta), quote dalla probabilità di /xpartita.\n"
-    "<b>Giocatori</b>: over/under dei fantapunti in una notte della giornata a scelta (tra quelle che mancano), i 3 "
+    "<b>Giocatori</b>: over/under dei fantapunti in una notte della giornata a scelta, i 3 "
     "titolari migliori di ogni quintetto che giocano quella notte. Non entra in "
     "campo, partita rinviata o fantapunti uguali alla linea: rimborso.\n"
     "<b>Come</b>: tocca una quota e va in schedina (✅ con la lettera dell'evento); ritoccala per toglierla. 🔒 = "
@@ -900,8 +933,9 @@ GUIDA = (
     "moltiplicano. Mai una partita insieme ai suoi "
     "giocatori, al massimo 2 giocatori della stessa partita del fanta e 1 della stessa partita NBA.\n"
     "<b>La tua squadra</b>: sulla tua partita non si scommette, tranne i giocatori dell'avversario.\n"
-    "<b>Quando</b>: le quote cambiano dopo ogni notte, con gli infortuni e quando un GM cambia il quintetto; tieni la "
-    "quota del momento in cui giochi. Mai mentre si gioca una partita NBA. Annulli entro 5 minuti.\n"
+    "<b>Quando</b>: si gioca dalla convalida della giornata prima fino alla prima palla a due della giornata, poi "
+    "tutto chiuso (niente live). Fino ad allora le quote cambiano con gli infortuni e quando un GM cambia il "
+    "quintetto; tieni la quota del momento in cui giochi. Annulli entro 5 minuti, ma non dopo la chiusura.\n"
     "<b>Pagamenti</b>: tutto alla convalida della giornata; finita la notte di un giocatore vedi già vinto o perso, "
     "provvisorio. Se un risultato cambia dopo, il saldo si corregge.\n"
     "<b>Classifica</b>: sul guadagno della stagione (vinto − puntato) e di sempre. /banco_schedine: quanto guadagna "
@@ -918,22 +952,24 @@ async def cmd_fantaschedine(update, context):
     if not _privato(update):
         await update.effective_message.reply_text("🎟 Le Fantaschedine si giocano in privato con il bot.")
         return
-    t, kb = menu_testo(update.effective_user.id)
-    await update.effective_message.reply_text(t, parse_mode="HTML", reply_markup=kb)
+    import admin_giochi as AG
+    t, kb = menu_testo(AG.efficace(update.effective_user.id))
+    await update.effective_message.reply_text(AG.con_banner(update.effective_user.id, t), parse_mode="HTML", reply_markup=kb)
 
 
 async def cmd_puntata(update, context):
     if not _privato(update):
         return
+    import admin_giochi as AG
     try:
         v = int((context.args or [""])[0])
     except ValueError:
-        uid = update.effective_user.id                 # v8.15.0: senza numero, la schedina con la puntata di adesso
+        uid = AG.efficace(update.effective_user.id)                 # v8.15.0: senza numero, la schedina con la puntata di adesso
         t, kb = testo_schedina(uid, f"Per cambiare la puntata: /puntata N (da 1 a {max_puntata(uid)}) o i bottoni 💰")
         await update.effective_message.reply_text(t, parse_mode="HTML", reply_markup=kb)
         return
-    err = imposta_puntata(update.effective_user.id, v)
-    t, kb = testo_schedina(update.effective_user.id, err)
+    err = imposta_puntata(AG.efficace(update.effective_user.id), v)
+    t, kb = testo_schedina(AG.efficace(update.effective_user.id), err)
     await update.effective_message.reply_text(t, parse_mode="HTML", reply_markup=kb)
 
 
@@ -961,7 +997,9 @@ async def cmd_guida_schedine(update, context):
 
 async def cb_schedine(update, context):
     q = update.callback_query
-    uid = q.from_user.id
+    import admin_giochi as AG                      # v8.22.0: un admin può giocare per un altro
+    dest = q.from_user.id
+    uid = AG.efficace(dest)
     chat = getattr(getattr(q, "message", None), "chat", None)
     if getattr(chat, "type", "private") in ("group", "supergroup"):
         # v8.13.1: nel gruppo il messaggio non si tocca (saldo e schedina sono di chi tocca): si apre il privato
@@ -1026,15 +1064,15 @@ async def cb_schedine(update, context):
         import grafiche
         await q.answer()
         d = grafiche.classifica_schedine(p[2] == "t") if p[1] == "gcl" else grafiche.banco()
-        if not await grafiche.foto(context.bot, uid, "grafiche.typ", d, f"{p[1]}.png"):
-            await context.bot.send_message(chat_id=uid, text="La grafica non è venuta: riprova tra poco.")
+        if not await grafiche.foto(context.bot, dest, "grafiche.typ", d, f"{p[1]}.png"):
+            await context.bot.send_message(chat_id=dest, text="La grafica non è venuta: riprova tra poco.")
         return
     elif p[1] == "img":                            # v8.15.0: la grafica di una schedina, solo la propria
         sid = int(p[2])
         mia = db.q("SELECT 1 AS x FROM giochi_fs_schedine WHERE id = %s AND uid = %s", (sid, uid), one=True)
         await q.answer(None if mia else "Non è una tua schedina", show_alert=not mia)
-        if mia and not await manda_immagine(context.bot, uid, sid):
-            await context.bot.send_message(chat_id=uid, text="La grafica non è venuta: riprova tra poco.")
+        if mia and not await manda_immagine(context.bot, dest, sid):
+            await context.bot.send_message(chat_id=dest, text="La grafica non è venuta: riprova tra poco.")
         return
     elif p[1] == "cla":
         t, kb = testo_classifica(p[2] == "t")
@@ -1045,12 +1083,14 @@ async def cb_schedine(update, context):
         return
     await q.answer(avviso)
     try:
-        await q.edit_message_text(t, parse_mode="HTML", reply_markup=kb)
+        await q.edit_message_text(AG.con_banner(dest, t), parse_mode="HTML", reply_markup=kb)
     except Exception as err:                       # «message is not modified» e simili
         if "not modified" not in str(err):
             logger.warning("Fantaschedine, modifica: %s", err)
     if giocata:                                    # v8.15.0: il biglietto della schedina appena giocata
-        await manda_immagine(context.bot, uid, giocata)
+        await manda_immagine(context.bot, dest, giocata)
+        if dest != uid:
+            await AG.avvisa(context.bot, dest, f"la schedina #{giocata}")
 
 
 async def job_paga(context) -> None:
@@ -1103,7 +1143,7 @@ async def pubblica_quote(bot) -> None:
     """Nel gruppo: il messaggio delle partite (modificato se è la stessa giornata) e il .md dei giocatori della notte
     (uno per notte)."""
     gruppo = config.globali().get("gruppo_lega_id")
-    if not gruppo or not attivo():
+    if not gruppo or not attivo() or not aperto()[0]:      # v8.21.0: solo finché la giornata non è iniziata
         return
     t = testo_quote_partite()
     if t:
@@ -1140,12 +1180,13 @@ async def pubblica_quote(bot) -> None:
     md = md_giocatori()
     if md:
         notte, testo = md
-        chiave = f"md:{notte}"
+        gg = giocatori()
+        chiave = f"md:g{gg[0]['giornata']}" if gg else f"md:{notte}"     # v8.21.0: uno per giornata, tutte le notti
         if not db.q("SELECT 1 AS x FROM giochi_fs_messaggi WHERE chiave = %s", (chiave,), one=True):
             f = io.BytesIO(testo.encode())
             f.name = f"fantaschedine_giocatori_{notte}.md"
             r = await bot.send_document(chat_id=gruppo, document=f,
-                                        caption="🏀 Fantaschedine: over/under dei giocatori, le notti che mancano")
+                                        caption="🏀 Fantaschedine: over/under dei giocatori, tutte le notti della giornata")
             db.q("INSERT INTO giochi_fs_messaggi (chiave, chat_id, msg_id, valore) VALUES (%s, %s, %s, %s)",
                  (chiave, int(gruppo), r.message_id, notte))
 
@@ -1158,25 +1199,13 @@ async def job_quote_gruppo(context) -> None:
 
 
 async def job_aggiorna_quote(context) -> None:
-    """v8.17.0: ogni ora l'immagine delle quote nel gruppo si aggiorna (stesso messaggio), se le quote sono cambiate;
-    mai un messaggio nuovo (quello lo manda job_quote_gruppo la mattina)."""
-    gruppo = config.globali().get("gruppo_lega_id")
-    m = db.q("SELECT * FROM giochi_fs_messaggi WHERE chiave = 'quote_partite'", one=True)
-    if not gruppo or not m or not attivo() or "|foto" not in (m["valore"] or "") or not partite():
-        return
-    if (m["valore"].split("|")[0]) != str(partite()[0]["giornata"]):
+    """Ogni ora (v8.17.0, v8.21.0): finché si gioca, le quote nel gruppo; il primo messaggio della giornata (immagine e
+    .md) anche se la giornata apre dopo le 10:20, ma solo tra le 9 e le 23; poi la stessa immagine sostituita se le
+    quote cambiano. Dalla prima palla a due niente (`pubblica_quote` lo controlla)."""
+    if not 9 <= datetime.now(ROMA).hour < 23:
         return
     try:
-        import grafiche
-        d = grafiche.quote_partite()
-        imp = hashlib.md5(json.dumps(d["partite"], sort_keys=True).encode()).hexdigest()[:10]
-        if m["valore"].split("|")[2:3] == [imp]:
-            return
-        dida = (f"🎟 <b>Fantaschedine · giornata {partite()[0]['giornata']}</b>: le quote delle partite. Si gioca in privato "
-                "con QF Games → 🎟 Fantaschedine")
-        if await grafiche.modifica(context.bot, gruppo, m["msg_id"], "grafiche.typ", d, "quote.png", caption=dida):
-            db.q("UPDATE giochi_fs_messaggi SET valore = %s, aggiornato = NOW() WHERE chiave = 'quote_partite'",
-                 (f"{m['valore'].split('|')[0]}|foto|{imp}",))
+        await pubblica_quote(context.bot)
     except Exception as err:
         logger.warning("Fantaschedine, aggiornare le quote nel gruppo: %s", err)
 

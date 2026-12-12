@@ -55,6 +55,8 @@ def main():
     toto.migra()
     import salute                                      # v8.20.0: contatori dei problemi e report sul canale log
     salute.migra()
+    import admin_giochi                                # v8.22.0: gli admin giocano per gli altri e vedono le giocate
+    admin_giochi.migra()
     salute.installa_contatore()
     import impostazioni
     spostate = impostazioni.migra_dal_database()       # v8.3.0: i valori salvati col bot prima finiscono nel file
@@ -87,6 +89,8 @@ def main():
     for h in toto.get_handlers():
         app.add_handler(h)
     toto.installa(app)
+    for h in admin_giochi.get_handlers():
+        app.add_handler(h)
     salute.installa(app)
     for h in handlers.get_handlers() + dev_comune.get_handlers(config.is_dev, lambda: db.q("SELECT version() AS v", one=True)["v"]):
         app.add_handler(h)

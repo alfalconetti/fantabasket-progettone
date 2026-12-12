@@ -882,3 +882,7 @@ Il calcolo dei fantapunti.
 ## v186 (2026-12-11, progettone v8.15.0)
 
 - **Fantaschedine, linee sempre a ,5** (Luca, 11/12): il ,5 più vicino alla mediana (28,0 diventa 28,5); prima anche le linee intere, che davano più rimborsi. Le quote si rifanno da sole al giro dopo.
+
+## v187 (2026-12-12, progettone v8.21.0)
+
+- **Fantaschedine, niente live** (Luca, 12/12): le quote si fanno solo sulla giornata non ancora iniziata, fino alla sua prima palla a due (in `lega_quote_stato` anche «chiude»); dopo restano ferme fino alla convalida, quando si passa alla giornata dopo. Niente più ricalcoli tra una notte e l'altra.

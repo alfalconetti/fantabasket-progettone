@@ -97,9 +97,18 @@ def quote_partite() -> dict | None:
         out.append({"casa": config.nome(p["casa"]), "trasferta": config.nome(p["trasferta"]), "q1": SC._q(q1), "q2": SC._q(q2),
                     "fav": "1" if q1 < q2 else "2"})
     return {"tipo": "quote", "titolo": f"🎟 Fantaschedine · giornata {pp[0]['giornata']}",
-            "sotto": f"quote delle partite · aggiornate alle {agg:%H:%M} del {agg:%d/%m}", "partite": out,
-            "nota": "1 vince la squadra di casa, 2 quella in trasferta; in rosso la favorita. Cambiano dopo ogni notte, con gli "
-                    "infortuni e quando un GM cambia il quintetto; chiuso durante le partite NBA. Over/under dei giocatori nel file."}
+            "sotto": f"quote delle partite · aggiornate alle {agg:%H:%M} del {agg:%d/%m}" + _chiude(), "partite": out,
+            "nota": "1 vince la squadra di casa, 2 quella in trasferta; in rosso la favorita. Cambiano con gli infortuni e quando un "
+                    "GM cambia il quintetto, fino alla prima palla a due della giornata: poi si chiude. Over/under dei giocatori nel file."}
+
+
+def _chiude() -> str:
+    import schedine as SC
+    ch = SC.chiusura()
+    if not ch:
+        return ""
+    t = ch.astimezone(SC.ROMA)
+    return f" · si gioca fino a {SC.GIORNI[t.weekday()]} {t:%d/%m} alle {t:%H:%M}"
 
 
 def banco() -> dict:

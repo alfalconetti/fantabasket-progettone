@@ -24,7 +24,10 @@ def liste_comandi() -> dict:
           BotCommand("guida_toto", "Totofantabasket: le regole"),
           BotCommand("promemoria", "I tuoi promemoria: [totofantabasket sì|no]"),
           BotCommand("guida", "Come si gioca")]
-    admin = gm + [BotCommand("admin_partite", "Storico delle partite: [giorni:N] [SQUADRA] [gioco:…] [giocatore:…] [sfide], un ID o aiuto")]
+    admin = gm + [BotCommand("admin_partite", "Storico delle partite: [giorni:N] [SQUADRA] [gioco:…] [giocatore:…] [sfide], un ID o aiuto"),
+                  BotCommand("admin_giocate", "Schedine e colonne della giornata: [SQUADRA] [giornata:N]"),
+                  BotCommand("admin_gioca_per", "Gioca Fantaschedine e Totofantabasket per un GM: SQUADRA [NOME] o stop"),
+                  BotCommand("admin_annulla", "Annulla e rimborsa: schedina ID o colonna ID")]
     dev = admin + [BotCommand("dev_giochi", "Impostazioni dei giochi e giocatori in gioco"),
                 BotCommand("dev_giochi_imposta", "Cambia un'impostazione: CHIAVE VALORE"),
                 BotCommand("dev_log", "Ultime righe di log [N]"),

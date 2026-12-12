@@ -175,3 +175,12 @@
 
 - **Report della salute dei giochi** (Luca, 11/12; mockup approvato): ogni sera alle 19:30 sul canale log dei giochi le ultime 24 ore, coi nomi: partite per gioco e modalità (finite e lasciate a metà), sfide, persone e chi gioca per la prima volta, tempo giocato e per persona, record, Fantaschedine (schedine, puntato, banco, ricariche, saldi sotto zero), Totofantabasket (colonne, montepremi), salute tecnica; accanto ai numeri la media dei 7 giorni prima (↑ ↓) e ⚠️ in cima se ci sono errori, grafiche non venute o nessuna partita da 3 giorni. La domenica anche l'immagine della settimana.
 - **Contatori dei problemi**: ogni avviso o errore del bot si conta da solo (`giochi_salute_eventi`, 60 giorni), più i tocchi rifiutati per il limite dei secondi nel gruppo, le attese di Telegram, le card non aggiornate per la rete e i promemoria non consegnati.
+
+## v37 (2026-12-12, progettone v8.21.0)
+
+- **Fantaschedine, niente live** (Luca, 12/12: «limitare le scommesse al giorno di apertura della giornata e semplificare»): si gioca dalla convalida della giornata prima fino alla prima palla a due della giornata, poi tutto chiuso (aggiunte, schedine e annulli) fino alla giornata dopo. I giocatori di tutte le notti si scelgono prima. Ovunque «⏳ Si gioca fino a …».
+- **Meno messaggi nel gruppo**: le quote una volta a giornata (alle 10:20, o appena la giornata si apre tra le 9 e le 23), aggiornate nello stesso messaggio fino alla chiusura; il file dei giocatori uno per giornata, con tutte le notti; poi solo il riepilogo alla convalida. Il promemoria del Totofantabasket ricorda che alla stessa ora chiudono anche le Fantaschedine.
+
+## v38 (2026-12-12, progettone v8.22.0)
+
+- **Comandi admin di Fantaschedine e Totofantabasket** (Luca, 12/12), solo admin e dev in privato: `/admin_giocate [SQUADRA] [giornata:N]` (chi ha giocato cosa: riassunto e file con ogni schedina e colonna, o il dettaglio di una squadra), `/admin_gioca_per SQUADRA [NOME]` (per 30 minuti si gioca per quella persona, col suo saldo; banner in cima, ogni giocata sul canale log e alla persona; `stop` per smettere), `/admin_annulla schedina ID | colonna ID` (annulla e rimborsa anche dopo i 5 minuti, mai a giornata iniziata).

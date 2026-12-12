@@ -109,7 +109,7 @@ ok(float(db.q("SELECT q_casa FROM lega_quote WHERE casa = 'team01'", one=True)["
 
 partita("qcorso", D, "EEE", "FFF", "STATUS_IN_PROGRESS", ora=19)
 r = Q.aggiorna(ORA + timedelta(minutes=15))
-ok(not r["aperto"] and r["motivo"] == "partite NBA in corso" and db.q("SELECT valore FROM lega_quote_stato WHERE chiave = 'aperto'", one=True)["valore"] == "0",
+ok(not r["aperto"] and r["motivo"] in ("partite NBA in corso", "la giornata è iniziata: si riapre con la prossima, dopo la convalida") and db.q("SELECT valore FROM lega_quote_stato WHERE chiave = 'aperto'", one=True)["valore"] == "0",
    "una partita NBA in corso: tutto chiuso")
 config.fase = lambda: "offseason-fa"
 ok(Q.aperto(ORA - timedelta(hours=10)) == (False, "fuori dalla regular season"), "fuori dalla regular season: chiuso")
@@ -165,22 +165,29 @@ Q.esiti(S, CONG + timedelta(minutes=20))
 q1 = db.q("SELECT * FROM lega_quote WHERE casa = 'team01'", one=True)
 ok(q1["esito"] == "trasferta" and q1["esito_versione"] == 2, "ricalcolo che cambia chi vince: versione 2")
 
-# v8.14.0: tutte le notti della giornata ancora da giocare, chiuse quelle iniziate
+# v8.14.0 e v8.21.0: prima che inizi la giornata tutte le sue notti; dalla prima palla a due tutto chiuso
 db.q("DELETE FROM lega_risultati WHERE stagione = %s AND giornata = %s", (S, N))
 partita("qdom1", D + timedelta(days=1), "AAA", "CCC", "STATUS_SCHEDULED")
 partita("qdom2", D + timedelta(days=2), "BBB", "DDD", "STATUS_SCHEDULED")
-MATT = datetime(D.year, D.month, D.day, 12, 0, tzinfo=timezone.utc) + timedelta(days=1)
-r = Q.aggiorna(MATT)
-att = db.q("SELECT notte, team_id, nba_squadra FROM lega_quote_giocatori WHERE attivo", many=True)
+PRIMA = datetime(D.year, D.month, D.day, 10, 0, tzinfo=timezone.utc)      # prima della prima partita (19:00)
+r = Q.aggiorna(PRIMA)
+att = db.q("SELECT notte, team_id, nba_squadra FROM lega_quote_giocatori WHERE attivo AND notte > %s", (D,), many=True)
 notti = sorted({x["notte"] for x in att})
-ok(notti == [D + timedelta(days=1), D + timedelta(days=2)] and Q.prossime_notti(XP.giornata(S), MATT) == notti,
-   f"la mattina: aperte le due notti che mancano, non quella giocata {notti}")
+ok(r["aperto"] and notti == [D + timedelta(days=1), D + timedelta(days=2)],
+   f"prima della giornata: aperte tutte le notti che ci sono {notti}")
 ok(all((x["nba_squadra"] in ("AAA", "CCC")) == (x["notte"] == D + timedelta(days=1)) for x in att),
    "ogni notte i titolari che giocano quella notte")
-db.q("UPDATE nba_partite SET stato = 'STATUS_FINAL' WHERE espn_id = 'qdom1'")
-Q.aggiorna(MATT + timedelta(days=1))
-notti = sorted({x["notte"] for x in db.q("SELECT notte FROM lega_quote_giocatori WHERE attivo", many=True)})
-ok(notti == [D + timedelta(days=2)], f"giocata la seconda: resta solo la terza {notti}")
+_ch = (db.q("SELECT valore FROM lega_quote_stato WHERE chiave = 'chiude'", one=True) or {}).get("valore")
+_min = db.q("SELECT MIN(inizio) AS i FROM nba_partite WHERE data_et BETWEEN %s AND %s", (D, D + timedelta(days=2)), one=True)["i"]
+ok(_ch and datetime.fromisoformat(_ch) == _min and _min > PRIMA,
+   f"lega_quote_stato: quando chiude (la prima palla a due) {_ch}")
+prima_n = db.q("SELECT COUNT(*) AS n FROM lega_quote_storico", one=True)["n"]
+DOPO = datetime(D.year, D.month, D.day, 12, 0, tzinfo=timezone.utc) + timedelta(days=1)
+r = Q.aggiorna(DOPO)
+ok(not r["aperto"] and "la giornata è iniziata" in r["motivo"] and r["partite"] == 0 and r["giocatori"] == 0
+   and db.q("SELECT COUNT(*) AS n FROM lega_quote_storico", one=True)["n"] == prima_n
+   and db.q("SELECT valore FROM lega_quote_stato WHERE chiave = 'aperto'", one=True)["valore"] == "0",
+   f"v8.21.0: la mattina dopo la prima notte tutto chiuso, niente live {r}")
 db.q("DELETE FROM nba_partite WHERE espn_id IN ('qdom1', 'qdom2')")
 
 # centro e linea

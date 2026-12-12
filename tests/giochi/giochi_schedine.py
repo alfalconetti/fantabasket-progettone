@@ -182,6 +182,21 @@ db.q("INSERT INTO nba_partite (espn_id, stagione, tipo, data_et, inizio, casa, t
 ok(SC.aperto()[0] is False and SC.aggiungi(B_, "partita", p56, "trasferta") and SC.annulla(A, sid_a),
    "partita NBA in corso: niente aggiunte, niente annulli")
 db.q("DELETE FROM nba_partite WHERE espn_id = 'fsx'")
+# v8.21.0: si gioca fino alla prima palla a due della giornata (lega_quote_stato «chiude», scritto da loucabot)
+_dopo = (datetime.now(timezone.utc) + timedelta(hours=5)).isoformat()
+db.q("""INSERT INTO lega_quote_stato (chiave, valore, aggiornato) VALUES ('chiude', %s, NOW())
+        ON CONFLICT (chiave) DO UPDATE SET valore = EXCLUDED.valore""", (_dopo,))
+ok(SC.aperto()[0] and SC.testo_chiusura().startswith("⏳ Si gioca fino a <b>") and "⏳ Si gioca fino a" in SC.menu_testo(A)[0]
+   and "⏳" in SC.testo_partite(A)[0], "prima della giornata: aperto, e ovunque fino a quando")
+db.q("UPDATE lega_quote_stato SET valore = %s WHERE chiave = 'chiude'", ((datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat(),))
+ok(SC.aperto() == (False, "la giornata è iniziata: si riapre con la prossima, dopo la convalida") and SC.testo_chiusura() is None
+   and SC.aggiungi(B_, "partita", p56, "trasferta") and SC.annulla(A, sid_a), "dalla prima palla a due: chiuso, niente live, niente annulli")
+_b = types.SimpleNamespace(m=[], foto=[])
+async def _no(*a, **k): _b.m.append(1)
+_b.send_message = _b.send_photo = _b.send_document = _b.edit_message_media = _b.edit_message_text = _no
+asyncio.run(SC.pubblica_quote(_b))
+ok(not _b.m, "a giornata iniziata niente nel gruppo")
+db.q("DELETE FROM lega_quote_stato WHERE chiave = 'chiude'")
 
 # ── pagamenti ──
 ok(SC.paga() == [], "niente deciso: niente pagato")

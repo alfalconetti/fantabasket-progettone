@@ -1,6 +1,6 @@
 # Fantaschedine: quote, affidabilità, quanto si vince e si perde
 
-Dalla v8.13.0 (Luca, 11/12/2026; margine sulla vincita dalla v8.13.1). Le regole del gioco sono nella [guida dei GM](guida_gm.md) e nel MIGRATION; qui
+Dalla v8.13.0 (Luca, 11/12/2026; margine sulla vincita dalla v8.13.1; dalla v8.21.0 si gioca solo prima che inizi la giornata, niente scommesse a giornata in corso). Le regole del gioco sono nella [guida dei GM](guida_gm.md) e nel MIGRATION; qui
 ci sono i numeri: da dove vengono le quote, quanto sono giuste, cosa aspettarsi giocando. Si aggiorna con le prove
 automatiche del 1° del mese (loucabot, `controlli_mensili.py`, sul canale log).
 

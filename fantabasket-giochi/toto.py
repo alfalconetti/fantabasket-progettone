@@ -449,6 +449,7 @@ def testo_promemoria_giornata(g: dict) -> str:
     s, n = g["stagione"], g["numero"]
     return (f"🎰 <b>Oggi inizia la giornata {n}</b>\nIl Totofantabasket chiude {_quando(g['chiude'])}.\n"
             f"Montepremi {_fs(raccolta(s, n) + fisso())} finora · premio del 12: <b>{_fs(premio_12(s, n))}</b>\n"
+            "Alla stessa ora chiudono anche le 🎟 Fantaschedine.\n"
             "<i>Per non riceverlo più: /promemoria totofantabasket no</i>")
 
 
@@ -592,8 +593,9 @@ async def cmd_toto(update, context):
     if not SC._privato(update):
         await update.effective_message.reply_text("🎰 Il Totofantabasket si gioca in privato con il bot.")
         return
-    t, kb = testo(update.effective_user.id)
-    await update.effective_message.reply_text(t, parse_mode="HTML", reply_markup=kb)
+    import admin_giochi as AG
+    t, kb = testo(AG.efficace(update.effective_user.id))
+    await update.effective_message.reply_text(AG.con_banner(update.effective_user.id, t), parse_mode="HTML", reply_markup=kb)
 
 
 async def cmd_guida(update, context):
@@ -613,7 +615,9 @@ async def cmd_promemoria(update, context):
 
 async def cb_toto(update, context):
     q = update.callback_query
-    uid = q.from_user.id
+    import admin_giochi as AG
+    dest = q.from_user.id
+    uid = AG.efficace(dest)
     chat = getattr(getattr(q, "message", None), "chat", None)
     if getattr(chat, "type", "private") in ("group", "supergroup"):
         try:
@@ -628,12 +632,12 @@ async def cb_toto(update, context):
         if p[1] == "img":
             mia = db.q("SELECT 1 AS x FROM giochi_toto_colonne WHERE id = %s AND uid = %s", (int(p[2]), uid), one=True)
             await q.answer(None if mia else "Non è una tua colonna", show_alert=not mia)
-            ok = mia and await grafiche.foto(context.bot, uid, "toto.typ", dati_colonna(int(p[2])), f"colonna_{p[2]}.png")
+            ok = mia and await grafiche.foto(context.bot, dest, "toto.typ", dati_colonna(int(p[2])), f"colonna_{p[2]}.png")
         else:
             await q.answer()
-            ok = await grafiche.foto(context.bot, uid, "grafiche.typ", grafiche.classifica_toto(), "classifica_toto.png")
+            ok = await grafiche.foto(context.bot, dest, "grafiche.typ", grafiche.classifica_toto(), "classifica_toto.png")
         if not ok and (p[1] == "gcl" or mia):
-            await context.bot.send_message(chat_id=uid, text="La grafica non è venuta: riprova tra poco.")
+            await context.bot.send_message(chat_id=dest, text="La grafica non è venuta: riprova tra poco.")
         return
     if p[1] == "home":
         t, kb = testo(uid)
@@ -662,13 +666,15 @@ async def cb_toto(update, context):
         return
     await q.answer(avviso)
     try:
-        await q.edit_message_text(t, parse_mode="HTML", reply_markup=kb)
+        await q.edit_message_text(AG.con_banner(dest, t), parse_mode="HTML", reply_markup=kb)
     except Exception as err:
         if "not modified" not in str(err):
             logger.warning("Totofantabasket, modifica: %s", err)
     if giocata:                                        # v8.17.0: la grafica della colonna appena giocata
         import grafiche
-        await grafiche.foto(context.bot, uid, "toto.typ", dati_colonna(giocata), f"colonna_{giocata}.png")
+        await grafiche.foto(context.bot, dest, "toto.typ", dati_colonna(giocata), f"colonna_{giocata}.png")
+        if dest != uid:
+            await AG.avvisa(context.bot, dest, f"la colonna #{giocata}")
 
 
 def get_handlers() -> list:

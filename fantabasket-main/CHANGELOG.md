@@ -2820,3 +2820,20 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 ## v8.20.0 (2026-12-11)
 
 - **QF Games v36**: il report della salute dei giochi ogni sera alle 19:30 sul canale log, con l'immagine della settimana la domenica, e i contatori dei problemi tecnici.
+
+## v8.21.0 (2026-12-12)
+
+- **🎟 Fantaschedine** (QF Games v37, loucabot v187): si gioca solo prima che inizi la giornata, fino alla prima palla a due; nel gruppo le quote una volta a giornata e il riepilogo alla convalida.
+
+📣 Per i GM:
+> 🎟 **Fantaschedine: si gioca prima che inizi la giornata**
+> • schedine aperte dalla convalida della giornata prima fino alla **prima palla a due**: il bot ti dice ovunque fino a quando
+> • i giocatori di tutte le notti si scelgono prima; a giornata in corso è tutto chiuso
+> • nel gruppo le quote una volta a giornata e il riepilogo alla convalida, niente altro
+
+## v8.22.0 (2026-12-12)
+
+- **QF Games v38**: comandi admin di Fantaschedine e Totofantabasket (vedere le giocate della giornata, giocare per un GM, annullare con rimborso).
+
+📣 Per i GM:
+> 🛂 **Fantaschedine e Totofantabasket**: se non riesci a giocare, un admin può giocare per te (col tuo saldo) o annullare una giocata prima che inizi la giornata. Ogni volta il bot ti avvisa in privato.

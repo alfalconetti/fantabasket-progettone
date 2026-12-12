@@ -14,10 +14,11 @@ giocatori per quintetto, metà vita), metodo e affidabilità in fantabasket-gioc
   la metà), stagione scorsa come prior come in xpartita.stima, +b di xpartita per ogni compagno della rotazione Out.
   Forma: gli errori standardizzati di tutti i giocatori della stagione (`forma`, in memoria per giorno); linea =
   la mediana di quella curva al mezzo punto; p(over) = la parte della curva sopra la linea.
-- **Quando**: job ogni 5 minuti (`job_quote`). Mai mentre si gioca una partita NBA (`aperto`): le quote restano
-  com'erano e lega_quote_stato dice «chiuso». Si ricalcola una partita solo se cambia la sua firma (quintetti e
-  panchine, ultimo report infortuni, tabellini della giornata): la mattina dopo la notte, a ogni infortunio, appena
-  un GM cambia il quintetto. Ogni ricalcolo va in lega_quote_storico (le prove mensili usano le quote della vigilia).
+- **Quando**: job ogni 5 minuti (`job_quote`). Dalla v8.21.0 (Luca 12/12: niente «live») si gioca solo sulla
+  giornata non ancora iniziata, dalla convalida della precedente fino alla sua prima palla a due (`chiusura`, in
+  lega_quote_stato «chiude»); poi le quote restano com'erano e lega_quote_stato dice «chiuso». Fino ad allora si
+  ricalcola una partita solo se cambia la sua firma (quintetti e panchine, ultimo report infortuni): a ogni
+  infortunio, appena un GM cambia il quintetto. Ogni ricalcolo va in lega_quote_storico (le prove mensili usano le quote della vigilia).
 - **Esiti** (`esiti`): un giocatore è deciso alla **convalida** della sua partita del fanta (v8.14.0, come le
   partite; con la notte congelata); prima «provvisorio» appena la sua partita NBA è finita. Non entra in campo, partita rinviata o
   fantapunti uguali alla linea: rimborso. Una partita è decisa alla convalida (lega_risultati.convalidato). Un esito
@@ -191,12 +192,29 @@ def linea_e_p(mu: float, sd: float, f: list[float]) -> tuple[float, float]:
 
 # ── quando ──────────────────────────────────────────────────────────────────────
 
+def chiusura(s: str, g: dict):
+    """La prima palla a due della giornata (le partite NBA tra dal e al), o None."""
+    r = db.q("SELECT MIN(inizio) AS i FROM nba_partite WHERE data_et BETWEEN %s AND %s", (g["dal"], g["al"]), one=True)
+    return r["i"] if r else None
+
+
 def aperto(ora: datetime | None = None) -> tuple[bool, str]:
-    """(aperto, motivo): chiuso mentre si gioca una partita NBA (iniziata da meno di 8 ore e non finita) e fuori
-    dalla regular season."""
+    """(aperto, motivo). v8.21.0 (Luca 12/12: «limitare le scommesse al giorno di apertura della giornata, togliere i
+    live»): si gioca solo sulla giornata non ancora iniziata (XP.giornata: la prima non calcolata, quindi dopo la
+    convalida della precedente) fino alla sua prima palla a due; poi chiuso fino alla convalida. Chiuso anche fuori
+    dalla regular season e mentre si gioca una partita NBA."""
     ora = ora or datetime.now(timezone.utc)
     if config.fase() not in FASI:
         return False, "fuori dalla regular season"
+    s = config.stagione()
+    g = XP.giornata(s)
+    if not g or (g.get("tipo") or "regular") != "regular":
+        return False, "fuori dalla regular season"
+    ch = chiusura(s, g)
+    if ch is None:
+        return False, "le partite NBA della giornata non ci sono ancora"
+    if ch <= ora:
+        return False, "la giornata è iniziata: si riapre con la prossima, dopo la convalida"
     r = db.q("""SELECT COUNT(*) AS n FROM nba_partite WHERE inizio <= %s AND inizio > %s
                 AND stato <> ALL(%s)""", (ora, ora - timedelta(hours=8), [XP.FINITA, *XP.SALTATE]), one=True)
     if r and r["n"]:
@@ -423,6 +441,8 @@ def aggiorna(ora: datetime | None = None) -> dict:
     if not ok:
         return out
     g = XP.giornata(s)
+    ch = chiusura(s, g)
+    _stato("chiude", ch.astimezone(timezone.utc).isoformat() if ch else "")
     if not g or (g.get("tipo") or "regular") != "regular":           # i playoff (e le serie) dopo
         db.q("UPDATE lega_quote SET attivo = FALSE WHERE stagione = %s AND attivo", (s,))
         db.q("UPDATE lega_quote_giocatori SET attivo = FALSE WHERE stagione = %s AND attivo", (s,))
