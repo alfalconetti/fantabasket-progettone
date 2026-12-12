@@ -1168,7 +1168,12 @@ async def pubblica_quote(bot) -> None:
                     fatto = True
                 except Exception as err:
                     fatto = "not modified" in str(err)
-        if not fatto:
+        gia = bool(m and vg == g and m["chat_id"] == int(gruppo))
+        if not fatto and gia:
+            # v8.22.1 (Luca 12/12: «non puoi fare uscire … sul gruppo ad ogni aggiornamento di quintetto»): il messaggio
+            # della giornata c'è già e non si è riusciti a modificarlo: niente messaggio nuovo, si riprova al giro dopo
+            logger.warning("Fantaschedine, quote nel gruppo: non riesco a modificare il messaggio %s", m["msg_id"])
+        if not fatto and not gia:
             r = await grafiche.foto(bot, gruppo, "grafiche.typ", d, f"quote_{g}.png", caption=dida)
             if r:
                 g = f"{g}|foto|{impronta}"
@@ -1182,13 +1187,14 @@ async def pubblica_quote(bot) -> None:
         notte, testo = md
         gg = giocatori()
         chiave = f"md:g{gg[0]['giornata']}" if gg else f"md:{notte}"     # v8.21.0: uno per giornata, tutte le notti
-        if not db.q("SELECT 1 AS x FROM giochi_fs_messaggi WHERE chiave = %s", (chiave,), one=True):
+        # v8.22.1: la chiave si prenota prima di mandare, così il file esce una volta sola anche se qualcosa va storto dopo
+        if db.q("""INSERT INTO giochi_fs_messaggi (chiave, chat_id, msg_id, valore) VALUES (%s, %s, 0, %s)
+                   ON CONFLICT (chiave) DO NOTHING RETURNING chiave""", (chiave, int(gruppo), str(notte)), one=True):
             f = io.BytesIO(testo.encode())
             f.name = f"fantaschedine_giocatori_{notte}.md"
             r = await bot.send_document(chat_id=gruppo, document=f,
                                         caption="🏀 Fantaschedine: over/under dei giocatori, tutte le notti della giornata")
-            db.q("INSERT INTO giochi_fs_messaggi (chiave, chat_id, msg_id, valore) VALUES (%s, %s, %s, %s)",
-                 (chiave, int(gruppo), r.message_id, notte))
+            db.q("UPDATE giochi_fs_messaggi SET msg_id = %s WHERE chiave = %s", (r.message_id, chiave))
 
 
 async def job_quote_gruppo(context) -> None:

@@ -277,6 +277,14 @@ asyncio.run(SC.job_aggiorna_quote(types.SimpleNamespace(bot=bot)))
 ok(len(bot.foto) == 1 and len(bot.mod) == 1, "quote cambiate: ogni ora la stessa immagine sostituita (editMessageMedia)")
 asyncio.run(SC.job_aggiorna_quote(types.SimpleNamespace(bot=bot)))
 ok(len(bot.mod) == 1, "e non di nuovo se non cambiano")
+async def _rotta(*a_, **k_): raise RuntimeError("message can't be edited")
+_vera = bot.edit_message_media
+bot.edit_message_media = _rotta
+db.q("UPDATE lega_quote SET q_casa = 1.70 WHERE id = %s", (p12,))
+_prima = (len(bot.foto), len(bot.m), len(bot.d))
+asyncio.run(SC.pubblica_quote(bot))
+ok((len(bot.foto), len(bot.m), len(bot.d)) == _prima, "v8.22.1: se la modifica non riesce, nel gruppo niente messaggio nuovo né file di nuovo")
+bot.edit_message_media = _vera
 db.q("UPDATE lega_quote SET q_casa = 1.59 WHERE id = %s", (p12,))
 for d_, n_ in ((grafiche.classifica_schedine(), "classifica"), (grafiche.banco(), "banco"), (dq, "quote")):
     png_ = grafiche.compila("grafiche.typ", d_)

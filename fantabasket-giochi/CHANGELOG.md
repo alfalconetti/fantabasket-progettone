@@ -184,3 +184,7 @@
 ## v38 (2026-12-12, progettone v8.22.0)
 
 - **Comandi admin di Fantaschedine e Totofantabasket** (Luca, 12/12), solo admin e dev in privato: `/admin_giocate [SQUADRA] [giornata:N]` (chi ha giocato cosa: riassunto e file con ogni schedina e colonna, o il dettaglio di una squadra), `/admin_gioca_per SQUADRA [NOME]` (per 30 minuti si gioca per quella persona, col suo saldo; banner in cima, ogni giocata sul canale log e alla persona; `stop` per smettere), `/admin_annulla schedina ID | colonna ID` (annulla e rimborsa anche dopo i 5 minuti, mai a giornata iniziata).
+
+## v39 (2026-12-12, progettone v8.22.1)
+
+- **Nel gruppo mai un messaggio di quote ripetuto** (Luca, 12/12): se l'immagine delle quote della giornata c'è già e non si riesce a modificarla, il bot non ne manda una nuova (riprova al giro dopo e lo scrive nel log); il file dei giocatori si «prenota» prima di mandarlo, così esce una volta sola a giornata anche se qualcosa va storto dopo.

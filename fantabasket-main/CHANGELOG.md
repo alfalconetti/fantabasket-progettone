@@ -2837,3 +2837,11 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 
 📣 Per i GM:
 > 🛂 **Fantaschedine e Totofantabasket**: se non riesci a giocare, un admin può giocare per te (col tuo saldo) o annullare una giocata prima che inizi la giornata. Ogni volta il bot ti avvisa in privato.
+
+## v8.22.1 (2026-12-12)
+
+- **QF Games v39**: le quote e il file dei giocatori delle Fantaschedine escono nel gruppo una volta sola a giornata, anche se la modifica dell'immagine non riesce.
+
+## v8.22.1a (2026-12-12)
+
+- **Deploy**: la versione installata si legge anche dall'ultimo commit di un deploy, non solo dal CHANGELOG, così uno zip con la lettera (come la v8.22.0a, che non ha una sezione sua) conta come installato e lo zip dopo non si ferma con «è installata la v8.22.0». Stesso contenuto della v8.22.1.
