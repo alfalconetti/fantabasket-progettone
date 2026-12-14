@@ -6,8 +6,9 @@ giochi_fs_*. Numeri in shared/schedine_regole.py (chiavi «schedine.*» di gioch
 («Da fare», Fantaschedine), quote e affidabilità in docs/fantaschedine.md. Niente soldi veri, niente premi.
 
 - **Chi**: i GM (per persona: due GM della stessa squadra hanno due saldi) e gli ospiti di QF Games. In privato.
-- **Fantasoldi**: 100 a inizio regular season e 100 ogni mese, dati al primo uso del mese (`ricarica`, una sola volta
-  per mese: chiave unica); si gioca solo in regular season; ogni stagione riparte da zero. Saldo = somma dei
+- **Fantasoldi**: 200 a inizio regular season e 200 a ogni GM e ospite il 1° e il 15 del mese alle 10:20 (v8.27.0,
+  Luca 15/12: prima 100 al mese; `ricarica_tutti`, e al primo uso per chi non l'ha ancora avuta: una sola volta per
+  mezzo mese, chiave unica); si gioca solo in regular season; ogni stagione riparte da zero. Saldo = somma dei
   movimenti (giochi_fs_movimenti: ricarica, puntata, vincita, rimborso, annullo, correzione).
 - **Regole** (`controlla`): niente sulla propria partita, tranne i giocatori dell'avversario; mai una partita insieme
   ai suoi giocatori; al massimo 2 giocatori della stessa partita fanta e 1 della stessa partita NBA; fino a 8 eventi;
@@ -25,6 +26,7 @@ giochi_fs_*. Numeri in shared/schedine_regole.py (chiavi «schedine.*» di gioch
   (puntato, pagato, guadagno per mercato).
 Bottoni fs:…; comandi /fantaschedine, /puntata N, /classifica_schedine, /banco_schedine.
 """
+import asyncio
 import hashlib
 import html
 import io
@@ -60,7 +62,7 @@ def migra() -> None:
             tipo        TEXT NOT NULL,             -- ricarica / puntata / vincita / rimborso / annullo / correzione
             importo     NUMERIC(10,2) NOT NULL,
             schedina_id INT,
-            chiave      TEXT UNIQUE,               -- ricarica:STAGIONE:MESE:UID (una per mese)
+            chiave      TEXT UNIQUE,               -- ricarica:STAGIONE:AAAA-MM[-15]:UID (una per mezzo mese)
             quando      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             nota        TEXT)""")
     db.q("CREATE INDEX IF NOT EXISTS idx_giochi_fs_mov ON giochi_fs_movimenti (stagione, uid)")
@@ -132,18 +134,56 @@ def chi(uid) -> dict | None:
 
 # ── fantasoldi ──────────────────────────────────────────────────────────────────
 
+def periodo_ricarica(ora: datetime | None = None) -> tuple[str, str]:
+    """Il mezzo mese della ricarica (v8.27.0): dal 1° alle 10:20 al 15 alle 10:20 «AAAA-MM» (la chiave di prima, così
+    chi ha già avuto quella del mese non la riprende), dal 15 alle 10:20 al 1° dopo alle 10:20 «AAAA-MM-15».
+    → (pezzo della chiave, come si legge)."""
+    from shared import regole
+    r = (ora or _ora()).astimezone(ROMA)
+    alle = regole.orario("ricarica_giochi")
+    prima = (r.hour, r.minute) < (alle.hour, alle.minute)
+    if r.day > 15 or (r.day == 15 and not prima):
+        return f"{r:%Y-%m}-15", f"del 15/{r:%m}"
+    if r.day == 1 and prima:                           # prima delle 10:20 del 1° vale ancora quella del 15 prima
+        p = (r.replace(day=1) - timedelta(days=1))
+        return f"{p:%Y-%m}-15", f"del 15/{p:%m}"
+    return f"{r:%Y-%m}", f"dell'1/{r:%m}"
+
+
 def ricarica(uid: int, ora: datetime | None = None) -> float:
-    """100 al primo uso del mese, in regular season. → quanto aggiunto (0 se già data)."""
+    """La ricarica del mezzo mese, se non l'ha ancora avuta (in regular season). → quanto aggiunto (0 se già data)."""
     if not attivo():
         return 0.0
-    ora = ora or _ora()
     s = config.stagione()
-    mese = ora.astimezone(ROMA).strftime("%Y-%m")
+    k, leggi = periodo_ricarica(ora)
     v = float(SR.valore("schedine.ricarica"))
     r = db.q("""INSERT INTO giochi_fs_movimenti (stagione, uid, tipo, importo, chiave, nota)
                 VALUES (%s, %s, 'ricarica', %s, %s, %s) ON CONFLICT (chiave) DO NOTHING RETURNING id""",
-             (s, uid, v, f"ricarica:{s}:{mese}:{uid}", f"ricarica di {mese}"), one=True)
+             (s, uid, v, f"ricarica:{s}:{k}:{uid}", f"ricarica {leggi}"), one=True)
     return v if r else 0.0
+
+
+def ricarica_tutti(ora: datetime | None = None) -> int:
+    """v8.27.0 (Luca 15/12: «la ricarica a ogni GM»): la ricarica del mezzo mese a tutti i GM e gli ospiti, anche a
+    chi non apre i giochi. → a quanti è arrivata adesso."""
+    if not attivo():
+        return 0
+    n = 0
+    for t in config.squadre_e_ospiti():
+        for u in t.get("gm_ids", []):
+            n += 1 if ricarica(int(u), ora) else 0
+    return n
+
+
+async def job_ricarica(context) -> None:
+    """Ogni giorno alle 10:20 e all'avvio: il 1° e il 15 dà la ricarica a tutti; gli altri giorni (e all'avvio)
+    recupera chi non l'ha avuta (un GM nuovo, il bot fermo alle 10:20). Una sola per mezzo mese: chiave unica."""
+    try:
+        n = await asyncio.to_thread(ricarica_tutti)
+        if n:
+            logger.info("Fantaschedine: ricarica a %s persone", n)
+    except Exception as err:
+        logger.warning("Fantaschedine, ricarica: %s", err)
 
 
 def saldo(uid: int, s: str | None = None) -> float:
@@ -921,8 +961,8 @@ GUIDA = (
     "🎟 <b>Fantaschedine</b>\n"
     "Scommesse coi <b>fantasoldi</b> (niente soldi veri, niente premi) sulle partite del fanta e sui fantapunti dei "
     "giocatori.\n\n"
-    "<b>Fantasoldi</b>: 100 a inizio regular season e 100 ogni mese (arrivano la prima volta che apri le "
-    "Fantaschedine nel mese); a fine stagione si riparte da zero.\n"
+    "<b>Fantasoldi</b>: 200 a inizio regular season e 200 il 1° e il 15 di ogni mese alle 10:20, a tutti i GM e gli "
+    "ospiti, anche a chi non gioca; a fine stagione si riparte da zero.\n"
     "<b>Partite</b>: 1 (casa) o 2 (trasferta), quote dalla probabilità di /xpartita.\n"
     "<b>Giocatori</b>: over/under dei fantapunti in una notte della giornata a scelta, i 3 "
     "titolari migliori di ogni quintetto che giocano quella notte. Non entra in "
@@ -1090,7 +1130,7 @@ async def cb_schedine(update, context):
     if giocata:                                    # v8.15.0: il biglietto della schedina appena giocata
         await manda_immagine(context.bot, dest, giocata)
         if dest != uid:
-            await AG.avvisa(context.bot, dest, f"la schedina #{giocata}")
+            await AG.avvisa(context.bot, dest, f"la schedina #{giocata}", segna=("schedina", giocata))
 
 
 async def job_paga(context) -> None:
@@ -1204,11 +1244,16 @@ async def job_quote_gruppo(context) -> None:
         logger.warning("Fantaschedine, quote nel gruppo: %s", err)
 
 
+def _ora_roma() -> datetime:
+    """L'ora a Roma per la finestra 9–23 del job (a parte, così le prove non dipendono dall'ora in cui girano)."""
+    return datetime.now(ROMA)
+
+
 async def job_aggiorna_quote(context) -> None:
     """Ogni ora (v8.17.0, v8.21.0): finché si gioca, le quote nel gruppo; il primo messaggio della giornata (immagine e
     .md) anche se la giornata apre dopo le 10:20, ma solo tra le 9 e le 23; poi la stessa immagine sostituita se le
     quote cambiano. Dalla prima palla a due niente (`pubblica_quote` lo controlla)."""
-    if not 9 <= datetime.now(ROMA).hour < 23:
+    if not 9 <= _ora_roma().hour < 23:
         return
     try:
         await pubblica_quote(context.bot)
@@ -1226,4 +1271,6 @@ def installa(app) -> None:
     from shared import regole
     app.job_queue.run_repeating(job_paga, interval=timedelta(minutes=5), first=240)
     app.job_queue.run_daily(job_quote_gruppo, time=regole.orario("quote_gruppo").replace(tzinfo=ROMA))
+    app.job_queue.run_daily(job_ricarica, time=regole.orario("ricarica_giochi").replace(tzinfo=ROMA))   # v8.27.0
+    app.job_queue.run_once(job_ricarica, when=120)
     app.job_queue.run_repeating(job_aggiorna_quote, interval=timedelta(hours=1), first=900)

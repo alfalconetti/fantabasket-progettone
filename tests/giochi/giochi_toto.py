@@ -14,6 +14,7 @@ r = subprocess.run([_sys.executable, "-c", "import db, quote; db.init_db(); quot
                    env={**os.environ, "PYTHONPATH": ".:.."}, capture_output=True, text=True)
 ok(r.returncode == 0, "tabelle di loucabot " + r.stderr[-300:])
 import schedine as SC
+SC.SR.DEFAULT["schedine.ricarica"] = (100,) + SC.SR.DEFAULT["schedine.ricarica"][1:]   # v8.27.0: le prove sono fatte coi saldi da 100
 SC.migra()
 import toto as T
 T.migra()

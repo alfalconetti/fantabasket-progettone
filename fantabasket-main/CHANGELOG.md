@@ -2861,3 +2861,20 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 > • se la tua squadra NBA non gioca nella giornata (o ha la partita rinviata), i tuoi giocatori prendono la media anche se sono Day-To-Day, Questionable o Doubtful
 > • prende 0 solo chi è Out o squalificato per tutta la giornata
 > • la FADD non cambia
+
+## v8.26.0 (2026-12-14)
+
+- **QF Games v40, `/admin_giocate` in immagini** (Luca 14/12, mockup approvato): il riepilogo della giornata con un bottone per persona; la persona con le schedine come biglietti e le colonne affiancate; ❌ per annullare con conferma e 🛂 per giocare per lui direttamente dai bottoni; le giocate fatte da un admin sono segnate con 🛂. Solo per gli admin: per i GM non cambia niente.
+
+## v8.27.0 (2026-12-15)
+
+- **Fantaschedine, ricarica ogni mezzo mese** (QF Games v41, Luca 15/12): 200 fantasoldi a ogni GM e ospite il 1° e il 15 del mese alle 10:20, anche a chi non gioca (prima 100 al mese, al primo uso).
+
+📣 Per i GM:
+> 🎟 **Fantaschedine: più fantasoldi**
+> • da oggi la ricarica è di **200** fantasoldi, il **1° e il 15** di ogni mese alle 10:20
+> • arriva a tutti, anche a chi non ha ancora giocato
+
+## v8.28.0 (2026-12-15)
+
+- **QF Games v42, `/dev_fantasoldi`** (Luca 15/12): il Dev dà o toglie fantasoldi a una persona o a tutti, con un motivo; conta come una ricarica (non nel guadagno delle classifiche); la persona lo sa in privato, il canale log anche.

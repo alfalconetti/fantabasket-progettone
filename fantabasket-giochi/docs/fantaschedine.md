@@ -113,7 +113,7 @@ Le schedine lunghe sono il biglietto della lotteria: si perde di più in media, 
   il 58% per guadagnare bene; i nostri test dicono che le strategie semplici arrivano al 48–52%;
 - in classifica (guadagno della stagione) davanti ci saranno un po' i bravi e un po' i fortunati, soprattutto chi
   azzecca una schedina lunga;
-- i saldi non scappano: le ricariche da 100 arrivano a tutti, il margine ne toglie un po' a ogni giro;
+- i saldi non scappano: le ricariche (200 il 1° e il 15 del mese, dalla v8.27.0) arrivano a tutti, il margine ne toglie un po' a ogni giro;
 - giocatori e partite alla pari hanno le stesse quote di prima della v8.13.1: le simulazioni valgono uguale.
 
 ## 4. Cosa si controlla ogni mese (in automatico)

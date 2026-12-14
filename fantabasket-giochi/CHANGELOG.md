@@ -188,3 +188,17 @@
 ## v39 (2026-12-12, progettone v8.22.1)
 
 - **Nel gruppo mai un messaggio di quote ripetuto** (Luca, 12/12): se l'immagine delle quote della giornata c'è già e non si riesce a modificarla, il bot non ne manda una nuova (riprova al giro dopo e lo scrive nel log); il file dei giocatori si «prenota» prima di mandarlo, così esce una volta sola a giornata anche se qualcosa va storto dopo.
+
+## v40 (2026-12-14, progettone v8.26.0)
+
+- **Le giocate per gli admin in immagini** (Luca, 14/12: «le vorrei vedere anche come immagini, migliora la UI»; mockup approvato): `/admin_giocate` manda un'immagine (`admin.typ`) con schedine, puntato, vincita massima (o pagato a giornata decisa), colonne e montepremi del toto, una riga per persona e gli eventi più giocati; sotto, un bottone per persona e ◀ ▶ 📄. Il bottone apre nello stesso messaggio l'immagine della persona: schedine come biglietti (esiti e vincite quando decise) e colonne affiancate sui 12 incroci (giuste in verde, sbagliate in rosso, con la colonna giusta). Da lì ❌ annulla una schedina o una colonna con conferma (rimborso, canale log e persona avvisati come `/admin_annulla`, solo prima della prima palla a due) e 🛂 gioca per lui. `/admin_giocate SQUADRA` va dritto alla persona. Se la grafica non viene, il testo e il file di prima.
+- **Giocate fatte da un admin segnate** (`da_admin` su schedine e colonne): 🛂 accanto nelle immagini.
+- Prove: la finestra 9–23 del job delle quote nel gruppo letta da `_ora_roma`, così la prova non fallisce più se gira dopo le 23 (e controlla che dopo le 23 il job non tocchi il gruppo).
+
+## v41 (2026-12-15, progettone v8.27.0)
+
+- **Ricarica a metà mese, da 200** (Luca, 15/12: «metti ricarica anche a metà mese, il 15 alle 10:20, con 200 e 200; la ricarica a ogni GM»): 200 fantasoldi a ogni GM e ospite il 1° e il 15 del mese alle 10:20 (`job_ricarica`/`ricarica_tutti`), anche a chi non apre i giochi; prima 100 al mese, al primo uso. Una sola per mezzo mese (`periodo_ricarica`); la chiave del 1° è quella di prima, quindi chi ha già avuto quella di dicembre non la riprende. Il job gira anche all'avvio e recupera chi non l'ha avuta. `schedine.ricarica` (default) = 200.
+
+## v42 (2026-12-15, progettone v8.28.0)
+
+- **`/dev_fantasoldi`** (Luca, 15/12: «il Dev può anche aggiungere soldi», anche a tutti): `/dev_fantasoldi SQUADRA [NOME] IMPORTO [motivo]` o `/dev_fantasoldi tutti IMPORTO [motivo]`, solo il Dev, in privato; negativo per togliere. Conta come una ricarica: nel saldo, non nel guadagno delle classifiche. Conferma col saldo nuovo, canale log, messaggio in privato alla persona (o a tutti).

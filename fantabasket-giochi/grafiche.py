@@ -44,13 +44,14 @@ async def foto(bot, chat_id, tpl: str, dati: dict | None, nome: str, caption: st
         return None
 
 
-async def modifica(bot, chat_id, msg_id, tpl: str, dati: dict, nome: str, caption: str | None = None) -> bool:
+async def modifica(bot, chat_id, msg_id, tpl: str, dati: dict, nome: str, caption: str | None = None, reply_markup=None) -> bool:
     """Sostituisce la foto di un messaggio già mandato (editMessageMedia): le quote nel gruppo si aggiornano lì."""
     from telegram import InputMediaPhoto
     try:
         png = await asyncio.to_thread(compila, tpl, dati)
         await bot.edit_message_media(chat_id=chat_id, message_id=msg_id,
-                                     media=InputMediaPhoto(_file(png, nome), caption=caption, parse_mode="HTML" if caption else None))
+                                     media=InputMediaPhoto(_file(png, nome), caption=caption, parse_mode="HTML" if caption else None),
+                                     reply_markup=reply_markup)
         return True
     except Exception as err:
         if "not modified" in str(err):

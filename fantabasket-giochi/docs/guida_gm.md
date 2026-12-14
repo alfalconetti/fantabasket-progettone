@@ -111,7 +111,7 @@ I numeri di questi giochi (tempi, punti, tentativi, giocatori per partita) li pu
 
 Scommesse coi **fantasoldi** sulle partite del fanta e sui fantapunti dei giocatori. Niente soldi veri, niente premi: si gioca per la classifica.
 
-- **Fantasoldi**: 100 a inizio regular season e 100 ogni mese (arrivano la prima volta che apri le Fantaschedine nel mese). A fine stagione si riparte da zero.
+- **Fantasoldi**: 200 a inizio regular season e 200 il 1° e il 15 di ogni mese alle 10:20, a tutti i GM e gli ospiti, anche a chi non gioca. A fine stagione si riparte da zero.
 - **Partite**: 1 (vince la squadra di casa) o 2 (vince quella in trasferta). Le quote vengono dalla probabilità di `/xpartita`; alla pari 1,90 (chi gioca perde in media il 5%), una favorita al 94% 1,06.
 - **Giocatori**: over/under dei fantapunti in **una notte a scelta della giornata**: per ogni notte della giornata, i 3 titolari migliori di ogni quintetto che giocano quella notte (fino a 72 a notte); le scegli tutte prima che inizi la giornata; alla pari 1,82: chi gioca perde in media il 9%, un po' di più che sulle partite perché sui giocatori il modello è meno sicuro. Se il giocatore non entra in campo, la partita NBA è rinviata o fa esattamente la linea: rimborso.
 - **Schedina**: fino a 8 eventi, puntata da 1 a 50 (con un saldo più alto fino al 25% del saldo: con 400, fino a 100); le quote si moltiplicano (2 eventi a 1,82 = 3,31). In una schedina mai una partita insieme ai suoi giocatori, al massimo 2 giocatori della stessa partita del fanta e 1 della stessa partita NBA.
@@ -140,7 +140,7 @@ Il Totocalcio delle 12 partite di una giornata del fanta, coi fantasoldi delle F
 ## 🛂 Per gli admin
 
 Solo in privato col bot, per admin e dev:
-- `/admin_giocate [SQUADRA] [giornata:N]`: schedine e colonne della giornata (di default quella su cui si gioca); senza squadra il riassunto per persona più un file con tutto, con la squadra il dettaglio.
+- `/admin_giocate [SQUADRA] [giornata:N]`: schedine e colonne della giornata (di default quella su cui si gioca), in un'immagine: totali, una riga per persona, gli eventi più giocati. Sotto, un bottone per persona apre (nello stesso messaggio) le sue schedine come biglietti e le sue colonne, con esiti e vincite quando la giornata è decisa; da lì ❌ annulla una schedina o una colonna (chiede conferma, solo prima della prima palla a due) e 🛂 gioca per lui. ◀ ▶ per le giornate vicine, 📄 per il file con tutto. Con la squadra si va dritti alla sua immagine. 🛂 accanto a una giocata vuol dire che l'ha fatta un admin per lui.
 - `/admin_gioca_per SQUADRA [NOME]` (o il nome di un ospite): per 30 minuti Fantaschedine e Totofantabasket giocano per quella persona, col suo saldo; in cima a ogni schermata «🛂 Stai giocando per …». Ogni giocata va sul canale log e la persona riceve un messaggio. `/admin_gioca_per stop` per smettere.
 - `/admin_annulla schedina ID` o `/admin_annulla colonna ID`: annulla e rimborsa, anche dopo i 5 minuti, ma non dopo l'inizio della giornata. Sul canale log e alla persona.
 

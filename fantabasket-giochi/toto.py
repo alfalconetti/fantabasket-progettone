@@ -674,7 +674,7 @@ async def cb_toto(update, context):
         import grafiche
         await grafiche.foto(context.bot, dest, "toto.typ", dati_colonna(giocata), f"colonna_{giocata}.png")
         if dest != uid:
-            await AG.avvisa(context.bot, dest, f"la colonna #{giocata}")
+            await AG.avvisa(context.bot, dest, f"la colonna #{giocata}", segna=("colonna", giocata))
 
 
 def get_handlers() -> list:

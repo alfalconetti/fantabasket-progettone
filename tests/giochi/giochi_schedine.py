@@ -52,16 +52,31 @@ g_c = quota_g("fc1", "Gioc Gamma", "team03", "team03", "team04", "fsn3")
 g_c2 = quota_g("fc2", "Gioc Gamma Due", "team03", "team03", "team04", "fsn4")
 g_d = quota_g("fd1", "Gioc Delta", "team04", "team03", "team04", "fsn3")
 
-# ── ricarica ──
-ORA = datetime(2026, 12, 11, 12, tzinfo=timezone.utc)
-ok(SC.ricarica(A, ORA) == 100 and SC.ricarica(A, ORA + timedelta(days=3)) == 0 and SC.saldo(A) == 100,
-   "100 al primo uso del mese, poi niente fino al mese dopo")
-ok(SC.ricarica(A, datetime(2027, 1, 2, 12, tzinfo=timezone.utc)) == 100 and SC.saldo(A) == 200, "il mese dopo altri 100")
-db.q("DELETE FROM giochi_fs_movimenti WHERE uid = %s AND chiave LIKE %s", (A, "%2027-01%"))
+# ── ricarica (v8.27.0: 200 a ogni GM e ospite il 1° e il 15 alle 10:20; prima 100 al mese al primo uso) ──
+SR = SC.SR
+R0 = SC._ora()
+_p = lambda y, m, d, h, mi: datetime(y, m, d, h, mi, tzinfo=SC.ROMA)
+ok(SC.periodo_ricarica(_p(2026, 12, 15, 10, 19))[0] == "2026-12" and SC.periodo_ricarica(_p(2026, 12, 15, 10, 20))[0] == "2026-12-15"
+   and SC.periodo_ricarica(_p(2026, 12, 31, 23, 0))[0] == "2026-12-15" and SC.periodo_ricarica(_p(2027, 1, 1, 10, 0))[0] == "2026-12-15"
+   and SC.periodo_ricarica(_p(2027, 1, 1, 10, 20))[0] == "2027-01" and SC.periodo_ricarica(_p(2027, 1, 14, 22, 0))[0] == "2027-01",
+   "mezzi mesi: dal 1° alle 10:20 (la chiave del mese di prima) e dal 15 alle 10:20")
+ok(SC.ricarica(A, R0) == 200 and SC.ricarica(A, R0) == 0 and SC.saldo(A) == 200, "200 una volta per mezzo mese")
+r = R0.astimezone(SC.ROMA)
+dopo = _p(r.year, r.month, 15, 10, 30) if SC.periodo_ricarica(R0)[0][-3:] != "-15" else _p(r.year + (r.month == 12), r.month % 12 + 1, 1, 10, 30)
+ok(SC.ricarica(A, dopo) == 200 and SC.saldo(A) == 400, f"il mezzo mese dopo altri 200 ({dopo:%d/%m %H:%M})")
+db.q("DELETE FROM giochi_fs_movimenti WHERE uid = %s AND chiave LIKE %s", (A, f"%:{SC.periodo_ricarica(dopo)[0]}:%"))
 fase("offseason-fa")
-ok(SC.ricarica(B_, ORA) == 0 and not SC.attivo() and SC.aperto()[0] is False, "fuori dalla regular season: niente ricarica, chiuso")
+ok(SC.ricarica(B_, R0) == 0 and SC.ricarica_tutti(R0) == 0 and not SC.attivo() and SC.aperto()[0] is False,
+   "fuori dalla regular season: niente ricarica, chiuso")
 fase("regular-season-fa")
-ok(SC.ricarica(B_, ORA) == 100 and SC.ricarica(C, ORA) == 100, "chi entra a metà mese ha subito 100")
+n_gm = sum(len(t.get("gm_ids", [])) for t in config.squadre_e_ospiti())
+n = SC.ricarica_tutti(R0)
+ok(n == n_gm - 1 and SC.saldo(B_) == 200 and SC.saldo(C) == 200 and SC.ricarica_tutti(R0) == 0 and SC.ricarica(C, R0) == 0,
+   f"ricarica_tutti: a ogni GM e ospite che non l'ha ancora (A sì), una volta sola ({n} su {n_gm})")
+# il resto delle prove è fatto coi saldi da 100 di prima: si riparte da lì
+db.q("DELETE FROM giochi_fs_movimenti WHERE tipo = 'ricarica'")
+SR.DEFAULT["schedine.ricarica"] = (100,) + SR.DEFAULT["schedine.ricarica"][1:]
+ok(SC.ricarica(A, R0) == 100 and SC.ricarica(B_, R0) == 100 and SC.ricarica(C, R0) == 100, "(base delle prove: 100 a testa)")
 
 # ── regole ──
 ok(SC.aggiungi(A, "partita", p12, "casa") == "sulla tua partita non si scommette (solo sui giocatori dell'avversario)",
@@ -272,11 +287,18 @@ ok(dq["partite"][0]["q1"] == "1,59" and dq["partite"][0]["fav"] == "1", f"i dati
 ok(len(bot.d) == 1 and "| Gioc Beta |" in bot.d[0][2] and bot.d[0][1].endswith("2026-12-15.md"), "il .md dei giocatori della notte")
 asyncio.run(SC.pubblica_quote(bot))
 ok(len(bot.foto) == 1 and len(bot.mod) == 0 and len(bot.d) == 1, "la seconda volta, quote uguali: niente di nuovo, niente .md doppio")
+_ora_vera = SC._ora_roma
+SC._ora_roma = lambda: datetime(2026, 12, 15, 12, 0, tzinfo=SC.ROMA)       # la finestra 9–23, a qualunque ora girino le prove
 db.q("UPDATE lega_quote SET q_casa = 1.62 WHERE id = %s", (p12,))
 asyncio.run(SC.job_aggiorna_quote(types.SimpleNamespace(bot=bot)))
 ok(len(bot.foto) == 1 and len(bot.mod) == 1, "quote cambiate: ogni ora la stessa immagine sostituita (editMessageMedia)")
 asyncio.run(SC.job_aggiorna_quote(types.SimpleNamespace(bot=bot)))
 ok(len(bot.mod) == 1, "e non di nuovo se non cambiano")
+db.q("UPDATE lega_quote SET q_casa = 1.66 WHERE id = %s", (p12,))
+SC._ora_roma = lambda: datetime(2026, 12, 15, 23, 30, tzinfo=SC.ROMA)
+asyncio.run(SC.job_aggiorna_quote(types.SimpleNamespace(bot=bot)))
+ok(len(bot.mod) == 1, "dopo le 23 il job non tocca il gruppo, anche se le quote cambiano")
+SC._ora_roma = _ora_vera
 async def _rotta(*a_, **k_): raise RuntimeError("message can't be edited")
 _vera = bot.edit_message_media
 bot.edit_message_media = _rotta

@@ -37,7 +37,7 @@ DEFAULT = {
     "toto.parte_10": (0.20, "frazione", "Totofantabasket: parte del montepremi a chi fa 10"),
     "schedine.max_puntata_saldo": (0.25, "frazione", "Fantaschedine: oltre max_puntata si può puntare fino a questa parte "
                                                      "del proprio saldo (0.25: con 400 fino a 100)"),
-    "schedine.ricarica": (100, "intero1", "Fantaschedine: fantasoldi a inizio regular season e ogni 1° del mese"),
+    "schedine.ricarica": (200, "intero1", "Fantaschedine: fantasoldi a inizio regular season e a ogni GM il 1° e il 15 del mese alle 10:20 (v8.27.0)"),
     "schedine.annulla_minuti": (5, "intero0", "Fantaschedine: minuti per annullare una schedina appena giocata"),
     "schedine.max_giocatori_partita": (2, "intero1", "Fantaschedine: giocatori della stessa partita fanta in una schedina"),
     "schedine.max_giocatori_nba": (1, "intero1", "Fantaschedine: giocatori della stessa partita NBA in una schedina"),

@@ -254,6 +254,7 @@ ORARI = {
     "controlli_mensili": "09:40",       # il 1° del mese: prove di quote e /xpartita sul canale log (v8.13.0)
     # QF Games
     "report_giochi": "19:30",           # QF Games: il report della salute dei giochi sul canale log (v8.20.0)
+    "ricarica_giochi": "10:20",         # Fantaschedine: ricarica a ogni GM e ospite il 1° e il 15 del mese (v8.27.0, Luca 15/12)
     "quote_gruppo": "10:20",            # Fantaschedine: quote delle partite nel gruppo e .md dei giocatori (dopo il controllo delle 10:05)
     # IPanchinari
     "fine_blocco_panchine": "06:00",    # giorno dopo l'ultima notte: si apre la giornata successiva
