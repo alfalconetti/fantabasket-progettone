@@ -5,8 +5,9 @@ Giocatore in una giornata (punteggio_giocatori):
 - ha giocato una o più partite della giornata → media matematica dei fantapunti delle partite giocate
   (uno 0 con 0 minuti non conta, uno 0 con dei minuti sì; lo stesso per la media della stagione);
 - non ha giocato e la sua squadra NBA nella giornata non ha partite (squadre a media), oppure ha
-  solo partite rinviate → la sua media della stagione, ma 0 se è indisponibile (infortunato,
-  squalificato: per tutti i giorni della giornata con uno snapshot degli infortunati);
+  solo partite rinviate → la sua media della stagione, ma 0 se è fuori (Out o squalificato: per tutti
+  i giorni della giornata con uno snapshot degli infortunati); Day-To-Day, Questionable e Doubtful
+  prendono la media (v8.25.0, Luca 14/12: «indisponibili» nel regolamento vuol dire Out);
 - non ha giocato e la sua squadra ha giocato → 0.
 
 Squadra (punteggio_squadra): somma dei 5 titolari; FADD: un panchinaro dello stesso ruolo prende il
@@ -33,8 +34,18 @@ from shared import regole
 STATI_DISPONIBILE = {"probable", "active", "available"}
 
 
+# v8.25.0 (Luca, 14/12): senza media solo Out e squalificati; per la FADD resta qualunque stato diverso da Probable
+STATI_FUORI = {"out", "suspension"}
+
+
 def indisponibile(stato: str | None) -> bool:
+    """Per la FADD: qualunque stato diverso da Probable."""
     return bool(stato) and stato.strip().lower() not in STATI_DISPONIBILE
+
+
+def fuori(stato: str | None) -> bool:
+    """Per la media: solo Out e squalificati (Suspension)."""
+    return bool(stato) and stato.strip().lower() in STATI_FUORI
 
 
 from shared.lettura import conta  # noqa: E402,F401  — v7.3.0: in comune col bot principale (/player)
@@ -100,9 +111,9 @@ def punteggio_giocatori(stagione: str, g: dict, atleti: list[str]) -> dict[str, 
         senza_partite = squadra in media_giornata or (squadra and not sq["giocate"] and not sq["rinviate"])
         solo_rinviate = bool(sq["rinviate"]) and not sq["giocate"]
         if squadra and (senza_partite or solo_rinviate) and a in decisi:      # deciso da un admin
-            if indisponibile(decisi[a]):
-                out[a] = {"fp": 0.0, "come": "zero", "partite": [], "squadra": squadra,
-                          "nota": f"indisponibile ({decisi[a]}, deciso da un admin): niente media"}
+            if fuori(decisi[a]):
+                out[a] = {"fp": 0.0, "come": "zero", "partite": [], "squadra": squadra, "fuori": decisi[a],
+                          "nota": f"{decisi[a]} (deciso da un admin): niente media"}
             else:
                 m = medie.get(a)
                 out[a] = {"fp": m["media"] if m else 0.0, "come": "media", "partite": [], "squadra": squadra,
@@ -112,9 +123,9 @@ def punteggio_giocatori(stagione: str, g: dict, atleti: list[str]) -> dict[str, 
         if squadra and (senza_partite or solo_rinviate):
             snap = sorted(d for d in giorni if d in con_snap)
             ko = [stati.get((a, d)) for d in snap]
-            if snap and all(indisponibile(s) for s in ko):
-                out[a] = {"fp": 0.0, "come": "zero", "partite": [], "squadra": squadra,
-                          "nota": f"indisponibile ({ko[-1]}): niente media"}
+            if snap and all(fuori(s) for s in ko):
+                out[a] = {"fp": 0.0, "come": "zero", "partite": [], "squadra": squadra, "fuori": ko[-1],
+                          "nota": f"{ko[-1]}: niente media"}
                 continue
             m = medie.get(a)
             perche = "partita rinviata" if solo_rinviate else "squadra senza partite"

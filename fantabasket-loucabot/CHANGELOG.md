@@ -886,3 +886,8 @@ Il calcolo dei fantapunti.
 ## v187 (2026-12-12, progettone v8.21.0)
 
 - **Fantaschedine, niente live** (Luca, 12/12): le quote si fanno solo sulla giornata non ancora iniziata, fino alla sua prima palla a due (in `lega_quote_stato` anche «chiude»); dopo restano ferme fino alla convalida, quando si passa alla giornata dopo. Niente più ricalcoli tra una notte e l'altra.
+
+## v188 (2026-12-14, progettone v8.25.0)
+
+- **Media solo per chi non è Out** (Luca, 14/12: «indisponibili» nel regolamento vuol dire Out): a media o con la partita rinviata prende 0 solo chi è Out o Suspension in tutti i giorni della giornata (`calcolo.fuori`), anche quando lo decide un admin con `/set_valid_status`; Day-To-Day, Questionable e Doubtful prendono la media. La FADD resta con qualunque stato diverso da Probable (`calcolo.indisponibile`).
+- **Proposta agli admin, «📈 Out a media»** (`risultati.fuori_a_media`): titolari, panchinari e chi è uscito con la FADD a 0 perché Out in una squadra a media o rinviata, con lo stato e il posto; non più doppi nei «Titolari a 0 senza FADD».

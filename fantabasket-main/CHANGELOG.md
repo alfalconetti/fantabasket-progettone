@@ -2845,3 +2845,19 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 ## v8.22.1a (2026-12-12)
 
 - **Deploy**: la versione installata si legge anche dall'ultimo commit di un deploy, non solo dal CHANGELOG, così uno zip con la lettera (come la v8.22.0a, che non ha una sezione sua) conta come installato e lo zip dopo non si ferma con «è installata la v8.22.0». Stesso contenuto della v8.22.1.
+
+## v8.24.0 (2026-12-12)
+
+- **Prove più severe, dal mutation testing** (Luca, 12/12): introdotti uno alla volta piccoli errori in `shared/cap.py` e in `calcolo.py` di loucabot, le prove ne lasciavano passare circa la metà. Due prove nuove: `cap_funzioni` (anni residui, tabella dei RFA, peso sul cap, Cam Thomas exception, peso nelle trade) e `louca_calcolo_regole` (esito con scarto esatto, supplementari e panchine corte, FADD, quando un titolare è sostituibile, punteggio di chi è a media o rinviato o deciso da un admin, la squadra di chi non ha tabellini, abbinamento dei nomi ESPN). Ora le prove si accorgono del 91% degli errori in cap e del 97% in calcolo; quelli che restano non cambiano davvero il risultato. Nessun bot cambia.
+
+## v8.25.0 (2026-12-14)
+
+- **Media solo per chi non è Out** (loucabot v188, Luca 14/12): nelle squadre NBA a media o con la partita rinviata prende 0 solo chi è Out o squalificato in tutti i giorni della giornata; Day-To-Day, Questionable e Doubtful prendono la media (prima bastava uno stato diverso da Probable). La FADD non cambia. Le giornate già convalidate restano come sono.
+- **Proposta agli admin**: nuova sezione «📈 Out a media», gli schierati (titolari, panchinari, chi è uscito con la FADD) a 0 perché Out in una squadra a media, da controllare a fine giornata.
+- **Mutation testing salvato** in `strumenti/mutanti/`, con come è stato eseguito e cosa ha trovato; non gira a ogni rilascio.
+
+📣 Per i GM:
+> 📈 **Squadre a media: perde la media solo chi è Out**
+> • se la tua squadra NBA non gioca nella giornata (o ha la partita rinviata), i tuoi giocatori prendono la media anche se sono Day-To-Day, Questionable o Doubtful
+> • prende 0 solo chi è Out o squalificato per tutta la giornata
+> • la FADD non cambia

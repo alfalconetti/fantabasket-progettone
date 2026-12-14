@@ -12,7 +12,7 @@ Scrivi `/calendario` e vedi la giornata in corso, o la prossima se non ne è in 
 
 - **le date** della giornata (giorni NBA, cioè della costa est americana);
 - **⏰ entro quando mettere formazione e panchina**: l'ora della prima partita NBA della giornata, in ora italiana. È la scadenza del regolamento: la panchina va inserita prima dell'inizio della prima partita;
-- **📈 le squadre NBA che prendono la media**: quelle che nella giornata non giocano. I loro giocatori prendono la media (ma chi è infortunato o squalificato prende 0);
+- **📈 le squadre NBA che prendono la media**: quelle che nella giornata non giocano. I loro giocatori prendono la media (ma chi è Out o squalificato prende 0; Day-To-Day, Questionable e Doubtful prendono la media);
 - **🏀 il tuo avversario**, e se giochi in casa (+3 punti) o in trasferta;
 - **le prossime tre giornate**: 🏠 in casa, ✈️ in trasferta.
 

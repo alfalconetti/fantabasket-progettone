@@ -244,10 +244,36 @@ def titolari_a_zero(c: dict) -> list[dict]:
                 # posti vuoti e giocatori senza id ESPN sono già negli avvisi
                 # v7.29.0 (Luca, 25/11): non chi avrebbe la FADD ma non ha un panchinaro del ruolo (è già negli avvisi
                 # accanto al punteggio): restano DNP per scelta tecnica, Out arrivato tardi, snapshot mancante
+                # v8.25.0: non chi è Out a media (ha la sua sezione, testo_fuori)
                 if (t.get("atleta") and t.get("come") == "zero" and not t.get("fadd") and not t.get("fadd_senza_panchinaro")
-                        and float(t.get("fp") or 0) == 0):
+                        and not t.get("fuori") and float(t.get("fp") or 0) == 0):
                     out.append({"team": team, "nome": t.get("nome") or t.get("atleta") or "—", "nota": t.get("nota") or ""})
     return out
+
+
+def fuori_a_media(c: dict) -> list[dict]:
+    """v8.25.0 (Luca, 14/12): gli schierati (titolari, panchinari, chi è uscito con la FADD) di squadre NBA a media
+    o con la partita rinviata che hanno preso 0 perché Out o squalificati: da controllare a fine giornata."""
+    out = []
+    for r in c["risultati"]:
+        for team, sq in ((r["casa"], r["sc"]), (r["trasferta"], r["st"])):
+            esce = [(sq["fadd"]["esce"], "titolare, sostituito con la FADD")] if sq.get("fadd") else []
+            for x, dove in ([(t, "titolare") for t in sq["titolari"]] + esce
+                            + [(b, f"panchina {i}") for i, b in enumerate(sq["panchina"], 1)]):
+                if x.get("atleta") and x.get("fuori"):
+                    out.append({"team": team, "nome": x.get("nome") or x["atleta"], "dove": dove, "stato": x["fuori"]})
+    return out
+
+
+def testo_fuori(c: dict) -> list[str]:
+    import html
+    e = html.escape
+    ff = fuori_a_media(c)
+    if not ff:
+        return []
+    return ([f"📈 <b>Out a media</b> ({len(ff)}): schierati di squadre a media o rinviate, a 0 perché Out o squalificati"]
+            + [f"• {e(f['nome'])} ({e(config.nome(f['team']))}, {e(f['dove'])}): {e(f['stato'])}" for f in ff]
+            + [f"<i>Se uno non era Out: /set_valid_status GIOCATORE {c['giornata']['numero']}, poi 🔄 Ricalcola.</i>"])
 
 
 SCARTO_CLOSE = 10    # v7.29.0 (Luca, 25/11): partite finite entro 10 punti (supplementari compresi): un ricalcolo può cambiarle
@@ -287,10 +313,10 @@ def testo_breve(c: dict, versione: int = 1, link: str | None = None) -> str:
     g = c["giornata"]
     righe = [f"📊 <b>Giornata {g['numero']} calcolata</b>" + (f" (ricalcolo {versione - 1})" if versione > 1 else "")
              + f" · notti {g['dal']:%d/%m}–{g['al']:%d/%m}: <b>da convalidare</b>"]
-    for pezzo in (testo_zeri(c), testo_close(c)):
+    for pezzo in (testo_zeri(c), testo_fuori(c), testo_close(c)):
         if pezzo:
             righe += [""] + pezzo
-    if not testo_zeri(c) and not testo_close(c):
+    if not testo_zeri(c) and not testo_fuori(c) and not testo_close(c):
         righe += ["", "Niente 0 da controllare, nessuna partita close."]
     if c["avvisi"]:
         righe += ["", f"⚠️ {len(c['avvisi'])} {'avviso' if len(c['avvisi']) == 1 else 'avvisi'} nel dettaglio."]
@@ -320,7 +346,7 @@ def testo(c: dict, versione: int = 1) -> str:
         righe.append(riga)
     if c["avvisi"]:
         righe += ["", "⚠️ " + "\n⚠️ ".join(e(a) for a in c["avvisi"])]
-    for pezzo in (testo_zeri(c), testo_close(c)):        # v7.29.0: + le partite close
+    for pezzo in (testo_zeri(c), testo_fuori(c), testo_close(c)):   # v7.29.0: + le close; v8.25.0: + Out a media
         if pezzo:
             righe += [""] + pezzo
     righe += ["", f"Controlla il tab «{nome_tab(g, c.get('stagione'))}» del foglio di calcolo, poi convalida. "

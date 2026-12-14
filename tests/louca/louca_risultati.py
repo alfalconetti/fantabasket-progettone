@@ -300,6 +300,24 @@ ok(not R.titolari_a_zero({"risultati": [{**r, "sc": {**r["sc"], "titolari": [x f
 # v7.29.0 (Luca, 25/11): non chi avrebbe la FADD ma non ha un panchinaro del ruolo (già negli avvisi accanto al punteggio)
 _tz[1] = {**_tz[1], "fadd_senza_panchinaro": "Out"}
 ok(not R.titolari_a_zero(_cz) and "Titolari a 0" not in R.testo(_cz, 1), "0 da controllare: non chi è senza panchinaro del ruolo")
+# v8.25.0 (Luca, 14/12): gli schierati Out a media (titolari, panchinari, chi è uscito con la FADD) in una sezione loro
+_cf = _cpz.deepcopy(c)
+_sf = _cf["risultati"][0]["sc"]
+_sf["titolari"][2] = {**_sf["titolari"][2], "fp": 0.0, "come": "zero", "nome": "Tit Fuori", "fuori": "Out", "fadd": False}
+_sf["panchina"][0] = {**_sf["panchina"][0], "fp": 0.0, "come": "zero", "nome": "Pan Fuori", "fuori": "Suspension"}
+_sf["fadd"] = {"esce": {"atleta": "x9", "nome": "Esce Fuori", "fuori": "Out"}, "entra": {"atleta": "x8", "nome": "Entra"}, "motivo": "Out"}
+_ff = R.fuori_a_media(_cf)
+ok([(f["nome"], f["dove"], f["stato"]) for f in _ff if f["team"] == _cf["risultati"][0]["casa"]] == [("Tit Fuori", "titolare", "Out"), ("Esce Fuori", "titolare, sostituito con la FADD", "Out"),
+                                                       ("Pan Fuori", "panchina 1", "Suspension")], f"Out a media: titolari, chi esce con la FADD, panchina {_ff}")
+_ft = R.testo(_cf, 1)
+ok(f"Out a media</b> ({len(_ff)})" in _ft and "• Tit Fuori (" in _ft and "• Pan Fuori (" in _ft
+   and "Titolari a 0" not in _ft and "Out a media" in R.testo_breve(_cf), "proposta: sezione Out a media, non doppia nei titolari a 0\n" + _ft[-500:])
+for _r in _cf["risultati"]:
+    for _sq in (_r["sc"], _r["st"]):
+        _sq["fadd"] = None
+        for _x in _sq["titolari"] + _sq["panchina"]:
+            _x.pop("fuori", None)
+ok(not R.fuori_a_media(_cf) and "Out a media" not in R.testo(_cf, 1), "nessuno Out a media: nessuna sezione")
 _cl = _cpz.deepcopy(c)
 _cl["risultati"][0].update(punti_casa=100.0, punti_trasferta=90.0, supplementari=0)
 _cl["risultati"][1].update(punti_casa=100.0, punti_trasferta=89.875)

@@ -88,8 +88,9 @@ sul vecchio foglio: tutte le 141 righe del 17/01/2026 uguali al centesimo.
 - ha giocato → media matematica delle partite giocate nella giornata (uno 0 con 0 minuti non
   conta, uno 0 con dei minuti sì; lo stesso per la media della stagione);
 - non ha giocato, la sua squadra NBA non ha partite (squadre a media) o ha solo partite rinviate →
-  media della stagione, ma 0 se era indisponibile (stato diverso da Probable nello snapshot
-  che conta di ogni giorno della giornata); senza snapshot prende la media, con un avviso;
+  media della stagione, ma 0 se era fuori (Out o squalificato nello snapshot che conta di ogni
+  giorno della giornata; Day-To-Day, Questionable e Doubtful prendono la media, dalla v8.25.0);
+  senza snapshot prende la media, con un avviso;
 - non ha giocato e la sua squadra sì → 0.
 
 **Squadra** (`calcolo.punteggio_squadra`): somma dei 5 titolari, con la FADD: il primo panchinaro

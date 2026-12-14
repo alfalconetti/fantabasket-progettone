@@ -2,7 +2,7 @@
 
 > Progetto hobbistico: i bot che gestiscono una lega fantasy NBA tra amici (vedi `README.md`). Questo file è il quaderno di lavoro: stato, regole, decisioni e cose da fare.
 
-**Stato: v8.22.1a · bot aste v90 · loucabot v187 · IPanchinari v50 · klra v22 · QF Games v39** (12/12/2026)
+**Stato: v8.25.0 · bot aste v90 · loucabot v188 · IPanchinari v50 · klra v22 · QF Games v39** (14/12/2026)
 
 Il punto da cui ripartire in una sessione nuova: com'è fatto il progettone oggi, come si lavora, cosa è stato deciso e cosa resta da fare. Solo cose valide adesso; la storia versione per versione è nei CHANGELOG (`fantabasket-main/CHANGELOG.md`, `fantabasket-aste-beta/CHANGELOG.md`, `fantabasket-loucabot/CHANGELOG.md`, `fantabasket-ipanchinari/CHANGELOG.md`, `fantabasket-klra/CHANGELOG.md`, `fantabasket-giochi/CHANGELOG.md`). Le guide dei bot (`docs/guida_gm.md`, `guida_admin.md`, `guida_dev.md` di ognuno) e `docs/RECOVERY.md` sono il riferimento di dettaglio.
 
@@ -256,6 +256,7 @@ Rivista l'11/12/2026 (v8.19.2) voce per voce sul codice e sui changelog: qui sol
 - Una stagione intera di prova.
 
 **Idee aperte, senza data**
+- **Mutation testing** (Luca, 12/12): fatto su `shared/cap.py` (dal 53% al 91%, i 4 rimasti sono equivalenti) e `calcolo.py` (dal 55% al 97%, i rimasti equivalenti) con le prove nuove della v8.24.0; lo strumento e come è stato eseguito in `strumenti/mutanti/` (v8.25.0, non gira a ogni rilascio); da fare quote, schedine, Totofantabasket, playoff e lottery (qualche ora di calcolo l'una).
 - **Bot aste più simile agli altri** (Luca, 08/12; idea, da discutere dopo la v8.7.0): immagini anche lì (per esempio il riepilogo delle aste), come le card degli altri bot; e forse il momento per il «rich text» nei messaggi (Luca, 10/12: sono i **Rich Messages** della Bot API 10.1, giugno 2026: titoli, tabelle, blocchi; python-telegram-bot 22.8 arriva alla 10.0, quindi `bot.do_api_request("sendRichMessage")`: `shared/rich.py` dalla v8.11.0, usato dal dump degli spareggi, con ripiego in HTML).
 - **Gioco giornaliero di QF Games** (Luca, 07/12; idea, da pensare meglio): un gioco uguale per tutti ogni giorno, da fare in privato col bot, col risultato condiviso nel gruppo (tipo Poeltl: indovinare il giocatore NBA del giorno con indizi a ogni tentativo — squadra, conference, ruolo, altezza, età, numero di maglia — più vicino/lontano). Da decidere: quale gioco, quanti tentativi, cosa si condivide (stile Wordle, senza spoiler), classifica e serie di giorni.
 - **Strength of schedule** (Luca, 07/11, da definire meglio con lui): quanto sono forti gli avversari delle giornate future «in base a ciò che si sa». Attenzione: il punteggio di giornata è la media delle partite, non la somma. Per le giornate già giocate c'è `/fortuna_calendario` su loucabot (v7.45.0; da riga di comando `strumenti/fortuna_calendario.py`, v7.44.4): la stagione rigiocata con migliaia di calendari dello schema del sorteggio.

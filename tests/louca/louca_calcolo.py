@@ -116,7 +116,7 @@ ok(P["1"]["fp"] == 30 and P["1"]["come"] == "partite", "due partite nella giorna
 ok(P["2"]["fp"] == 10, "una partita: i suoi fantapunti")
 ok(P["3"]["fp"] == 0 and P["3"]["come"] == "zero", "la sua squadra gioca, lui no (DNP): 0")
 ok(P["4"]["fp"] == 24 and P["4"]["come"] == "media", "squadra a media (MIA), disponibile (Probable): media della stagione")
-ok(P["5"]["fp"] == 0 and "indisponibile" in P["5"]["nota"], "squadra a media ma infortunato in tutti i giorni: 0, niente media")
+ok(P["5"]["fp"] == 0 and "niente media" in P["5"]["nota"] and P["5"].get("fuori"), "squadra a media ma Out in tutti i giorni: 0, niente media")
 ok(P["6"]["fp"] == 18 and "rinviata" in P["6"]["nota"], "solo partita rinviata: media della stagione")
 ok(P["ignoto"]["fp"] == 0 and "sconosciuta" in P["ignoto"]["nota"], "giocatore mai visto: 0")
 db.q("DELETE FROM nba_infortuni WHERE giorno = '2026-11-03'")
