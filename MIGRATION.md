@@ -2,7 +2,7 @@
 
 > Progetto hobbistico: i bot che gestiscono una lega fantasy NBA tra amici (vedi `README.md`). Questo file è il quaderno di lavoro: stato, regole, decisioni e cose da fare.
 
-**Stato: v8.28.0 · bot aste v90 · loucabot v188 · IPanchinari v50 · klra v22 · QF Games v42** (15/12/2026)
+**Stato: v8.30.0 · bot aste v91 · loucabot v190 · IPanchinari v51 · klra v23 · QF Games v43** (15/12/2026)
 
 Il punto da cui ripartire in una sessione nuova: com'è fatto il progettone oggi, come si lavora, cosa è stato deciso e cosa resta da fare. Solo cose valide adesso; la storia versione per versione è nei CHANGELOG (`fantabasket-main/CHANGELOG.md`, `fantabasket-aste-beta/CHANGELOG.md`, `fantabasket-loucabot/CHANGELOG.md`, `fantabasket-ipanchinari/CHANGELOG.md`, `fantabasket-klra/CHANGELOG.md`, `fantabasket-giochi/CHANGELOG.md`). Le guide dei bot (`docs/guida_gm.md`, `guida_admin.md`, `guida_dev.md` di ognuno) e `docs/RECOVERY.md` sono il riferimento di dettaglio.
 
@@ -196,6 +196,7 @@ README e CHANGELOG in `fantabasket-klra/`. Il frontend è quello di loucabot (st
 
 ## 9b. Dettagli tecnici e lezioni imparate
 
+- **Rete verso Telegram** (v8.29.0, Luca 15/12): tutti i bot costruiscono l'applicazione con `shared/rete_telegram.costruttore`: il trasporto httpx riprova fino a 3 volte gli errori di **connessione** (lì la richiesta non è partita: niente doppioni), tempi più larghi (connessione 10 s, lettura e scrittura 20, foto 60). `con_riprova` per gli invii che contano (le immagini di QF Games): dopo un RetryAfter aspetta (fino a 60 s), dopo un errore di connessione riprova; mai dopo un timeout di lettura o un errore a invio fatto (il messaggio potrebbe essere arrivato). Gli altri errori di rete restano al gestore comune (`dev_comune.error_handler`: riga sul canale log).
 - **Menu dei comandi** (v6.7.8): ogni bot registra anche `BotCommandScopeAllChatAdministrators` (stesso menu dei gruppi), se no chi è amministratore di un gruppo può non vedere i comandi; nel gruppo admin solo comandi che lì funzionano (quelli solo privati fuori, e se li scrivi il bot lo dice). Per ogni comando nuovo: in quali menu va, e se funziona nei gruppi.
 - **Bottoni a risposta unica** (Luca, 30/10): un bottone che chiede una sola risposta (convalida, ricalcola, ✅/❌ Yahoo, approva/rifiuta) sparisce appena premuto e il messaggio dice l'esito e chi; resta solo il passo dopo, se c'è (es. Ricalcola), che a sua volta sparisce. Vale per ogni bottone nuovo.
 

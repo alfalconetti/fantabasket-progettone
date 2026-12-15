@@ -202,3 +202,8 @@
 ## v42 (2026-12-15, progettone v8.28.0)
 
 - **`/dev_fantasoldi`** (Luca, 15/12: «il Dev può anche aggiungere soldi», anche a tutti): `/dev_fantasoldi SQUADRA [NOME] IMPORTO [motivo]` o `/dev_fantasoldi tutti IMPORTO [motivo]`, solo il Dev, in privato; negativo per togliere. Conta come una ricarica: nel saldo, non nel guadagno delle classifiche. Conferma col saldo nuovo, canale log, messaggio in privato alla persona (o a tutti).
+
+## v43 (2026-12-15, progettone v8.29.0)
+
+- **Rete verso Telegram** (`shared/rete_telegram.py`, Luca 15/12): il bot usa `rete_telegram.costruttore`, che riprova da solo fino a 3 volte gli errori di connessione (`httpx.ConnectError`, la richiesta non è mai partita: niente doppioni) e allarga i tempi (connessione 10 s, lettura e scrittura 20, foto 60). Timeout di lettura ed errori dopo l'invio non si riprovano, perché il messaggio potrebbe essere già arrivato.
+- **Immagini che non si perdono** (dopo un `httpx.ConnectError` che ha fatto arrivare `/admin_giocate` come testo, 15/12): `grafiche.foto` e `grafiche.modifica` passano per `rete_telegram.con_riprova`: dopo un errore di connessione rimasto anche dopo i tentativi del trasporto riprovano (2 e 4 secondi), dopo un RetryAfter di Telegram aspettano quanto dice lui (fino a 60 secondi); solo se non va il testo di prima.

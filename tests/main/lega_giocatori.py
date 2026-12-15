@@ -136,6 +136,26 @@ ok(nomi("infortunati:no") == ["Elenco Centro Firmato", "Elenco Jokić Accento", 
    "infortunati:no")
 ok(nomi("ordina:costo")[:2] == ["Elenco Centro Firmato", "Elenco Jokić Accento"], "ordina:costo")
 ok(nomi("ordina:ultime5")[0] == "Elenco Centro Firmato", "ordina:ultime5 (chi non ne ha 5: la media)")
+# v8.30.0 (Luca, 15/12): ultime:N (le partite giocate, le assenze non pesano), media_ultime:, ordina:ultime; N al massimo
+# le partite di chi ne ha giocate di più (qui 7)
+ok(riga("ultime:6", "Elenco Centro Firmato")["sotto_media2"] == "ult. 6: 36,67" and riga("ultime:2", "Elenco Guardia Fa")["sotto_media2"] == "ult. 2: 31,50"
+   and riga("ultime:3", "Elenco Guardia Fa")["sotto_media2"] == "", "ultime:N: la media delle ultime N; chi ne ha N o meno no")
+_r20 = EG.risposta("ultime:20")
+ok(all(x["sotto_media2"] == "" for p in _r20["pagine"] for x in p["righe"]) and "ultime 7 (il massimo di partite finora)" in _r20["didascalia"]
+   and "| Ult. 7 |" in _r20["md"], "ultime:20 con al massimo 7 partite giocate: si usa 7, e lo dice")
+ok(nomi("ultime:5 media_ultime:35+") == ["Elenco Centro Firmato"] and nomi("ultime:2 mu:31+") == ["Elenco Centro Firmato", "Elenco Guardia Fa"],
+   "media_ultime: sulla media delle ultime N")
+ok(nomi("ultime:5 media_ultime:31-31") == ["Elenco Guardia Fa"], "media_ultime: chi non ha N partite usa la media (Guardia, 3 partite: 31)")
+ok(nomi("ultime:2 ordina:ultime")[:2] == ["Elenco Centro Firmato", "Elenco Guardia Fa"] and nomi("ordina:ultime+")[-1] == "Elenco Centro Firmato",
+   "ordina:ultime, anche crescente")
+ok("ultime 6" in _dsc("ultime:6") and "media ult. ≥ 30" in _dsc("ultime:6 media_ultime:30+") and "per ultime 6" in _dsc("ultime:6 ordina:ultime")
+   and "ignorato" in EG.descrizione(EG.leggi("ultime:6 anno:2025", int(S)), int(S)), "nell'intestazione; con anno: ignorato")
+for _t in ("ultime:0", "ultime:x", "media_ultime:abc"):
+    try:
+        EG.leggi(_t, int(S)); ok(False, f"{_t}: errore")
+    except EG.Errore:
+        ok(True, f"{_t}: errore")
+ok("| Ult. 5 |" in EG.risposta("")["md"] and riga("", "Elenco Centro Firmato")["sotto_media2"] == "ult. 5: 40,00", "senza ultime: le ultime 5 come prima")
 _n = lambda t: [x["nome"] for p in EG.risposta(t).get("pagine", []) for x in p["righe"]]
 ok(_n("nome:jokic") == ["Elenco Jokić Accento"], "regex: accenti indifferenti")
 ok(_n("nome:^ELENCO.*panchina$") == ["Elenco Fa Panchina"], "regex: maiuscole indifferenti")

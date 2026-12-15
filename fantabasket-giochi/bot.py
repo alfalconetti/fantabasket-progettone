@@ -8,7 +8,9 @@ import os
 from datetime import timedelta
 
 from telegram import Update
-from telegram.ext import ApplicationBuilder
+from telegram.ext import ApplicationBuilder  # noqa: F401
+
+from shared import rete_telegram  # v8.29.0: errori di connessione riprovati, tempi più larghi
 
 import config
 import db
@@ -65,7 +67,7 @@ def main():
     from shared import lettura as L
     L.usa(lambda sql, params=None, one=False, many=False: db.q(sql, params, one=one, many=many))
     import handlers
-    app = ApplicationBuilder().token(_token()).post_init(post_init).build()
+    app = rete_telegram.costruttore(_token()).post_init(post_init).build()
     from shared import solo_lega                  # solo i GM della lega (in privato) e i gruppi della lega
     solo_lega.installa(app, bot="giochi")         # v8.8.0: anche gli ospiti
     from telegram.ext import TypeHandler

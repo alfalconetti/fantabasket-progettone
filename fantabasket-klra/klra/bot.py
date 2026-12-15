@@ -8,7 +8,9 @@ import os
 import re
 from zoneinfo import ZoneInfo
 
-from telegram.ext import ApplicationBuilder
+from telegram.ext import ApplicationBuilder  # noqa: F401
+
+from shared import rete_telegram  # v8.29.0: errori di connessione riprovati, tempi più larghi
 
 import config
 from klra import basi, motore
@@ -83,7 +85,7 @@ def main():
     motore.installa()
     # la cache fatta con un motore vecchio non serve più (VERSIONE_MOTORE)
     basi.q("DELETE FROM klra_risultati WHERE firma NOT LIKE %s", ("%:" + motore.VERSIONE_MOTORE,))
-    app = ApplicationBuilder().token(_token()).post_init(post_init).build()
+    app = rete_telegram.costruttore(_token()).post_init(post_init).build()
     from shared import solo_lega
     solo_lega.installa(app)
     from shared import solo_gruppo_admin

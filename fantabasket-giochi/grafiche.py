@@ -37,8 +37,10 @@ async def foto(bot, chat_id, tpl: str, dati: dict | None, nome: str, caption: st
         return None
     try:
         png = await asyncio.to_thread(compila, tpl, dati)
-        return await bot.send_photo(chat_id=chat_id, photo=_file(png, nome), caption=caption,
-                                    parse_mode="HTML" if caption else None, reply_markup=reply_markup)
+        from shared import rete_telegram                  # v8.29.0: dopo un errore di connessione o un RetryAfter riprova
+        return await rete_telegram.con_riprova(lambda: bot.send_photo(
+            chat_id=chat_id, photo=_file(png, nome), caption=caption, parse_mode="HTML" if caption else None,
+            reply_markup=reply_markup), nome=nome)
     except Exception as err:
         logger.warning("Grafica %s: %s", nome, err)
         return None
@@ -49,9 +51,11 @@ async def modifica(bot, chat_id, msg_id, tpl: str, dati: dict, nome: str, captio
     from telegram import InputMediaPhoto
     try:
         png = await asyncio.to_thread(compila, tpl, dati)
-        await bot.edit_message_media(chat_id=chat_id, message_id=msg_id,
-                                     media=InputMediaPhoto(_file(png, nome), caption=caption, parse_mode="HTML" if caption else None),
-                                     reply_markup=reply_markup)
+        from shared import rete_telegram
+        await rete_telegram.con_riprova(lambda: bot.edit_message_media(
+            chat_id=chat_id, message_id=msg_id, media=InputMediaPhoto(_file(png, nome), caption=caption,
+                                                                      parse_mode="HTML" if caption else None),
+            reply_markup=reply_markup), nome=nome)
         return True
     except Exception as err:
         if "not modified" in str(err):

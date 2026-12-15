@@ -8,6 +8,7 @@ import signal
 import traceback
 
 from telegram import Update
+from shared import rete_telegram  # v8.29.0: errori di connessione riprovati, tempi più larghi
 from telegram.ext import ApplicationBuilder, TypeHandler, CommandHandler, ContextTypes
 
 import database as db
@@ -363,7 +364,7 @@ def main():
     logger.info("DB inizializzato e migrato.")
 
     token = _read_secret("BOT_TOKEN_FILE")
-    app   = ApplicationBuilder().token(token).post_stop(post_stop).post_init(post_init).post_shutdown(backup_shutdown).build()
+    app   = rete_telegram.costruttore(token).post_stop(post_stop).post_init(post_init).post_shutdown(backup_shutdown).build()
 
     # comandi admin e dev solo in privato e nel gruppo admin (Luca, 31/10): prima di tutto il resto
     # solo per la lega (Luca, 31/10): GM, admin e dev in privato, solo i gruppi e i canali della lega

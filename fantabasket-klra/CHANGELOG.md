@@ -102,3 +102,7 @@
 ## v22 (2026-12-07, progettone v8.5.1)
 
 - Come loucabot v178: le medie delle viste e delle classifiche esatte; i totali di squadra e l'esito della partita sono la somma esatta (come loucabot v170), la media di Basketball-Reference com'è, non più all'ottavo.
+
+## v23 (2026-12-15, progettone v8.29.0)
+
+- **Rete verso Telegram** (`shared/rete_telegram.py`, Luca 15/12): il bot usa `rete_telegram.costruttore`, che riprova da solo fino a 3 volte gli errori di connessione (`httpx.ConnectError`, la richiesta non è mai partita: niente doppioni) e allarga i tempi (connessione 10 s, lettura e scrittura 20, foto 60). Timeout di lettura ed errori dopo l'invio non si riprovano, perché il messaggio potrebbe essere già arrivato.

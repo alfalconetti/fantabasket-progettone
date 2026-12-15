@@ -747,3 +747,7 @@ Niente cambia per chi usa il bot: codice spostato senza modifiche.
 ## v90 (2026-12-08, progettone v8.9.0)
 
 - Il menu da admin si aggiorna una volta al giorno (alle 5:17) e all'avvio: chi il dev fa admin dal bot principale trova i comandi da admin, chi non lo è più torna al menu dei GM (`shared/menu_admin`). I permessi valgono subito.
+
+## v91 (2026-12-15, progettone v8.29.0)
+
+- **Rete verso Telegram** (`shared/rete_telegram.py`, Luca 15/12): il bot usa `rete_telegram.costruttore`, che riprova da solo fino a 3 volte gli errori di connessione (`httpx.ConnectError`, la richiesta non è mai partita: niente doppioni) e allarga i tempi (connessione 10 s, lettura e scrittura 20, foto 60). Timeout di lettura ed errori dopo l'invio non si riprovano, perché il messaggio potrebbe essere già arrivato.

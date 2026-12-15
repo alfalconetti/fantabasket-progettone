@@ -2878,3 +2878,18 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 ## v8.28.0 (2026-12-15)
 
 - **QF Games v42, `/dev_fantasoldi`** (Luca 15/12): il Dev dà o toglie fantasoldi a una persona o a tutti, con un motivo; conta come una ricarica (non nel guadagno delle classifiche); la persona lo sa in privato, il canale log anche.
+
+## v8.29.0 (2026-12-15)
+
+- **Rete verso Telegram più robusta, in tutti i bot** (`shared/rete_telegram.py`, Luca 15/12: «se gestiamo al meglio gli httpx error e i timeout sarebbe top»): gli errori di connessione (`httpx.ConnectError`) si riprovano da soli fino a 3 volte, perché la richiesta non è partita e non ci sono doppioni; tempi più larghi (connessione 10 s, lettura e scrittura 20, foto 60). Timeout di lettura ed errori dopo l'invio non si riprovano, per non mandare due volte lo stesso messaggio. In QF Games le immagini (`grafiche.foto` e `modifica`) riprovano anche dopo un RetryAfter di Telegram e dopo errori di connessione ostinati, prima di ripiegare sul testo (bot aste v91, loucabot v189, IPanchinari v51, klra v23, QF Games v43).
+
+## v8.30.0 (2026-12-15)
+
+- **`/giocatori`, la media delle ultime N partite** (loucabot v190, anche nel bot principale in privato; Luca 15/12): `ultime:N` sceglie quante partite (prima sempre 5; le partite saltate non contano), `media_ultime:` filtra su quella media, `ordina:ultime` ordina per quella.
+
+📣 Per i GM:
+> 🔎 **/giocatori: la media delle ultime partite la scegli tu**
+> • `ultime:10` mostra la media delle ultime 10 partite giocate (al posto delle ultime 5); le partite saltate non contano
+> • `media_ultime:25+` tiene chi in quelle partite ha fatto almeno 25 di media
+> • `ordina:ultime` mette in cima chi è più in forma
+> Es. `/giocatori fa C ultime:10 media_ultime:25+ ordina:ultime`

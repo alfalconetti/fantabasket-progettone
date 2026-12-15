@@ -6,6 +6,7 @@ import traceback
 from datetime import datetime, timezone, timedelta
 
 from telegram import Update
+from shared import rete_telegram  # v8.29.0: errori di connessione riprovati, tempi più larghi
 from telegram.ext import ApplicationBuilder, ContextTypes, CommandHandler
 
 import database as db
@@ -215,7 +216,7 @@ def main():
     import pg_client
     pg_client.init_pg()
 
-    app = ApplicationBuilder().token(TOKEN).build()
+    app = rete_telegram.costruttore(TOKEN).build()
     # comandi admin e dev solo in privato e nel gruppo admin (Luca, 31/10): prima di tutto il resto
     # solo per la lega (Luca, 31/10): GM, admin e dev in privato, solo i gruppi e i canali della lega
     from shared import solo_lega

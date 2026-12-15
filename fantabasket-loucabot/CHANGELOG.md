@@ -891,3 +891,11 @@ Il calcolo dei fantapunti.
 
 - **Media solo per chi non è Out** (Luca, 14/12: «indisponibili» nel regolamento vuol dire Out): a media o con la partita rinviata prende 0 solo chi è Out o Suspension in tutti i giorni della giornata (`calcolo.fuori`), anche quando lo decide un admin con `/set_valid_status`; Day-To-Day, Questionable e Doubtful prendono la media. La FADD resta con qualunque stato diverso da Probable (`calcolo.indisponibile`).
 - **Proposta agli admin, «📈 Out a media»** (`risultati.fuori_a_media`): titolari, panchinari e chi è uscito con la FADD a 0 perché Out in una squadra a media o rinviata, con lo stato e il posto; non più doppi nei «Titolari a 0 senza FADD».
+
+## v189 (2026-12-15, progettone v8.29.0)
+
+- **Rete verso Telegram** (`shared/rete_telegram.py`, Luca 15/12): il bot usa `rete_telegram.costruttore`, che riprova da solo fino a 3 volte gli errori di connessione (`httpx.ConnectError`, la richiesta non è mai partita: niente doppioni) e allarga i tempi (connessione 10 s, lettura e scrittura 20, foto 60). Timeout di lettura ed errori dopo l'invio non si riprovano, perché il messaggio potrebbe essere già arrivato.
+
+## v190 (2026-12-15, progettone v8.30.0)
+
+- **`/giocatori`, le ultime N partite** (Luca, 15/12: «media ultime x dove decido x partite»): `ultime:N` mette sotto la media la media delle ultime N partite giocate (le assenze non pesano, come le ultime 5 di prima), con N al massimo le partite di chi ne ha giocate di più finora; `media_ultime:25+` filtra su quella media (chi non ne ha abbastanza: la sua media), `ordina:ultime` ordina per quella (`ordina:ultime5` vale ancora). Senza `ultime:` le ultime 5 come prima. Codice in `shared/elenco_giocatori.py`: vale anche per `/giocatori` del bot principale in privato.

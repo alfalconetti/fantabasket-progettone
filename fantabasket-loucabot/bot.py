@@ -9,7 +9,9 @@ from datetime import date, datetime, time as dtime, timedelta
 from zoneinfo import ZoneInfo
 
 from telegram import Update
-from telegram.ext import ApplicationBuilder
+from telegram.ext import ApplicationBuilder  # noqa: F401
+
+from shared import rete_telegram  # v8.29.0: errori di connessione riprovati, tempi più larghi
 
 import config
 from shared import regole
@@ -79,7 +81,7 @@ def main():
     archivio_calcolo.migra()
     import quote                                    # v8.13.0: il banco delle quote delle Fantaschedine
     quote.migra()
-    app = ApplicationBuilder().token(_token()).post_init(post_init).build()
+    app = rete_telegram.costruttore(_token()).post_init(post_init).build()
     # comandi admin e dev solo in privato e nel gruppo admin (Luca, 31/10): prima di tutto il resto
     # solo per la lega (Luca, 31/10): GM, admin e dev in privato, solo i gruppi e i canali della lega
     from shared import solo_lega

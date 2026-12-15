@@ -20,7 +20,12 @@ Filtri, in qualsiasi ordine (`/giocatori aiuto` li elenca):
   draft (v7.52.0, Luca 06/12): valgono per rookie, diritti e chi ha già il contratto normale (`rookie` resta solo
   il contratto rookie); nell'immagine anche i minuti a partita, il draft e 👁 per chi è nella tua watchlist (in privato);
 - `top:N`, `min_g:N`, `costo:<10` / `costo:5-10`, `anni:1` / `anni:>=2`, `infortunati:no|si`,
-  `ordina:media|costo|partite|ultime5|minuti|nome`, con `+` in fondo crescente e `-` decrescente (il default; v7.42.0).
+  `ordina:media|costo|partite|ultime|minuti|nome` (`ultime5` vale ancora), con `+` in fondo crescente e `-` decrescente
+  (il default; v7.42.0).
+- `ultime:N` (v8.30.0, Luca 15/12): la media delle ultime N partite giocate da lui (le assenze non pesano) al posto
+  delle ultime 5; N al massimo le partite di chi ne ha giocate di più finora (di più si abbassa); chi ne ha N o meno
+  non ce l'ha («—»). `media_ultime:25+` filtra su quella media (chi non ce l'ha: la media normale), come `media:`.
+  Solo nella stagione in corso (con `anno:` non ci sono le singole partite).
 Senza `anno:` ci sono i firmati e i diritti sempre e i FA con la regola della lista FA (v7.9.6: chi ha giocato
 nella stagione in corso o, fino allo switch del 70% dei firmati, in quella prima; shared/lista_fa.py); con `anno:` solo chi ha giocato quella
 stagione (il contratto è sempre quello di oggi). La risposta (v7.5.0, Luca 10/11): un'immagine sul viola di Yahoo
@@ -42,9 +47,9 @@ logger = logging.getLogger(__name__)
 RUOLI = ("PG", "SG", "SF", "PF", "C")
 GRUPPI = {"G": ("PG", "SG"), "F": ("SF", "PF")}
 STATI = ("fa", "firmati", "diritti", "tutti")
-ORDINI = ("media", "costo", "partite", "ultime5", "minuti", "nome")
+ORDINI = ("media", "costo", "partite", "ultime", "ultime5", "minuti", "nome")
 TIPI = (2, 5)                    # regular season e play-in, come /player
-ULTIME = 5
+ULTIME = 5                       # le ultime N partite, se non si scrive ultime:N (v8.30.0)
 PER_IMMAGINE = 25                # giocatori in un'immagine
 MAX_IMMAGINI = 10                # un album di Telegram: oltre, i giocatori sono solo nel file
 MAX_REGEX = 100
@@ -65,7 +70,9 @@ AIUTO = ("<b>/giocatori</b> [filtri] — cerca tra i giocatori; i filtri si comb
          "<code>draft:2025</code> · <code>draft:2024+</code> · <code>draft:2023-</code> — l'anno del draft (rookie, diritti e chi ha già "
          "il contratto normale)\n"
          "• <code>top:20</code> · <code>min_g:10</code> · <code>costo:&lt;10</code> · <code>costo:5-10</code> · <code>anni:1</code> · <code>infortunati:no</code>\n"
-         "• <code>ordina:media</code> (o costo, partite, ultime5, minuti, nome), dal più alto; <code>ordina:costo+</code> dal più basso\n"
+         "• <code>ultime:10</code> — la media delle ultime 10 partite giocate (invece delle ultime 5) · "
+         "<code>media_ultime:25+</code> — filtra su quella media\n"
+         "• <code>ordina:media</code> (o costo, partite, ultime, minuti, nome), dal più alto; <code>ordina:costo+</code> dal più basso\n"
          "• <code>watch</code> — i giocatori della tua watchlist (solo in privato)\n"
          "• <code>-</code> davanti nega un filtro: <code>-C</code>, <code>-nba:LAL</code>, <code>-firmati</code>\n"
          "• <code>|</code> (o <code>oppure</code>) separa gruppi alternativi: <code>C fa | PF diritti</code>\n"
@@ -162,7 +169,7 @@ def leggi(testo: str, oggi: int) -> dict:
         parti = shlex.split(testo or "")
     except ValueError:                                  # virgolette non chiuse
         parti = (testo or "").split()
-    glob = {"anno": oggi, "top": None, "ordina": "media", "verso": "", "aiuto": False}
+    glob = {"anno": oggi, "top": None, "ordina": "media", "verso": "", "aiuto": False, "ultime": None}
     blocchi, cur = [], []
     for p in parti:
         if p in ("|", "||") or p.lower() == "oppure":
@@ -191,12 +198,12 @@ def _vuoto() -> dict:
     # diversi in «e» (v7.5.2, Luca 10/11); un insieme vuoto = nessun filtro
     return {"ruoli": set(), "stato": set(), "nba": set(), "squadra": [], "ruolo_squadra": set(), "regex": None,
             "parole": [], "min_g": None, "costo": None, "anni": None, "infortunati": None, "watch": False, "rookie": False, "neg": [],
-            "media": [], "minuti": [], "pick": [], "draft": []}
+            "media": [], "minuti": [], "pick": [], "draft": [], "media_ultime": []}
 
 
 def _ha_condizioni(g: dict) -> bool:
     return any(g[k] for k in ("ruoli", "stato", "nba", "squadra", "ruolo_squadra", "regex", "parole", "min_g", "costo",
-                              "anni", "watch", "rookie", "media", "minuti", "pick", "draft")) or g["infortunati"] is not None
+                              "anni", "watch", "rookie", "media", "minuti", "pick", "draft", "media_ultime")) or g["infortunati"] is not None
 
 
 def _gruppo(parti: list[str], oggi: int, glob: dict) -> dict:
@@ -254,6 +261,13 @@ def _gruppo(parti: list[str], oggi: int, glob: dict) -> dict:
             glob["anno"] = int(m[1])
         elif k == "top":
             glob["top"] = _numero(k, v) or None
+        elif k in ("ultime", "ult"):                      # v8.30.0 (Luca, 15/12): le ultime N partite
+            n = _numero(k, v)
+            if n < 1:
+                raise Errore(f"«{p}»: almeno 1 partita.")
+            glob["ultime"] = n
+        elif k in ("media_ultime", "media_ult", "mu"):    # v8.30.0: la media delle ultime N
+            f["media_ultime"].append(_media(k, v, "media ult."))
         elif k in ("min_g", "ming", "partite"):
             f["min_g"] = _numero(k, v)
         elif k in ("costo", "importo"):
@@ -278,7 +292,7 @@ def _gruppo(parti: list[str], oggi: int, glob: dict) -> dict:
             w = w.rstrip("+-")
             if w not in ORDINI:
                 raise Errore(f"«{p}»: si ordina per {', '.join(ORDINI)}, con + (crescente) o - (decrescente) in fondo.")
-            glob["ordina"], glob["verso"] = w, verso
+            glob["ordina"], glob["verso"] = ("ultime" if w == "ultime5" else w), verso
         else:
             raise Errore(f"Filtro sconosciuto: «{k}:». /giocatori aiuto per l'elenco.")
     return f
@@ -292,7 +306,12 @@ def descrizione(f: dict, oggi: int) -> str:
         if t:
             pezzi.append(t)
     d = [" | ".join(pezzi)] if pezzi else []
-    o = f["ordina"] + (" crescente" if crescente(f) and f["ordina"] != "nome" else " Z-A" if not crescente(f) and f["ordina"] == "nome" else "")
+    if f.get("ultime"):
+        n = f.get("ultime_n") or f["ultime"]
+        d.append(f"ultime {n}" + (" (solo stagione in corso: ignorato)" if f["anno"] != oggi
+                                   else " (il massimo di partite finora)" if n < f["ultime"] else ""))
+    o = ("ultime " + str(f.get("ultime_n") or f.get("ultime") or ULTIME)) if f["ordina"] == "ultime" else f["ordina"]
+    o = o + (" crescente" if crescente(f) and f["ordina"] != "nome" else " Z-A" if not crescente(f) and f["ordina"] == "nome" else "")
     if f["top"]:
         d.append(f"top {f['top']} per {o}")
     elif o != "media":
@@ -330,6 +349,8 @@ def _descr_gruppo(f: dict) -> str:
         d.append(f"almeno {f['min_g']} G")
     if f.get("media"):
         d.append(" e ".join(t for _, t in f["media"]))
+    if f.get("media_ultime"):
+        d.append(" e ".join(t for _, t in f["media_ultime"]))
     if f.get("minuti"):
         d.append(" e ".join(t for _, t in f["minuti"]))
     if f.get("pick"):
@@ -401,21 +422,32 @@ def dati(anno: int, oggi: int) -> list[dict]:
         a, c = g["espn_id"], contr.get(g["id"])
         x = {"id": g["id"], "nome": g["nome_common"], "atleta": a, "nba": nba.get(a) if a else None, "pos": pos.get(g["id"], []),
              "inf": inf.get(a) if a else None, "contratto": c, "diritti": None if c else dir_.get(g["id"]),
-             "media": None, "g": 0, "ult5": None, "fonte": None, "minuti": None, "draft": draft.get(g["id"]),
+             "media": None, "g": 0, "ult": None, "fp": [], "fonte": None, "minuti": None, "draft": draft.get(g["id"]),
              "recente": bool(g.get("nome_bref") and g["nome_bref"].lower() in recenti)}
         if c:
             x["anni"] = int(c["anni_originali"]) - (oggi - int(c["stagione_firma"]))
         fp = espn.get(a) if a else None
         if fp:
-            x.update(media=sum(fp) / len(fp), g=len(fp), fonte="espn",
-                     ult5=sum(fp[-ULTIME:]) / ULTIME if len(fp) > ULTIME else None,
+            x.update(media=sum(fp) / len(fp), g=len(fp), fonte="espn", fp=fp,
                      minuti=round(sum(minuti[a]) / len(minuti[a]), 1))
         elif (anno != oggi or not a) and g.get("nome_bref") and (g["nome_bref"].lower() in bref):
             b = bref[g["nome_bref"].lower()]
             x.update(media=NU.fm_bref(b), g=int(b["g"] or 0), fonte="bref",
                      minuti=float(b["mp"]) if b.get("mp") is not None else None)
         out.append(x)
+    con_ultime(out, ULTIME)
     return out
+
+
+def con_ultime(righe: list[dict], n: int) -> int:
+    """v8.30.0 (Luca, 15/12): x["ult"] = la media delle ultime n partite giocate (le assenze non pesano: sono solo le
+    partite coi tabellini), None per chi ne ha n o meno (sarebbe la media). n al massimo le partite di chi ne ha
+    giocate di più finora. → l'n usato."""
+    n = max(1, min(int(n), max((len(x["fp"]) for x in righe if x.get("fp")), default=1)))
+    for x in righe:
+        fp = x.get("fp") or []
+        x["ult"] = sum(fp[-n:]) / n if len(fp) > n else None
+    return n
 
 
 def stato(x: dict) -> str:
@@ -472,6 +504,9 @@ def _passa(x: dict, f: dict, seguiti: set) -> bool:
             continue
         if f.get("media") and not (x["media"] is not None and all(fn(float(x["media"])) for fn, _ in f["media"])):
             continue
+        mu = x["ult"] if x.get("ult") is not None else x["media"]     # v8.30.0: chi non ha N partite, la media
+        if f.get("media_ultime") and not (mu is not None and all(fn(float(mu)) for fn, _ in f["media_ultime"])):
+            continue
         if f.get("minuti") and not (x.get("minuti") is not None and all(fn(float(x["minuti"])) for fn, _ in f["minuti"])):
             continue
         dr = x.get("draft")
@@ -494,7 +529,7 @@ def _ordina(out: list[dict], f: dict) -> list[dict]:
     valore = {"media": lambda x: x["media"],
               "costo": lambda x: float((x["contratto"] or {}).get("importo") or 0) if x["contratto"] else None,
               "partite": lambda x: x["g"],
-              "ultime5": lambda x: x["ult5"] if x["ult5"] is not None else x["media"],
+              "ultime": lambda x: x["ult"] if x["ult"] is not None else x["media"],
               "minuti": lambda x: x.get("minuti")}
     if f["ordina"] == "nome":
         out.sort(key=lambda x: x["nome"], reverse=not crescente(f))
@@ -561,7 +596,7 @@ def minuti_txt(x: dict) -> str:
     return f"{x['minuti']:.1f} min".replace(".", ",") if x.get("minuti") is not None else ""
 
 
-def riga_immagine(n: int, x: dict, seguiti: set | None = None) -> dict:
+def riga_immagine(n: int, x: dict, seguiti: set | None = None, ult_n: int = ULTIME) -> dict:
     """v7.52.0 (Luca, 06/12; mockup approvato): anche i minuti a partita, il draft del fantabasket e 👁 per chi è
     nella watchlist di chi chiede (solo in privato: `seguiti` vuoto nei gruppi)."""
     sotto = []
@@ -575,7 +610,7 @@ def riga_immagine(n: int, x: dict, seguiti: set | None = None) -> dict:
             "iniziali": "".join(p[0] for p in x["nome"].split()[:2]).upper(), "inf": x["inf"],
             "pos": ",".join(x["pos"]) or "posizioni non registrate", "dettagli": "", "nba": x["nba"] or "—",
             "media": media_txt(x), "sotto_media": " · ".join(sotto) or "non ha giocato",
-            "sotto_media2": f"ult. 5: {tp(x['ult5'])}" if x["ult5"] is not None else "",
+            "sotto_media2": f"ult. {ult_n}: {tp(x['ult'])}" if x["ult"] is not None else "",
             "stato": stato(x), "colore": _colore(tid) if tid else "#1B8A4B",
             "squadra": L.nome(tid) if x["contratto"] else f"diritti · {L.nome(tid)}" if tid else "FA",
             "contratto": contratto_breve(x) if x["contratto"] else "rookie non firmato" if tid else "libero",
@@ -599,7 +634,8 @@ def pagine_immagini(righe: list[dict], f: dict, oggi: int, seguiti: set | None =
         pezzo = usate[da:da + PER_IMMAGINE]
         out.append({"stagione": lbl(f["anno"]), "filtri": descrizione(f, oggi) or "tutti i giocatori", "tot": tot,
                     "da": da + 1, "a": da + len(pezzo), "pagina": p + 1, "pagine": pagine,
-                    "righe": [riga_immagine(da + i + 1, x, seguiti) for i, x in enumerate(pezzo)], "fonte": fonte(f, oggi)})
+                    "righe": [riga_immagine(da + i + 1, x, seguiti, f.get("ultime_n") or ULTIME) for i, x in enumerate(pezzo)],
+                    "fonte": fonte(f, oggi)})
     return out
 
 
@@ -617,12 +653,12 @@ def markdown(righe: list[dict], f: dict, oggi: int) -> str:
     cella = lambda s: str(s).replace("|", "\\|")
     d = descrizione(f, oggi)
     out = [f"# Giocatori · {lbl(f['anno'])}", "", f"Filtri: {d or 'nessuno'} · {len(righe)} giocatori", "",
-           "| # | Giocatore | NBA | Pos. | Media | G | Min | Ult. 5 | Fantabasket | Draft | Status |",
+           f"| # | Giocatore | NBA | Pos. | Media | G | Min | Ult. {f.get('ultime_n') or ULTIME} | Fantabasket | Draft | Status |",
            "|---|-----------|-----|------|-------|---|-----|--------|-------------|-------|--------|"]
     for i, x in enumerate(righe, 1):
         out.append("| " + " | ".join(cella(v) for v in (
             i, x["nome"], x["nba"] or "—", ",".join(x["pos"]) or "—", media_txt(x), x["g"] if x["media"] is not None else "—",
-            minuti_txt(x).replace(" min", "") or "—", tp(x["ult5"]) if x["ult5"] is not None else "—", situazione(x),
+            minuti_txt(x).replace(" min", "") or "—", tp(x["ult"]) if x["ult"] is not None else "—", situazione(x),
             draft_txt(x).replace("draft ", "") or "—", x["inf"] or "")) + " |")
     out += ["", fonte(f, oggi).replace(" · tutti i giocatori nel file .md", "") + "."]
     return "\n".join(out) + "\n"
@@ -682,7 +718,10 @@ def risposta(testo: str, uid: int | None = None, privato: bool = True) -> dict:
             seguiti = W.seguiti(uid)
         except Exception as err:
             logger.warning("/giocatori, watchlist per il 👁: %s", err)
-    righe = filtra(dati(f["anno"], oggi), f, oggi, seguiti)
+    tutti = dati(f["anno"], oggi)
+    if f["ultime"] and f["anno"] == oggi:              # v8.30.0: le ultime N invece delle ultime 5
+        f["ultime_n"] = con_ultime(tutti, f["ultime"])
+    righe = filtra(tutti, f, oggi, seguiti)
     d = descrizione(f, oggi)
     if not righe:
         return {"testo": f"🏀 <b>Giocatori</b> · {lbl(f['anno'])}" + (f" · {e(d)}" if d else "") + "\n\nNessun giocatore con questi filtri."
