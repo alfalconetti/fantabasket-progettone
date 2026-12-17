@@ -238,13 +238,24 @@ def dati(s: str, n: int, casa: str, trasferta: str, ora: datetime | None = None,
              "in corso" if iniziata else "da giocare")
     es = r["esito"]
     # lo status degli infortunati (Luca, 11/11): dall'ultimo report, solo finché la giornata si gioca
-    inf, giorno_inf = {}, None
+    inf, giorno_inf, inf_info, ultime_nba = {}, None, {}, {}
     if stato in ("da giocare", "in corso") and atleti:
         righe_inf = db.q(
-            "SELECT atleta, stato, giorno FROM nba_infortuni WHERE atleta = ANY(%s) AND preso = (SELECT MAX(preso) FROM nba_infortuni)",
-            (atleti,), many=True) or []
+            "SELECT atleta, stato, giorno, aggiornato, rientro FROM nba_infortuni WHERE atleta = ANY(%s) "
+            "AND preso = (SELECT MAX(preso) FROM nba_infortuni)", (atleti,), many=True) or []
         inf = {x["atleta"]: x["stato"] for x in righe_inf}
         giorno_inf = righe_inf[0]["giorno"] if righe_inf else None     # v7.51.0: gli Out saltano fino a questo giorno
+        # v8.32.0 (Luca, 16/12: «il report e lo status restano dal giorno prima»): per ogni Out quando ESPN l'ha
+        # aggiornato e il rientro previsto, e per ogni squadra NBA l'inizio della sua ultima partita
+        inf_info = {x["atleta"]: {"aggiornato": x.get("aggiornato"), "rientro": x.get("rientro")} for x in righe_inf}
+        try:
+            ultime_nba = {x["s"]: x["inizio"] for x in db.q(
+                """SELECT s, MAX(inizio) AS inizio FROM (SELECT casa AS s, inizio, stato FROM nba_partite UNION ALL
+                          SELECT trasferta, inizio, stato FROM nba_partite) p
+                   WHERE inizio <= %s AND stato NOT IN ('STATUS_POSTPONED', 'STATUS_CANCELED') GROUP BY s""",
+                (ora,), many=True) or []}
+        except Exception as err:
+            logger.warning("/xpartita, ultime partite NBA: %s", err)
     note: list[str] = []
     squadre_out = []
     supp = r["supplementari"]
@@ -352,7 +363,7 @@ def dati(s: str, n: int, casa: str, trasferta: str, ora: datetime | None = None,
     if proiezione:
         import xpartita
         xpartita.applica(out, s=s, n=n, giorni=giorni, partite_giorno=partite_giorno, tab=tab, inf=inf, c=c, r=r,
-                         bonus=c["bonus"], ora=ora, giorno_inf=giorno_inf)
+                         bonus=c["bonus"], ora=ora, giorno_inf=giorno_inf, inf_info=inf_info, ultime_nba=ultime_nba)
     for sq in out["squadre"]:                          # i campi di lavoro (atleta, ruolo…) non vanno al template
         for riga in sq["righe"]:
             for k in [k for k in riga if k.startswith("_")]:

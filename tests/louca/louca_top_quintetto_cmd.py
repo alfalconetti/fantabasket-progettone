@@ -41,6 +41,16 @@ for n, ruolo, fm, g, sq in GIOC:
     # la fantamedia la calcola il trigger dalle statistiche: con tutto a 0 tranne i punti, metà dei punti
     db.q("INSERT INTO bref_stats (timestamp, stagione, nome_bref, g, pts" + z, ("2026-11-15", str(int(S) + 1), n, g, 2))
     db.q("INSERT INTO bref_stats (timestamp, stagione, nome_bref, g, pts" + z, ("2026-11-21 08:00+00", str(int(S) + 1), n, g, 2 * fm))
+# v8.33.0: chi non gioca da tempo ha l'ultima riga bref vecchia (lo scraper salva solo quando cambia qualcosa):
+# Pf3 ha giocato 2 partite fino al 02/11 e basta; le partite di AAA si contano fino all'ultima rilevazione (20), non 2
+_a3 = "tqpf3"
+gid["Tq Pf3"] = db.q("INSERT INTO giocatori (nome_bref, nome_common, nome_norm, espn_id) VALUES ('Tq Pf3', 'Tq Pf3', 'tq pf3', %s) RETURNING id",
+                     (_a3,), one=True)["id"]
+db.q("INSERT INTO contratti (giocatore_id, team_id, importo, anni_originali, stagione_firma, tipo, attivo) "
+     "VALUES (%s, 'team01', 5, 2, %s, 'normale', TRUE)", (gid["Tq Pf3"], S))
+db.q("INSERT INTO cambi_ruolo (giocatore_id, team_id, ruolo_a, stagione, tipo) VALUES (%s, 'team01', 'PF', %s, 'iniziale')", (gid["Tq Pf3"], S))
+db.q("INSERT INTO nba_atleti (atleta, nome, squadra) VALUES (%s, 'Tq Pf3', 'AAA') ON CONFLICT (atleta) DO UPDATE SET squadra = 'AAA'", (_a3,))
+db.q("INSERT INTO bref_stats (timestamp, stagione, nome_bref, g, pts" + z, ("2026-11-02 08:00+00", str(int(S) + 1), "Tq Pf3", 2, 60))
 db.q("INSERT INTO nba_movimenti (atleta, giorno, da, a) VALUES ('tqsf1', '2026-11-11', 'AAA', 'BBB')")
 per = TQ.periodi("tqsf1", date(2026, 11, 1), date(2026, 11, 21))
 ok(per == [("BBB", date(2026, 11, 11), date(2026, 11, 21)), ("AAA", date(2026, 11, 1), date(2026, 11, 10))],
@@ -54,7 +64,10 @@ ok(r["SG"]["nome"] == "Tq Sg1" and r["SG"]["perc"] == 20, "20% esatto: entra")
 ok(r["SF"]["nome"] == "Tq Sf1" and r["SF"]["tot"] == 20 and r["SF"]["perc"] == 50 and r["SF"]["nba"] == "BBB",
    "dopo un trade: partite di tutte e due le squadre, nei suoi periodi")
 ok(r["PF"]["nome"] == "Tq Pf1" and r["C"]["nome"] == "" and r["C"]["media"] == "–", "il migliore del ruolo; ruolo senza nessuno: vuoto")
-ok([x["nome"] for x in d["esclusi"]] == ["Tq Pg2"] and d["esclusi"][0]["perc"] == 15, "esclusi: solo chi sarebbe entrato per media")
+_pf3 = next((x for x in d["esclusi"] if x["nome"] == "Tq Pf3"), None)
+ok(_pf3 and _pf3["gp"] == 2 and _pf3["tot"] == 20 and _pf3["perc"] == 10,
+   f"chi non gioca da tempo: partite della squadra fino all'ultima rilevazione, 2 su 20, escluso {_pf3}")
+ok([x["nome"] for x in d["esclusi"]] == ["Tq Pg2", "Tq Pf3"] and d["esclusi"][0]["perc"] == 15, "esclusi: solo chi sarebbe entrato per media")
 ok(d["somma"] == "95,50" and "21/11" in d["nota"], f"somma delle 4 medie e data della rilevazione ({d['somma']})")
 ok(TQ.immagine(d)[:4] == b"\x89PNG", "immagine")
 if _os.environ.get("TOPQ_PNG"):

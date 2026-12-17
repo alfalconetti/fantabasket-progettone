@@ -2893,3 +2893,29 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 > • `media_ultime:25+` tiene chi in quelle partite ha fatto almeno 25 di media
 > • `ordina:ultime` mette in cima chi è più in forma
 > Es. `/giocatori fa C ultime:10 media_ultime:25+ ordina:ultime`
+
+## v8.31.0 (2026-12-16)
+
+- **`/giocatori_build`, «🔥 Forma»** (loucabot v191, anche nel bot principale e in klra; Luca 16/12): le ultime N partite e la media in quelle si scelgono anche coi bottoni; in Ordina «Ultime N».
+
+📣 Per i GM:
+> 🔥 **/giocatori_build: c'è «Forma»**
+> • scegli quante partite (5, 10, 15, 20 o quelle che vuoi) e la media che devono avere fatto in quelle
+> • in «Ordina» c'è «Ultime N» per mettere in cima chi è più in forma
+
+## v8.32.0 (2026-12-16)
+
+- **/xpartita, gli Out col report giusto** (loucabot v192, Luca 16/12): un Out salta di sicuro solo la prossima partita se ESPN l'ha aggiornato dopo l'ultima partita della sua squadra (e quelle prima del rientro previsto); altrimenti è uno stato rimasto dalla sera prima e anche le partite di oggi le gioca con la probabilità di rientro. Anche nelle quote di Fantaschedine.
+
+📣 Per i GM:
+> 🔮 **/xpartita: gli Out più precisi**
+> • un Out salta di sicuro la prossima partita solo se il suo report è stato aggiornato dopo l'ultima partita della sua squadra (o se ESPN prevede che rientri più avanti)
+> • se il report è ancora quello della sera prima, la proiezione gli dà la probabilità di rientrare, in arancione
+
+## v8.33.0 (2026-12-17)
+
+- **`/top_quintetto`, percentuale di partite giuste per chi non gioca da tempo** (loucabot v193, anche nel bot principale; Luca 17/12): le partite della squadra NBA si contano fino all'ultima rilevazione di Basketball-Reference per tutti, non fino all'ultima partita del giocatore (Kawhi Leonard: «2 su 2» → 2 su 26, escluso).
+
+📣 Per i GM:
+> 🏀 **/top_quintetto corretto**
+> • chi non gioca da settimane non risulta più al 100% delle partite: ora la percentuale è sulle partite della sua squadra fino a oggi (es. Kawhi Leonard 2 su 26, sotto il 20% e fuori dal quintetto)

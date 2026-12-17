@@ -10,6 +10,10 @@ partite della sua squadra NBA. Nel bot principale e in loucabot, stesso codice e
   ogni periodo: quella dei roster ESPN di adesso, a ritroso coi movimenti (nba_movimenti); senza roster, quella
   dell'ultimo tabellino.
 - Esclusi: chi sarebbe entrato per media ma ha giocato meno della soglia.
+- v8.33.0 (Luca, 17/12: «2 su 2? non ha senso»): le partite della squadra si contano fino all'**ultima rilevazione
+  bref della stagione**, per tutti. Lo scraper salva una riga nuova solo quando cambiano partite o squadra, quindi
+  l'ultima riga di chi non gioca da tempo (Kawhi Leonard: 2 partite a ottobre) è vecchia, e contando fino a quella
+  le partite della sua squadra erano 2 invece di 26.
 """
 import html
 import json
@@ -68,13 +72,13 @@ def dati(team_id: str) -> dict:
                                          ORDER BY lower(nome_bref), timestamp DESC, id DESC""",
                                       (str(int(s) + 1),), many=True) or [])}
     inizio = (L.q("SELECT MIN(data_et) AS d FROM nba_partite WHERE stagione = %s AND tipo = ANY(%s)", (s, TIPI), one=True) or {}).get("d")
-    cand, quando = [], None
+    cand = []
+    quando = (L.q("SELECT MAX(timestamp) AS t FROM bref_stats WHERE stagione = %s", (str(int(s) + 1),), one=True) or {}).get("t")
+    al = quando.date() if hasattr(quando, "date") else quando        # v8.33.0: l'ultima rilevazione, uguale per tutti
     for g in gioc:
         b = bref.get((g.get("nome_bref") or "").lower())
-        if not b or not g.get("ruolo") or not inizio:
+        if not b or not g.get("ruolo") or not inizio or not al:
             continue
-        al = b["timestamp"].date() if hasattr(b["timestamp"], "date") else b["timestamp"]
-        quando = max(quando, b["timestamp"]) if quando else b["timestamp"]
         per = periodi(g["espn_id"], inizio, al) if g.get("espn_id") else []
         tot = partite_squadre(per, s)
         gp = int(b["g"] or 0)

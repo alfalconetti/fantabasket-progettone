@@ -33,7 +33,8 @@ come calcolo.esito (bonus casa, scarto, supplementari con la panchina in ordine,
 
 Out che rientrano e k (v7.51.0, Luca 03/12, dopo strumenti/calibra_probabilita.py: chi era Out alla vigilia poi ha
 giocato più di una volta su due, e /xpartita era troppo sicura; «non voglio numeri fissi magici ma numeri ricalcolati
-con metodo»). Chi è Out salta le partite fino al giorno del report; quelle dopo le gioca con la quota di rientro: a
+con metodo»). Chi è Out salta le partite fino al giorno del report (v8.32.0: solo la prossima, se la voce di ESPN è
+più nuova dell'ultima partita della sua squadra, e quelle prima del rientro previsto); le altre le gioca con la quota di rientro: a
 ogni giro o gioca (e niente FADD), o fa 0 e c'è la FADD prevista. La quota (`stime`) = dei titolari del fanta Out
 alla vigilia delle giornate convalidate, quanti hanno poi giocato almeno una partita della giornata, (rientrati + 1)
 / (Out + 2) (Laplace: con pochi casi resta vicina al 50%). k = la dispersione di (fantapunti − xFP) / deviazione delle
@@ -304,12 +305,22 @@ def _giocatore(riga: dict, x: dict | None, giorni: list, partite_giorno: dict, t
                bonus_out: float = 0.0, rientro: dict | None = None) -> dict:
     """{vere: [fp], attese: [(media, dev)], fuori, forse, quota} di un giocatore nella giornata; aggiunge gli xFP alle
     celle. Out con `rientro` ({quota, giorno} del report): le partite fino al giorno del report «out», quelle dopo in
-    `forse` (le gioca con la quota)."""
+    `forse` (le gioca con la quota).
+    v8.32.0 (Luca, 16/12: lo snapshot del mattino è ancora lo stato della sera prima): con la data della voce di ESPN
+    (`rientro["info"][atleta]["aggiornato"]`) salta di sicuro solo la prima partita da giocare, e solo se la voce è
+    stata aggiornata dopo l'inizio dell'ultima partita della sua squadra (`rientro["ultime"]`): è il report per la
+    prossima. Una voce più vecchia è uno stato rimasto: tutte con la quota. Col rientro previsto da ESPN, le partite
+    prima di quel giorno le salta di sicuro. Senza la data (snapshot di prima) come prima: fino al giorno del report."""
     a, sq = riga["_a"], riga["nba"]
     fuori = inf.get(a) in FUORI
     vere, attese, forse = [], [], []
     quota = (rientro or {}).get("quota") or 0.0
     giorno = (rientro or {}).get("giorno")
+    info = ((rientro or {}).get("info") or {}).get(a) or {}
+    agg, ritorno = info.get("aggiornato"), info.get("rientro")
+    ultima = ((rientro or {}).get("ultime") or {}).get(sq)
+    fresco = agg is not None and (ultima is None or agg > ultima)
+    prima_fatta = False
     for d, cella in zip(giorni, riga["celle"]):
         p = partite_giorno.get((sq, d)) if sq else None
         if not p or p["stato"] in SALTATE:
@@ -321,7 +332,12 @@ def _giocatore(riga: dict, x: dict | None, giorni: list, partite_giorno: dict, t
                 vere.append(float(t["fp"]))
             continue
         if fuori and rientro is not None and p["stato"] == "STATUS_SCHEDULED":
-            if giorno and d <= giorno or not quota or not x:
+            if agg is None:                               # snapshot senza la data di ESPN: come prima
+                certo = bool(giorno and d <= giorno)
+            else:
+                certo = bool(ritorno and d < ritorno) or (fresco and not prima_fatta)
+            prima_fatta = True
+            if certo or not quota or not x:
                 cella["out"] = True                       # la salta: è nel report di oggi
             else:
                 forse.append((x["mu"] + bonus_out, x["sd"]))
@@ -468,7 +484,8 @@ def _pct(x: float) -> int:
     return 1 if v == 0 and x > 0 else 99 if v == 100 and x < 1 else v
 
 
-def applica(d: dict, *, s, n, giorni, partite_giorno, tab, inf, c, r, bonus, ora, giorno_inf=None) -> None:
+def applica(d: dict, *, s, n, giorni, partite_giorno, tab, inf, c, r, bonus, ora, giorno_inf=None, inf_info=None,
+            ultime_nba=None) -> None:
     """Trasforma i dati di /partita in quelli di /xpartita. Giornata già calcolata o convalidata, o senza partite
     NBA da giocare: niente (d["proiezione"] resta assente)."""
     if d["stato"] in ("convalidata", "calcolata"):
@@ -492,7 +509,8 @@ def applica(d: dict, *, s, n, giorni, partite_giorno, tab, inf, c, r, bonus, ora
     except Exception as err:                               # le stime non devono mai fermare /xpartita
         logger.warning("/xpartita, quota di rientro e k: %s", err)
         st = None
-    rientro = {"quota": st["quota"], "giorno": giorno_inf} if st else None
+    rientro = ({"quota": st["quota"], "giorno": giorno_inf, "info": inf_info or {}, "ultime": ultime_nba or {}}
+               if st else None)
     k = st["k"] if st else 1.0
     sq_x = [squadra(sq, calc[i], c, giorni, partite_giorno, tab, inf, x, {**assenti, "b": b_out}, rientro)
             for i, sq in enumerate(d["squadre"])]
@@ -516,7 +534,8 @@ def applica(d: dict, *, s, n, giorni, partite_giorno, tab, inf, c, r, bonus, ora
                         "Punti effettivi attesi = la media delle sue partite della giornata, quelle giocate coi punti veri e "
                         "quelle da giocare con gli xFP.")
     if st and any(g.get("forse") for sx in sq_x for g in sx["tit"] + sx["pan"] + ((sx["se_gioca"] or {}).get("tit") or [])):
-        d["note"].insert(1, f"Out: salta le partite fino al giorno del report; quelle dopo le gioca con la probabilità in "
+        d["note"].insert(1, f"Out: salta di sicuro la prossima partita se ESPN l'ha aggiornato dopo l'ultima della sua squadra "
+                            f"(e quelle prima del rientro previsto); le altre le gioca con la probabilità in "
                             f"arancione ({round(st['quota'] * 100)}% = dei titolari Out alla vigilia nelle giornate passate, "
                             f"{st['rientrati']} su {st['out']} hanno poi giocato).")
     if assenti and b_out:

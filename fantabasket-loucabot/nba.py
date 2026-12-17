@@ -11,7 +11,7 @@ import asyncio
 
 import httpx                      # arriva con python-telegram-bot
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 logger = logging.getLogger(__name__)
@@ -249,6 +249,21 @@ async def scarica_tabellini(partite: list[str], scarica=None, pausa: float = 1.0
 
 # ── infortunati ────────────────────────────────────────────────────────────────
 
+def _quando(t) -> datetime | None:
+    """«2026-12-15T18:49Z» (la data della voce di ESPN) → datetime UTC; altro → None."""
+    try:
+        return datetime.fromisoformat(str(t).replace("Z", "+00:00")).astimezone(timezone.utc) if t else None
+    except ValueError:
+        return None
+
+
+def _giorno(t):
+    try:
+        return datetime.fromisoformat(str(t)[:10]).date() if t else None
+    except ValueError:
+        return None
+
+
 def leggi_infortuni(dati) -> list[dict]:
     """Ogni voce con un giocatore e uno stato, ovunque sia nella risposta (la struttura di ESPN
     cambia tra endpoint). L'id del giocatore viene dal campo id o dal link /id/NNN/."""
@@ -275,7 +290,9 @@ def leggi_infortuni(dati) -> list[dict]:
                     out.append({"atleta": str(aid), "nome": a.get("displayName") or "",
                                 "squadra": sigla(sq) if sq else None, "stato": x["status"],
                                 "dettaglio": " ".join(str(v) for v in (det.get("type"), det.get("detail"),
-                                                                        x.get("shortComment")) if v)[:300]})
+                                                                        x.get("shortComment")) if v)[:300],
+                                # v8.32.0: quando ESPN ha aggiornato la voce, e il rientro previsto se c'è
+                                "aggiornato": _quando(x.get("date")), "rientro": _giorno(det.get("returnDate"))})
             for k, v in x.items():
                 if k != "athlete":
                     visita(v, sq)

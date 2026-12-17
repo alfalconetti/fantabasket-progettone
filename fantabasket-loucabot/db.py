@@ -131,6 +131,9 @@ def migra():
         q("ALTER TABLE nba_infortuni DROP CONSTRAINT nba_infortuni_pkey")
         q("ALTER TABLE nba_infortuni ADD PRIMARY KEY (atleta, preso)")
     q("CREATE INDEX IF NOT EXISTS idx_nba_infortuni_giorno ON nba_infortuni (giorno, preso)")
+    # v8.32.0: quando ESPN ha aggiornato la voce (per capire a quale partita si riferisce l'Out) e il rientro previsto
+    q("ALTER TABLE nba_infortuni ADD COLUMN IF NOT EXISTS aggiornato TIMESTAMPTZ")
+    q("ALTER TABLE nba_infortuni ADD COLUMN IF NOT EXISTS rientro DATE")
     q("""CREATE TABLE IF NOT EXISTS lega_calcoli (
             stagione       TEXT NOT NULL,
             giornata       INT  NOT NULL,
@@ -442,9 +445,10 @@ def salva_infortuni(giorno, voci: list[dict]) -> None:
             r = cur.fetchone()
             preso = r["t"] if isinstance(r, dict) else r[0]
             for v in voci:
-                cur.execute("INSERT INTO nba_infortuni (giorno, atleta, nome, squadra, stato, dettaglio, preso) "
-                            "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
-                            (giorno, v["atleta"], v["nome"], v.get("squadra"), v["stato"], v.get("dettaglio"), preso))
+                cur.execute("INSERT INTO nba_infortuni (giorno, atleta, nome, squadra, stato, dettaglio, preso, aggiornato, rientro) "
+                            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                            (giorno, v["atleta"], v["nome"], v.get("squadra"), v["stato"], v.get("dettaglio"), preso,
+                             v.get("aggiornato"), v.get("rientro")))
 
 
 def snapshot_del_giorno(giorni: list) -> dict:

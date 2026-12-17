@@ -12,6 +12,10 @@ filtro dopo. Le parentesi non servono: «(A o B) e C» si scrive come «A C | B 
 Lo stato è in context.user_data["gb"] (di chi l'ha aperto: nei gruppi gli altri non lo toccano), i bottoni sono gb:…
 `gestori(esegui)`: il comando e i bottoni, che ogni bot registra; `esegui(update, context, testo)` fa la ricerca (di base risposta + manda di
 shared/elenco_giocatori; klra la fa nel contesto del sistema).
+
+v8.31.0 (Luca, 16/12: «e qui?», dopo `ultime:N` in /giocatori): «🔥 Forma» sceglie quante partite (`ultime:N`, vale
+per tutta la ricerca come anno e top: `st["ultime"]`) e porta alla media in quelle partite (`media_ultime:`, nel gruppo
+come Media); in «Ordina» «Ultime N» con l'N scelto.
 """
 import asyncio
 import html
@@ -34,12 +38,14 @@ NUMERI = {"media": ("Media", "media", (10, 15, 20, 25, 30, 35, 40), "due"),
           "anni": ("Anni di contratto rimasti (questa stagione compresa)", "anni", (), "anni"),
           # v7.52.0 (Luca, 06/12): la scelta e l'anno del draft del fantabasket (rookie, diritti, contratto normale dopo)
           "pick": ("Pick al draft del fantabasket", "pick", (1, 5, 10, 15, 24, 36), "due"),
-          "draft": ("Anno del draft del fantabasket", "draft", (), "due")}
+          "draft": ("Anno del draft del fantabasket", "draft", (), "due"),
+          "forma": ("Media nelle ultime partite", "media_ultime", (10, 15, 20, 25, 30, 35, 40), "due")}   # v8.31.0
 PARTENZA = 10
 PASSI = (-5, -1, 1, 5)
 ANNI = (1, 2, 3)                   # il contratto più lungo è di 3 anni
-ORDINI = (("media", "Media"), ("costo", "Costo"), ("partite", "Partite"), ("ultime5", "Ultime 5"), ("minuti", "Minuti"),
+ORDINI = (("media", "Media"), ("costo", "Costo"), ("partite", "Partite"), ("ultime", "Ultime N"), ("minuti", "Minuti"),
           ("nome", "Nome"))
+FORMA = (5, 10, 15, 20)            # v8.31.0: le ultime N partite già pronte; con le frecce le altre
 TOP = (10, 20, 50, 100)
 STAGIONI = 6                       # la stagione in corso e le 5 prima
 
@@ -49,7 +55,7 @@ def e(x) -> str:
 
 
 def nuovo(uid: int | None) -> dict:
-    return {"uid": uid, "gruppi": [[]], "nega": False, "ordina": None, "top": None, "anno": None, "val": {}}
+    return {"uid": uid, "gruppi": [[]], "nega": False, "ordina": None, "top": None, "anno": None, "val": {}, "ultime": None}
 
 
 def testo(st: dict) -> str:
@@ -57,7 +63,7 @@ def testo(st: dict) -> str:
     pezzi = [" ".join(EG._quota(t) for t in g) for g in st["gruppi"] if g]
     q = " | ".join(pezzi)
     opz = [x for x in (f"ordina:{st['ordina']}" if st["ordina"] else "", f"top:{st['top']}" if st["top"] else "",
-                       f"anno:{st['anno']}" if st["anno"] else "") if x]
+                       f"anno:{st['anno']}" if st["anno"] else "", f"ultime:{st['ultime']}" if st.get("ultime") else "") if x]
     return " ".join(x for x in [q] + opz if x)
 
 
@@ -97,8 +103,8 @@ def togli(st: dict) -> None:
         st["gruppi"][-1].pop()
     elif len(st["gruppi"]) > 1:
         st["gruppi"].pop()
-    elif st["anno"] or st["top"] or st["ordina"]:     # niente filtri: le opzioni, dall'ultima
-        k = "anno" if st["anno"] else "top" if st["top"] else "ordina"
+    elif st.get("ultime") or st["anno"] or st["top"] or st["ordina"]:     # niente filtri: le opzioni, dall'ultima
+        k = "ultime" if st.get("ultime") else "anno" if st["anno"] else "top" if st["top"] else "ordina"
         st[k] = None
 
 
@@ -113,6 +119,14 @@ def oppure(st: dict) -> bool:
 
 def _righe(bottoni: list, n: int) -> list:
     return [bottoni[i:i + n] for i in range(0, len(bottoni), n)]
+
+
+def n_ultime(st: dict) -> int:
+    return st.get("ultime") or EG.ULTIME
+
+
+def nome_ordine(st: dict, k: str) -> str:
+    return f"Ultime {n_ultime(st)}" if k == "ultime" else dict(ORDINI)[k]
 
 
 def _indietro() -> list:
@@ -139,8 +153,19 @@ def schermata(st: dict, vista: str = "home", arg: str = "") -> tuple[str, Inline
         sq = sorted(L.squadre(), key=lambda t: t["nome"].lower())
         b = [B(t["nome"][:30], callback_data=f"gb:sq:{i}") for i, t in enumerate(sq)]
         return intesta + "\n\n<b>Squadra del fantabasket</b>", InlineKeyboardMarkup(_righe(b, 2) + _indietro())
+    if vista == "forma":                               # v8.31.0: quante partite, poi (se si vuole) la media in quelle
+        n_ = n_ultime(st)
+        frecce = [B(("⏪ " if d < -1 else "◀️ " if d < 0 else "") + f"{d:+d}" + (" ▶️" if d == 1 else " ⏩" if d > 1 else ""),
+                    callback_data=f"gb:us:{d}") for d in PASSI]
+        return (intesta + f"\n\n<b>🔥 Forma</b>: la media delle ultime <b>{n_}</b> partite giocate (le saltate non contano), "
+                "sotto la media di ognuno.\nScegli quante, poi filtra su quella media o tieni solo la colonna.",
+                InlineKeyboardMarkup([[B(f"{x}" + (" ✓" if x == n_ else ""), callback_data=f"gb:u:{x}") for x in FORMA], frecce,
+                                      [B(f"📈 Filtra la media nelle ultime {n_}", callback_data="gb:num:forma")],
+                                      [B("✅ Solo la colonna", callback_data="gb:uk")]] + _indietro()))
     if vista == "num":
         titolo, k, soglie, modo = NUMERI[arg]
+        if arg == "forma":
+            titolo = f"Media nelle ultime {n_ultime(st)} partite"
         if arg == "draft":                                 # gli anni: gli ultimi draft
             soglie = anni_draft()
         if modo == "anni":
@@ -154,6 +179,8 @@ def schermata(st: dict, vista: str = "home", arg: str = "") -> tuple[str, Inline
         return intesta + f"\n\n<b>{titolo}</b>{nota}", InlineKeyboardMarkup(righe + _indietro())
     if vista == "numc":
         titolo, k, _, modo = NUMERI[arg]
+        if arg == "forma":
+            titolo = f"Media nelle ultime {n_ultime(st)} partite"
         v = st.setdefault("val", {}).get(arg, partenza(arg))
         frecce = [B(("⏪ " if d < -1 else "◀️ " if d < 0 else "") + f"{d:+d}" + (" ▶️" if d == 1 else " ⏩" if d > 1 else ""),
                     callback_data=f"gb:s:{arg}:{d}") for d in PASSI]
@@ -168,9 +195,9 @@ def schermata(st: dict, vista: str = "home", arg: str = "") -> tuple[str, Inline
             + _indietro())
     if vista == "ord":
         return intesta + "\n\n<b>Ordina per</b>", InlineKeyboardMarkup(
-            _righe([B(l, callback_data=f"gb:o:{k}") for k, l in ORDINI], 3) + _indietro())
+            _righe([B(nome_ordine(st, k), callback_data=f"gb:o:{k}") for k, _l in ORDINI], 3) + _indietro())
     if vista == "verso":
-        nome = dict(ORDINI)[arg]
+        nome = nome_ordine(st, arg)
         su, giu = ("A → Z", "Z → A") if arg == "nome" else ("▲ dal più basso", "▼ dal più alto")
         return intesta + f"\n\n<b>Ordina per {e(nome)}</b>", InlineKeyboardMarkup(
             [[B(giu, callback_data=f"gb:v:{arg}:-"), B(su, callback_data=f"gb:v:{arg}:+")]] + _indietro())
@@ -187,6 +214,7 @@ def schermata(st: dict, vista: str = "home", arg: str = "") -> tuple[str, Inline
           [B("🔢 Partite", callback_data="gb:num:partite"), B("💰 Costo", callback_data="gb:num:costo")],
           [B("📆 Anni", callback_data="gb:num:anni"), B("🩹 Infortunati", callback_data="gb:inf")],
           [B("🎯 Pick al draft", callback_data="gb:num:pick"), B("🗓 Anno del draft", callback_data="gb:num:draft")],
+          [B("🔥 Forma" + (f" · ultime {st['ultime']}" if st.get("ultime") else ""), callback_data="gb:forma")],
           [B("🚫 Nega il prossimo: " + ("sì" if st["nega"] else "no"), callback_data="gb:neg")],
           [B("➕ Oppure", callback_data="gb:or"), B("✖️ Togli l'ultimo", callback_data="gb:del")],
           [B("↕️ Ordina", callback_data="gb:ord"), B("🔝 Quanti", callback_data="gb:top"), B("📅 Stagione", callback_data="gb:anno")],
@@ -198,10 +226,21 @@ def premi(st: dict, data: str) -> tuple[str, str, str | None]:
     """Un bottone sullo stato: (vista, argomento, avviso). vista «go» = cerca."""
     p = data.split(":")[1:]
     a = p[0] if p else "home"
-    if a in ("home", "pos", "sit", "nba", "sq", "inf", "ord", "top", "anno") and len(p) == 1:
+    if a in ("home", "pos", "sit", "nba", "sq", "inf", "ord", "top", "anno", "forma") and len(p) == 1:
         return a, "", None
     if a == "num":
+        if p[1] == "forma" and not st.get("ultime"):     # la media nelle ultime N: N scritto nella ricerca
+            st["ultime"] = EG.ULTIME
         return "num", p[1], None
+    if a == "u":                                          # v8.31.0: quante partite
+        st["ultime"] = max(1, int(p[1]))
+        return "forma", "", None
+    if a == "us":
+        st["ultime"] = max(1, n_ultime(st) + int(p[1]))
+        return "forma", "", None
+    if a == "uk":
+        st["ultime"] = st.get("ultime") or EG.ULTIME
+        return "home", "", None
     if a == "x":
         return "", "", None                                 # le etichette «almeno» / «al massimo»
     if a == "a":

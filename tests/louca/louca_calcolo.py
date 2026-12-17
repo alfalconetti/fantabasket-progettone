@@ -56,14 +56,28 @@ ok(len(voci) == 5 and {"atleta": "4066259", "nome": "De'Aaron Fox", "squadra": "
    <= next(v for v in voci if v["nome"] == "De'Aaron Fox").items(), "infortunati letti dalla risposta vera")
 solo_link = {"injuries": [{"abbreviation": "LAL", "injuries": [{"status": "Out", "athlete": {
     "displayName": "Prova Link", "links": [{"href": "https://www.espn.com/nba/player/_/id/12345/prova"}]}}]}]}
-ok(nba.leggi_infortuni(solo_link) == [{"atleta": "12345", "nome": "Prova Link", "squadra": "LAL", "stato": "Out", "dettaglio": ""}],
+ok(nba.leggi_infortuni(solo_link) == [{"atleta": "12345", "nome": "Prova Link", "squadra": "LAL", "stato": "Out", "dettaglio": "",
+                                       "aggiornato": None, "rientro": None}],
    "infortunati: id dal link quando manca il campo id")
+# v8.32.0: la data della voce di ESPN e il rientro previsto
+con_data = {"injuries": [{"abbreviation": "ATL", "injuries": [{"status": "Out", "date": "2026-12-15T18:49Z",
+    "details": {"type": "Calf", "returnDate": "2026-12-27"}, "athlete": {"id": "2490149", "displayName": "CJ McCollum"}}]}]}
+_vd = nba.leggi_infortuni(con_data)[0]
+ok(_vd["aggiornato"] == datetime(2026, 12, 15, 18, 49, tzinfo=timezone.utc) and _vd["rientro"] == date(2026, 12, 27),
+   f"infortunati: quando ESPN ha aggiornato la voce e il rientro previsto {_vd}")
+ok(nba._quando("boh") is None and nba._giorno("x") is None, "date storte: niente")
 async def finti_inf():
     return vero
 asyncio.run(nba.scarica_infortuni(scarica=finti_inf))
 ok(db.q("SELECT COUNT(*) AS n FROM nba_infortuni", one=True)["n"] == 5, "snapshot degli infortunati salvato")
 asyncio.run(nba.scarica_infortuni(scarica=finti_inf))
 ok(db.q("SELECT COUNT(DISTINCT preso) AS n FROM nba_infortuni", one=True)["n"] == 2, "un secondo snapshot si aggiunge, non sostituisce")
+async def finti_con_data():
+    return con_data
+asyncio.run(nba.scarica_infortuni(scarica=finti_con_data))
+_sd = db.q("SELECT aggiornato, rientro FROM nba_infortuni WHERE atleta = '2490149'", one=True)
+ok(_sd and _sd["aggiornato"] == datetime(2026, 12, 15, 18, 49, tzinfo=timezone.utc) and _sd["rientro"] == date(2026, 12, 27),
+   "snapshot: salvati anche la data della voce e il rientro previsto")
 
 # quale snapshot conta per il calcolo: l'ultimo prima della prima partita del giorno; pulizia dopo 7 giorni
 from datetime import datetime as _dt, timezone as _tz, timedelta as _td

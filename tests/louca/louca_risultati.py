@@ -1259,6 +1259,27 @@ ok(_r0q["tag"] == "xforse" and _r0q["conta"] == "30,00" and _r0q["quota"] == "60
    f"Out: «se gioca» con la quota, chi entra con la FADD col resto ({_r0q['tag']} {_r0q['conta']} {_r0q.get('quota')}; "
    f"{_rpq['tag']} {_rpq['conta']} {_rpq.get('quota')})")
 ok(abs(_sxq["totale"] - (80.0 + 0.6 * 30.0 + 0.4 * 10.0)) < 0.01, f"Out: totale atteso con la quota ({_sxq['totale']})")
+# v8.32.0 (Luca, 16/12: «il report e lo status restano dal giorno prima»): con la data della voce di ESPN salta di
+# sicuro solo la prossima partita, e solo se la voce è più nuova dell'ultima partita della sua squadra
+from datetime import datetime as _dtq, timezone as _tzq
+_ult = _dtq(2026, 11, 30, 0, 30, tzinfo=_tzq.utc)
+def _qprova(agg, ritorno=None):
+    qs, qx = _qsq()
+    XP.squadra(qs, {"fadd": None}, {"punti": _qpun}, [_qg1, _qg2], _qpg, {}, {"q0": "Out"}, qx, {"b": 0.0},
+               {"quota": 0.6, "giorno": _qg1, "info": {"q0": {"aggiornato": agg, "rientro": ritorno}}, "ultime": {"AAA": _ult}})
+    return [("OUT" if c.get("out") else c.get("quota")) for c in qs["righe"][0]["celle"]]
+ok(_qprova(_dtq(2026, 11, 30, 4, 0, tzinfo=_tzq.utc)) == ["OUT", "60%"],
+   "voce aggiornata dopo l'ultima partita: la prossima la salta, quella dopo con la quota")
+ok(_qprova(_dtq(2026, 11, 29, 18, 0, tzinfo=_tzq.utc)) == ["60%", "60%"],
+   "voce più vecchia dell'ultima partita (stato rimasto dalla sera prima): anche la prossima con la quota")
+ok(_qprova(_dtq(2026, 11, 29, 18, 0, tzinfo=_tzq.utc), _dq(2026, 12, 3)) == ["OUT", "OUT"]
+   and _qprova(_dtq(2026, 11, 29, 18, 0, tzinfo=_tzq.utc), _dq(2026, 12, 2)) == ["OUT", "60%"],
+   "rientro previsto da ESPN: le partite prima di quel giorno le salta")
+_qs5, _qx5 = _qsq()
+XP.squadra(_qs5, {"fadd": None}, {"punti": _qpun}, [_qg1, _qg2], _qpg, {}, {"q0": "Out"}, _qx5, {"b": 0.0},
+           {"quota": 0.6, "giorno": _qg1, "info": {}, "ultime": {}})
+ok([("OUT" if c.get("out") else c.get("quota")) for c in _qs5["righe"][0]["celle"]] == ["OUT", "60%"],
+   "snapshot senza la data di ESPN: come prima, fino al giorno del report")
 # probabilità: punteggi fissi (deviazione 0): Alfa 110 se l'Out gioca, 90 se entra il panchinaro; l'altra 102,5
 # → vince Alfa solo se l'Out gioca, la probabilità è la quota
 _qs2, _qx2 = _qsq()

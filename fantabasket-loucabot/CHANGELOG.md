@@ -899,3 +899,15 @@ Il calcolo dei fantapunti.
 ## v190 (2026-12-15, progettone v8.30.0)
 
 - **`/giocatori`, le ultime N partite** (Luca, 15/12: «media ultime x dove decido x partite»): `ultime:N` mette sotto la media la media delle ultime N partite giocate (le assenze non pesano, come le ultime 5 di prima), con N al massimo le partite di chi ne ha giocate di più finora; `media_ultime:25+` filtra su quella media (chi non ne ha abbastanza: la sua media), `ordina:ultime` ordina per quella (`ordina:ultime5` vale ancora). Senza `ultime:` le ultime 5 come prima. Codice in `shared/elenco_giocatori.py`: vale anche per `/giocatori` del bot principale in privato.
+
+## v191 (2026-12-16, progettone v8.31.0)
+
+- **`/giocatori_build`, «🔥 Forma»** (Luca, 16/12: «e qui?»): quante partite per la media delle ultime (`ultime:N`: 5, 10, 15, 20 o con le frecce), poi, se si vuole, la media in quelle partite (`media_ultime:`); in «↕️ Ordina» «Ultime N» con l'N scelto. Anche nel bot principale e in klra (stesso codice).
+
+## v192 (2026-12-16, progettone v8.32.0)
+
+- **/xpartita, quando un Out salta di sicuro** (Luca, 16/12: «il report e lo status restano dal giorno prima, quindi non è che viene dato out»): lo snapshot del mattino è ancora lo stato della sera prima, ma veniva letto come il report del giorno e dava le partite di oggi per saltate. Ora si salva la data della voce di ESPN (`aggiornato`) e il rientro previsto (`rientro`): un Out salta di sicuro solo la prossima partita, e solo se ESPN l'ha aggiornato dopo l'inizio dell'ultima partita della sua squadra (è il report per quella), più le partite prima del rientro previsto; le altre con la quota di rientro (la stessa). Snapshot senza la data: come prima. Vale anche per le quote di Fantaschedine, che usano /xpartita.
+
+## v193 (2026-12-17, progettone v8.33.0)
+
+- **`/top_quintetto`, partite della squadra fino all'ultima rilevazione** (Luca, 17/12: «2 su 2? non ha senso rispetto agli altri»): lo scraper di Basketball-Reference salva una riga nuova solo quando cambiano partite o squadra, e le partite della squadra NBA si contavano fino alla data dell'ultima riga del giocatore. Per chi non gioca da tempo era vecchia: Kawhi Leonard, 2 partite a ottobre, risultava «2 su 2 (100%)» invece di 2 su 26 (8%, sotto la soglia). Ora si conta fino all'ultima rilevazione della stagione, uguale per tutti. Anche nel bot principale.

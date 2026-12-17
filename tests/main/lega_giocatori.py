@@ -364,6 +364,31 @@ ok("<code>/giocatori C fa -nba:LAL media:30- media:25+</code>" in _t and _kb.inl
    and all(len(b.callback_data) <= 64 for v, a in (("home", ""), ("pos", ""), ("sit", ""), ("nba", ""), ("sq", ""), ("num", "media"),
            ("num", "anni"), ("inf", ""), ("ord", ""), ("verso", "nome"), ("top", ""), ("anno", ""))
            for r in GB.schermata(st, v, a)[1].inline_keyboard for b in r), "builder: le schermate, i bottoni nei 64 byte")
+# v8.31.0 (Luca, 16/12): «🔥 Forma» nel builder: quante partite (ultime:N, per tutta la ricerca), la media in quelle
+# (media_ultime:, nel gruppo), «Ultime N» in Ordina
+_sf = GB.nuovo(1)
+ok(GB.premi(_sf, "gb:forma")[0] == "forma" and "ultime <b>5</b>" in GB.schermata(_sf, "forma")[0], "Forma: parte da 5")
+for d in ("gb:u:10", "gb:us:5", "gb:us:-1"):
+    GB.premi(_sf, d)
+_tf, _kf = GB.schermata(_sf, "forma")
+ok(_sf["ultime"] == 14 and "ultime <b>14</b>" in _tf and any(b.text == "📈 Filtra la media nelle ultime 14" for r in _kf.inline_keyboard for b in r),
+   "Forma: le già pronte e le frecce")
+for d in ("gb:num:forma", "gb:n:forma:25+", "gb:a:C", "gb:o:ultime", "gb:v:ultime:-"):
+    GB.premi(_sf, d)
+ok(GB.testo(_sf) == "media_ultime:25+ C ordina:ultime ultime:14" and "Media nelle ultime 14 partite" in GB.schermata(_sf, "num", "forma")[0]
+   and EG.leggi(GB.testo(_sf), int(S))["ultime"] == 14 and EG.leggi(GB.testo(_sf), int(S))["media_ultime"],
+   f"Forma: la ricerca si legge con /giocatori {GB.testo(_sf)!r}")
+ok(any(b.text == "Ultime 14" for r in GB.schermata(_sf, "ord")[1].inline_keyboard for b in r) and "Ultime 14" in GB.schermata(_sf, "verso", "ultime")[0]
+   and any(b.text == "🔥 Forma · ultime 14" for r in GB.schermata(_sf)[1].inline_keyboard for b in r), "Ordina: «Ultime N» con l'N scelto")
+_s0 = GB.nuovo(1); GB.premi(_s0, "gb:uk"); _s1 = GB.nuovo(1); GB.premi(_s1, "gb:num:forma")
+ok(GB.testo(_s0) == "ultime:5" and _s1["ultime"] == 5 and GB.premi(GB.nuovo(1), "gb:us:-9")[0] == "forma", "solo la colonna; la media senza N: 5")
+_s9 = GB.nuovo(1); GB.premi(_s9, "gb:us:-9")
+ok(_s9["ultime"] == 1, "mai sotto 1")
+for _ in range(3):
+    GB.premi(_sf, "gb:del")
+ok(GB.testo(_sf) == "ordina:ultime", f"togli l'ultimo: i filtri, poi ultime per prima tra le opzioni {GB.testo(_sf)!r}")
+ok(all(len(b.callback_data) <= 64 for v, a_ in (("forma", ""), ("num", "forma"), ("numc", "forma"), ("verso", "ultime"))
+       for r in GB.schermata(_sf, v, a_)[1].inline_keyboard for b in r), "Forma: bottoni nei 64 byte")
 # v7.42.2 (Luca, 28/11): «Altro valore» parte da 10 e si cambia con le frecce; gli anni sono 1, 2, 3
 _s3 = GB.nuovo(1)
 for d in ("gb:s:media:5", "gb:s:media:5", "gb:s:media:-1", "gb:n:media:19+", "gb:s:costo:-5", "gb:s:costo:-5", "gb:s:costo:-5",
