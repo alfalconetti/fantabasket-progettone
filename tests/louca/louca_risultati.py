@@ -1418,6 +1418,21 @@ ok(_vista and f"iornata {db.giornate(S)[0]['numero']}" in _vista[0] and PA.giorn
    "/giornata e /risultati senza numero: stessa regola di /partita (la finita resta fino alle 16 del primo giorno della nuova)")
 PA.db.giornate, PA.db.q = _vg, _vq
 ok(PA.sfide(S, _r7["casa"], _r7["trasferta"]) and all(x["giornata"] for x in PA.sfide(S, _r7["casa"])), "sfide tra due squadre")
+# v8.34.0 (bug, Luca 17/12: «/partita Henry Brownie» → NameError): due squadre che si affrontano più volte, i bottoni
+_sq2 = config.squadre()[:2]
+_sfv = PA.sfide
+setattr(PA, "sfide", lambda s_, a_, b_=None: [{"giornata": 3, "casa": _sq2[0]["id"], "trasferta": _sq2[1]["id"]},
+                                            {"giornata": 14, "casa": _sq2[1]["id"], "trasferta": _sq2[0]["id"]}])
+class _MsgPv:
+    def __init__(s_): s_.kb = None
+    async def reply_text(s_, t, reply_markup=None, **k): s_.t, s_.kb = t, reply_markup
+_mpv = _MsgPv()
+asyncio.run(PA.cmd_partita(types.SimpleNamespace(effective_message=_mpv, effective_user=types.SimpleNamespace(id=1)),
+                           types.SimpleNamespace(args=[_sq2[0]["nome"], "-", _sq2[1]["nome"]])))
+setattr(PA, "sfide", _sfv)
+_bpv = [b for r_ in (_mpv.kb.inline_keyboard if _mpv.kb else []) for b in r_]
+ok(_mpv.t == "Quale partita?" and [b.text[:3] for b in _bpv] == ["G3:", "G14"] and _bpv[1].callback_data.startswith("pt:14:"),
+   f"due squadre che si affrontano due volte: un bottone per partita {[b.text for b in _bpv]}")
 
 # ── /player ──
 import player as PLY

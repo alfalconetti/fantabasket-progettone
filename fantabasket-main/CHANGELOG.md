@@ -2919,3 +2919,7 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 📣 Per i GM:
 > 🏀 **/top_quintetto corretto**
 > • chi non gioca da settimane non risulta più al 100% delle partite: ora la percentuale è sulle partite della sua squadra fino a oggi (es. Kawhi Leonard 2 su 26, sotto il 20% e fuori dal quintetto)
+
+## v8.34.0 (2026-12-17)
+
+- **Bug di loucabot: `/partita` con due squadre che si affrontano più volte** (loucabot v194, Luca 17/12): cadeva con un errore invece di mostrare i bottoni «Quale partita?». Sistemato; nuova prova `nomi_non_definiti` sui nomi non definiti in tutto il codice dei bot.

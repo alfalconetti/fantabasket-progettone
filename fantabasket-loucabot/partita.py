@@ -559,7 +559,7 @@ async def cmd_partita(update, context):
                                  + (f" nella giornata {n}." if n else " in questa stagione."), parse_mode="HTML")
             return
         if len(lista) > 1:
-            kb = [[B(f"G{x['giornata']}: {config.nome(x['casa'])} – {config.nome(x['trasferta'])}",
+            kb = [[B(f"G{y['giornata']}: {config.nome(y['casa'])} – {config.nome(y['trasferta'])}",
                      callback_data=f"pt:{y['giornata']}:{y['casa']}:{y['trasferta']}")] for y in lista]
             await msg.reply_text("Quale partita?", reply_markup=K(kb))
             return

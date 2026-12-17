@@ -911,3 +911,7 @@ Il calcolo dei fantapunti.
 ## v193 (2026-12-17, progettone v8.33.0)
 
 - **`/top_quintetto`, partite della squadra fino all'ultima rilevazione** (Luca, 17/12: «2 su 2? non ha senso rispetto agli altri»): lo scraper di Basketball-Reference salva una riga nuova solo quando cambiano partite o squadra, e le partite della squadra NBA si contavano fino alla data dell'ultima riga del giocatore. Per chi non gioca da tempo era vecchia: Kawhi Leonard, 2 partite a ottobre, risultava «2 su 2 (100%)» invece di 2 su 26 (8%, sotto la soglia). Ora si conta fino all'ultima rilevazione della stagione, uguale per tutti. Anche nel bot principale.
+
+## v194 (2026-12-17, progettone v8.34.0)
+
+- **Bug: `/partita SQUADRA SQUADRA` con due squadre che si affrontano più volte** (Luca, 17/12: «/partita Henry Brownie» → `NameError("name 'x' is not defined")`): i bottoni «Quale partita?» usavano una variabile sbagliata. Sistemato, con una prova; e una prova nuova (`nomi_non_definiti`) che con pyflakes cerca in tutto il codice dei bot i nomi usati senza essere definiti.
