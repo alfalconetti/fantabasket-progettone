@@ -561,6 +561,7 @@ Le richieste nuove vanno fatte così.
 | sabato 00:30 | `backup_settimanale` | backup al gruppo admin (PTB: `days=(6,)` = sabato, 0 = domenica) |
 | 09:00 | `check_scadenza_diritti` | avvisi e bottone di scadenza dei diritti 2nd |
 | lunedì 09:30 | `job_report_nascite` | date di nascita mancanti → dev |
+| martedì 08:00 | `posizioni.job_promemoria_yahoo` | v8.36.0: solo in regular season, al Dev: controllare se Yahoo ha cambiato i ruoli (`/import_posizioni_eleggibili`, `/set_posizioni_eleggibili`); orario `promemoria_ruoli_yahoo` |
 | 1° del mese 09:45 | `job_report_spalmature` | free agent con spalmature → gruppo admin |
 | 10:00 | `_bref_scraper_job` | Basketball-Reference (solo RS e playoff) |
 | 10:00 | `ruoli.job_promemoria_deadline` | promemoria ai GM il giorno prima della deadline ruoli |

@@ -2923,3 +2923,12 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 ## v8.34.0 (2026-12-17)
 
 - **Bug di loucabot: `/partita` con due squadre che si affrontano più volte** (loucabot v194, Luca 17/12): cadeva con un errore invece di mostrare i bottoni «Quale partita?». Sistemato; nuova prova `nomi_non_definiti` sui nomi non definiti in tutto il codice dei bot.
+
+## v8.35.0 (2026-12-19)
+
+- **IPanchinari v52, avviso dei quintetti non verificati** (Luca 19/12): alle 22 della sera dell'ultima notte di giornata, nel gruppo admin le squadre col quintetto ancora da verificare su Yahoo (tranne le giornate da una notte sola non ancora iniziate). Solo per gli admin.
+
+## v8.36.0 (2026-12-19)
+
+- **Promemoria dei ruoli Yahoo** (Luca 19/12): ogni martedì di regular season alle 8, in privato al Dev, di controllare se Yahoo ha cambiato i ruoli, con `/import_posizioni_eleggibili` e `/set_posizioni_eleggibili` (orario `promemoria_ruoli_yahoo`).
+- **IPanchinari v53**: l'avviso delle 22 sui quintetti non verificati consiglia `/controllo_quintetto` e `/controlli`.

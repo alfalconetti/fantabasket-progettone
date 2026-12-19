@@ -134,6 +134,7 @@ def migra():
             chiusa       TIMESTAMPTZ,                   -- quintetti congelati in ipa_formazioni
             PRIMARY KEY (stagione, giornata))""")
     q("ALTER TABLE ipa_stato_giornata ADD COLUMN IF NOT EXISTS mancanti JSONB")   # v7.28.3: senza panchina alla chiusura
+    q("ALTER TABLE ipa_stato_giornata ADD COLUMN IF NOT EXISTS avviso_controlli TIMESTAMPTZ")   # v8.35.0: le 22 prima dell'ultima notte
     q("ALTER TABLE ipa_alias ADD COLUMN IF NOT EXISTS id SERIAL")          # per cancellarli coi bottoni
     # il canale del messaggio (per non modificare un messaggio di un altro canale se il canale
     # cambia), il nome di chi l'ha inserita e quante volte è stata mandata (per ripubblicarla)
@@ -480,5 +481,5 @@ def segna_mancanti(stagione: str, giornata_: int, team_ids: list[str]) -> None:
 
 
 def segna_stato(stagione: str, giornata_: int, campo: str) -> None:
-    assert campo in ("promemoria", "riepilogo", "chiusa")
+    assert campo in ("promemoria", "riepilogo", "chiusa", "avviso_controlli")
     q(f"UPDATE ipa_stato_giornata SET {campo} = NOW() WHERE stagione = %s AND giornata = %s", (stagione, giornata_))

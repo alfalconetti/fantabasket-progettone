@@ -580,6 +580,26 @@ async def cmd_posizioni_mancanti(update: Update, context: ContextTypes.DEFAULT_T
     await manda_lungo(context.bot, update.effective_chat.id, testo_mancanti(mancanti()), "posizioni-mancanti")
 
 
+def testo_promemoria_yahoo() -> str | None:
+    """v8.36.0 (Luca, 19/12): il martedì di regular season al Dev, di controllare se Yahoo ha cambiato i ruoli
+    (le posizioni eleggibili). None fuori dalla regular season."""
+    if not str(settings.fase()).startswith("regular-season"):
+        return None
+    return ("🗓 <b>È martedì: controlla se Yahoo ha cambiato i ruoli</b>\n"
+            "Se sono cambiate delle posizioni eleggibili: /import_posizioni_eleggibili col CSV di Yahoo, o "
+            "/set_posizioni_eleggibili NOME PG,SG per un giocatore solo.")
+
+
+async def job_promemoria_yahoo(context: ContextTypes.DEFAULT_TYPE):
+    """Martedì alle 8 (orari.promemoria_ruoli_yahoo), in privato al Dev, solo in regular season."""
+    try:
+        t = testo_promemoria_yahoo()
+        if t and settings.dev_id():
+            await context.bot.send_message(chat_id=settings.dev_id(), text=t, parse_mode="HTML")
+    except Exception as e:
+        logger.warning("Promemoria ruoli Yahoo: %s", e)
+
+
 def get_handlers() -> list:
     return [
         CommandHandler("data_erminio", cmd_data_erminio),

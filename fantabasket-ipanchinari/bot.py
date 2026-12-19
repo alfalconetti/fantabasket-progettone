@@ -72,6 +72,7 @@ def main():
         app.add_handler(h)
     app.add_error_handler(dev_comune.error_handler("IPanchinari", config.canale_log, config.dev_id))
     app.job_queue.run_repeating(quintetti.job_giornate, interval=timedelta(minutes=5), first=30)
+    app.job_queue.run_repeating(quintetti.job_avviso_controlli, interval=timedelta(minutes=5), first=60)   # v8.35.0
     app.job_queue.run_repeating(cessioni.job_cessioni, interval=timedelta(minutes=5), first=90)
     app.job_queue.run_repeating(infortuni.job_injury, interval=timedelta(minutes=2), first=100)   # avvisi dell'injury report ai GM
     # v7.49.0 (Luca, 03/12): Telegram giù col bot acceso, come in loucabot. Niente job giornalieri da recuperare (i

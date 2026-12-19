@@ -2,7 +2,7 @@
 
 > Progetto hobbistico: i bot che gestiscono una lega fantasy NBA tra amici (vedi `README.md`). Questo file è il quaderno di lavoro: stato, regole, decisioni e cose da fare.
 
-**Stato: v8.34.0 · bot aste v91 · loucabot v194 · IPanchinari v51 · klra v23 · QF Games v43** (17/12/2026)
+**Stato: v8.36.0 · bot aste v91 · loucabot v194 · IPanchinari v53 · klra v23 · QF Games v43** (19/12/2026)
 
 Il punto da cui ripartire in una sessione nuova: com'è fatto il progettone oggi, come si lavora, cosa è stato deciso e cosa resta da fare. Solo cose valide adesso; la storia versione per versione è nei CHANGELOG (`fantabasket-main/CHANGELOG.md`, `fantabasket-aste-beta/CHANGELOG.md`, `fantabasket-loucabot/CHANGELOG.md`, `fantabasket-ipanchinari/CHANGELOG.md`, `fantabasket-klra/CHANGELOG.md`, `fantabasket-giochi/CHANGELOG.md`). Le guide dei bot (`docs/guida_gm.md`, `guida_admin.md`, `guida_dev.md` di ognuno) e `docs/RECOVERY.md` sono il riferimento di dettaglio.
 
@@ -246,6 +246,8 @@ Rivista l'11/12/2026 (v8.19.2) voce per voce sul codice e sui changelog: qui sol
 - **Albo d'oro** (Luca, 14/11): i vincitori di ogni stagione (campione dei playoff, Quasi NBA Cup, e quello che si deciderà), da quando c'è il bot e, se Luca li dà, gli anni prima.
 
 **Aspettano Luca**
+- **Fogli Google: passare al foglio principale** (Luca, 18/12, «ne avevamo parlato»): oggi i bot scrivono su un file di prova; il passaggio è solo `SPREADSHEET_ID` in `gas/globals.gs` (sul server, fuori dal repo) più `clasp push` e Nuova versione. Prima: una copia del principale come riserva, tab con gli stessi nomi (Roster, Scelte, BrefRaw, Calendario) e la stessa impaginazione del file di prova (il Roster ha tutti gli impatti dei tagli, non più 2), l'account della web app con permesso di modifica. Dopo: `/sync_sheets` e controllo a occhio.
+- **Deploy di Apps Script arretrato** (Luca, 18/12): `clasp push` e Nuova versione da fare (porta su tutte le modifiche a `gas/` rimaste indietro); insieme al passaggio al foglio principale.
 - **Draft degli anni passati e `/retrospettiva_draft`**: il file con le 288 scelte abbinate è da controllare con Alan (2021–22 da rivedere); poi caricamento in `storico` e mockup della retrospettiva (dettagli nella voce in «Futuro lontano», sotto PostgreSQL).
 - **Rich messages**: la prova sul bot vero (`shared/rich.py`, oggi solo nel dump degli spareggi, con ripiego in HTML); poi i messaggi delle aste.
 - **Ripristino da Windows**: `scripts\ripristina.cmd` mai provato su un PC vero; prova consigliata col server acceso (si deve fermare al passo 4).

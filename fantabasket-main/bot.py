@@ -548,7 +548,9 @@ def main():
     from handlers.nascite import job_report_nascite
     app.job_queue.run_daily(job_report_nascite, time=_ora("report_nascite"), days=(1,))  # PTB: 0 = domenica, 1 = lunedì
     # Posizioni eleggibili mancanti dei giocatori sotto contratto: ogni mattina, solo se l'elenco cambia (lunedì comunque)
-    from handlers.posizioni import job_report_posizioni
+    from handlers.posizioni import job_report_posizioni, job_promemoria_yahoo
+    # v8.36.0 (Luca, 19/12): il martedì di regular season alle 8, al Dev: controllare se Yahoo ha cambiato i ruoli
+    app.job_queue.run_daily(job_promemoria_yahoo, time=_ora("promemoria_ruoli_yahoo"), days=(2,))  # PTB: 2 = martedì
     giorn("report_posizioni", _ora("report_posizioni"), job_report_posizioni)
     # Spalmature di free agent (possibili ritirati): il 1° di ogni mese alle 9:45 al gruppo admin
     from handlers.spalmature import job_report_spalmature

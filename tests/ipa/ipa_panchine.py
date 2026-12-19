@@ -585,6 +585,38 @@ ok([r["giocatore_id"] for r in p2["righe"]][-1] == gids["Jalen Brunson"] and all
 m = Msg("/panchina_admin Alfa G9\nJa Morant\nBarlow\nClifford\nLooney\nBrunson"); asyncio.run(P.cmd_panchina_admin(upd(900, m), CTX))
 ok("non trovata" in m.risposte[-1][0] or "non è ancora chiusa" in m.risposte[-1][0], "G di una giornata non chiusa o inesistente: rifiutato")
 
+# ── v8.35.0 (Luca, 19/12): alle 22 della sera dell'ultima notte, nel gruppo admin i quintetti non ancora verificati ──
+_g2 = db.giornata(S, 2)
+_r22 = lambda d, h, m=0: datetime(d.year, d.month, d.day, h, m, tzinfo=comune.ROMA)
+_al2 = _g2["al"]
+_tutte2 = [t["id"] for t in comune.in_gioco(S, _g2)]
+ok(Q.da_verificare(S, _g2, _r22(_al2, 21, 55)) is None and Q.da_verificare(S, _g2, _r22(_al2 + timedelta(days=1), 12, 5)) is None,
+   "prima delle 22 della sera dell'ultima notte, o dopo le 12 del giorno dopo: niente")
+ok([t["id"] for t in Q.da_verificare(S, _g2, _r22(_al2, 22, 3))] == _tutte2, "alle 22: tutte le squadre in gioco non verificate")
+db.segna_controllo(S, 2, "team01", 900, "Admin")
+ok([t["id"] for t in Q.da_verificare(S, _g2, _r22(_al2, 23, 0))] == [x for x in _tutte2 if x != "team01"], "chi è verificato non c'è più")
+_g3x = {"numero": 77, "al": _al2, "prima_partita": _r22(_al2 + timedelta(days=1), 1, 0)}
+ok(Q.da_verificare(S, _g3x, _r22(_al2, 22, 3)) is None, "giornata da una notte sola non ancora iniziata: niente")
+_ora_vera = Q._ora_avviso
+setattr(Q, "_ora_avviso", lambda: _r22(_al2, 22, 3))
+BOT.mandati.clear()
+asyncio.run(Q.job_avviso_controlli(CTX))
+_av = [x for x in BOT.mandati if x["chat_id"] == config.gruppo_audit()]
+ok(len(_av) == 1 and "Giornata 2: quintetti da verificare" in _av[0]["text"] and "/controlli 2" in _av[0]["text"] and "/controllo_quintetto 2" in _av[0]["text"]
+   and "Alfa" not in _av[0]["text"] and db.stato_giornata(S, 2)["avviso_controlli"], f"l'avviso nel gruppo admin {_av}")
+BOT.mandati.clear()
+asyncio.run(Q.job_avviso_controlli(CTX))
+ok(not [x for x in BOT.mandati if x["chat_id"] == config.gruppo_audit()], "una volta sola per giornata")
+db.q("UPDATE ipa_stato_giornata SET avviso_controlli = NULL WHERE stagione = %s AND giornata = 2", (S,))
+for _t in _tutte2:
+    db.segna_controllo(S, 2, _t, 900, "Admin")
+asyncio.run(Q.job_avviso_controlli(CTX))
+ok(not [x for x in BOT.mandati if x["chat_id"] == config.gruppo_audit()] and db.stato_giornata(S, 2)["avviso_controlli"],
+   "tutti verificati: nessun messaggio (e non ci riprova)")
+setattr(Q, "_ora_avviso", _ora_vera)
+for _t in _tutte2:
+    db.togli_controllo(S, 2, _t)
+
 # ── conferma dell'admin e controllo delle formazioni dopo la scadenza ──
 aperta_g = {"numero": 3, "prima_partita": datetime.now(timezone.utc) + timedelta(days=3)}
 ok(f"q:ok:team02:3" in bottoni(Q._tastiera("team02", aperta_g, admin=True)), "l'admin può confermare il quintetto di una squadra")

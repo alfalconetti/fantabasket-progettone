@@ -25,7 +25,7 @@ q:ck:<team>:<giornata> controllata sì/no (editor admin) · ck:<giornata>:<team>
 """
 import logging
 import types
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as K, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes
@@ -998,6 +998,59 @@ def ceduti_alla_scadenza(s: str, g: dict, panche: dict) -> tuple[list, list]:
         if cq:
             out_q.append((t["nome"], [nomi.get(x, str(x)) for x in ids_q if x in cq]))
     return out_p, out_q
+
+
+FINESTRA_AVVISO = timedelta(hours=14)   # dalle 22 fino alle 12 del giorno dopo: oltre, l'avviso non serve più
+
+
+def da_verificare(s: str, g: dict, ora_=None) -> list[dict] | None:
+    """v8.35.0 (Luca, 19/12): alle 22 (ora di Roma) della sera dell'ultima notte della giornata (il giorno `al`: le
+    partite sono nella notte dopo), le squadre il cui quintetto nessun admin ha ancora verificato (/controlli; le
+    «solo bot» contano come verificate). None = niente avviso: giornata non ancora iniziata (una giornata da una notte
+    sola alle 22 di solito non lo è), avviso già mandato, fuori dalla finestra delle 22–12. → [] se sono tutte a posto."""
+    from shared import regole
+    ora_ = ora_ or adesso()
+    if not g.get("al") or not g.get("prima_partita") or ora_ < g["prima_partita"]:
+        return None
+    da = datetime.combine(g["al"], regole.orario("avviso_controlli"), tzinfo=ROMA)
+    if not da <= ora_ < da + FINESTRA_AVVISO:
+        return None
+    st = db.stato_giornata(s, g["numero"])
+    if st.get("avviso_controlli") or not st.get("chiusa"):
+        return None
+    fatti = db.controlli(s, g["numero"])
+    return [t for t in in_gioco(s, g) if t["id"] not in fatti]
+
+
+def _ora_avviso():
+    return adesso()
+
+
+async def job_avviso_controlli(context: ContextTypes.DEFAULT_TYPE):
+    """Ogni 5 minuti: l'avviso dei quintetti non verificati (da_verificare) nel gruppo admin, una volta per giornata."""
+    s = config.stagione()
+    ora_ = _ora_avviso()
+    for g in db.giornate(s):
+        try:
+            mancano = da_verificare(s, g, ora_)
+        except Exception as err:
+            logger.warning("Avviso controlli G%s: %s", g.get("numero"), err)
+            continue
+        if mancano is None:
+            continue
+        db.segna_stato(s, g["numero"], "avviso_controlli")
+        if not mancano or not config.gruppo_audit():
+            continue
+        try:
+            await context.bot.send_message(chat_id=config.gruppo_audit(), parse_mode="HTML", text=(
+                f"⚠️ <b>Giornata {g['numero']}: quintetti da verificare</b>\nStanotte si gioca l'ultima notte e "
+                f"{len(mancano)} " + ("squadra non ha" if len(mancano) == 1 else "squadre non hanno")
+                + " ancora il quintetto verificato su Yahoo:\n" + "\n".join(f"• {e(t['nome'])}" for t in mancano)
+                + f"\n\n/controllo_quintetto {g['numero']} per verificarli una squadra alla volta, oppure "
+                f"/controlli {g['numero']} per l'elenco completo."))
+            await log(context.bot, f"⚠️ G{g['numero']}: avviso agli admin, {len(mancano)} quintetti da verificare")
+        except Exception as err:
+            logger.warning("Avviso controlli al gruppo admin: %s", err)
 
 
 async def job_giornate(context: ContextTypes.DEFAULT_TYPE):

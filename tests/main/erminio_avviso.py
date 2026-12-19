@@ -58,3 +58,20 @@ ok(mandati == [], "svincolato: nessun avviso")
 comando(["Erminio", "Uno", (date.today() - timedelta(days=20)).strftime("%d/%m/%Y")])
 ok(mandati == [], "finestra di 14 giorni già chiusa: nessun avviso")
 pulisci()
+
+# v8.36.0 (Luca, 19/12): il martedì di regular season alle 8, al Dev, il promemoria di controllare i ruoli su Yahoo
+import json as _json, os as _os2
+import settings as _st
+_P = _os2.environ["GLOBALS_PATH"]; _g0 = _json.load(open(_P))
+def _fase(f):
+    g = dict(_g0); g["fase"] = f; _json.dump(g, open(_P, "w")); _st.load_globals.cache_clear() if hasattr(_st.load_globals, "cache_clear") else None
+_inviati = []
+class _BotY:
+    async def send_message(s, chat_id, text, **k): _inviati.append((chat_id, text))
+for _f, _atteso in (("regular-season-fa", True), ("regular-season-deadline", True), ("offseason-fa", False)):
+    _fase(_f); _inviati.clear()
+    asyncio.run(PO.job_promemoria_yahoo(types.SimpleNamespace(bot=_BotY())))
+    ok(bool(_inviati) == _atteso and (not _inviati or (_inviati[0][0] == _st.dev_id() and "Yahoo ha cambiato i ruoli" in _inviati[0][1]
+                                                     and "/import_posizioni_eleggibili" in _inviati[0][1])),
+       f"promemoria ruoli Yahoo in {_f}: {'al Dev' if _atteso else 'niente'}")
+_json.dump(_g0, open(_P, "w"))

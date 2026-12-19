@@ -242,3 +242,11 @@ Primo rilascio: panchine e quintetti.
 ## v51 (2026-12-15, progettone v8.29.0)
 
 - **Rete verso Telegram** (`shared/rete_telegram.py`, Luca 15/12): il bot usa `rete_telegram.costruttore`, che riprova da solo fino a 3 volte gli errori di connessione (`httpx.ConnectError`, la richiesta non è mai partita: niente doppioni) e allarga i tempi (connessione 10 s, lettura e scrittura 20, foto 60). Timeout di lettura ed errori dopo l'invio non si riprovano, perché il messaggio potrebbe essere già arrivato.
+
+## v52 (2026-12-19, progettone v8.35.0)
+
+- **Avviso dei quintetti non verificati** (Luca, 19/12): alle 22 della sera dell'ultima notte della giornata, nel gruppo admin l'elenco delle squadre il cui quintetto nessun admin ha ancora verificato su Yahoo, con `/controlli N`. Una volta per giornata (`ipa_stato_giornata.avviso_controlli`); niente se sono tutte a posto o se la giornata è da una notte sola e alle 22 non è ancora iniziata; le «solo bot» contano come verificate. Se il bot era fermo alle 22, parte appena riparte (fino alle 12 del giorno dopo).
+
+## v53 (2026-12-19, progettone v8.36.0)
+
+- **Avviso dei quintetti non verificati: tutti e due i comandi** (Luca, 19/12: «è meglio controllo admin, consigliali entrambi»): consiglia `/controllo_quintetto N` (una squadra alla volta) e `/controlli N` (l'elenco completo).
