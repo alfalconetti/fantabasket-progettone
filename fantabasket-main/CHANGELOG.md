@@ -2932,3 +2932,16 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 
 - **Promemoria dei ruoli Yahoo** (Luca 19/12): ogni martedì di regular season alle 8, in privato al Dev, di controllare se Yahoo ha cambiato i ruoli, con `/import_posizioni_eleggibili` e `/set_posizioni_eleggibili` (orario `promemoria_ruoli_yahoo`).
 - **IPanchinari v53**: l'avviso delle 22 sui quintetti non verificati consiglia `/controllo_quintetto` e `/controlli`.
+
+## v8.37.0 (2026-12-20)
+
+- **`/trova_trade`, cap e roster prima e dopo** (Luca 20/12: «come mai roster restano uguali»): «prima» e «dopo» si prendevano intorno all'ora di approvazione, ma i movimenti della trade si scrivono un attimo prima (TRADE-2026-023: 0,3 secondi), quindi anche «prima» li conteneva e cap e roster risultavano uguali. Ora si prendono intorno ai movimenti della trade.
+
+## v8.38.0 (2026-12-20)
+
+- **Comandi con una data: giorni italiani** (Luca 20/12): `/roster`, `/assets`, `/pdf_roster` e `/pdf_assets` con una data mostravano la squadra alle 23:59 UTC, cioè all'1 di notte del giorno dopo; `/team_diff` contava i giorni dall'1 di notte e si fermava all'inizio dell'ultimo giorno. Ora i giorni vanno da mezzanotte a mezzanotte di Roma (`shared/date_comandi.inizio_giorno` / `fine_giorno`) e in `/team_diff` l'ultimo giorno è compreso. Anche su loucabot, che usa lo stesso codice.
+
+📣 Per i GM:
+> 📅 **Comandi con una data più precisi**
+> • `/roster`, `/assets` e i PDF con una data mostrano la squadra a fine giornata, ora italiana
+> • `/team_diff` tra due date comprende tutto l'ultimo giorno

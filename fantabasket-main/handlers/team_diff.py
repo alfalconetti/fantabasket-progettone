@@ -20,6 +20,7 @@ Esempi:
 """
 import html
 import logging
+from shared.date_comandi import fine_giorno, inizio_giorno
 from datetime import datetime, timezone, timedelta
 
 from telegram import Update
@@ -200,7 +201,7 @@ async def cmd_team_diff(update: Update, context: ContextTypes.DEFAULT_TYPE):
         from shared.date_comandi import leggi_data
         g = leggi_data(arg)                         # GG-MM-AA come prima, e tutti gli altri formati
         if g:
-            dates.append(datetime(g.year, g.month, g.day, tzinfo=timezone.utc))
+            dates.append(g)                         # v8.38.0: giorni di Roma (inizio_giorno / fine_giorno), non UTC
             continue
         t = tm.get_team_by_query(arg)
         if t:
@@ -218,7 +219,7 @@ async def cmd_team_diff(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
 
     now = datetime.now(timezone.utc)
-    if any(d < DAL for d in dates):
+    if any(d < DAL.date() for d in dates):
         await update.effective_message.reply_text(
             f"📅 Il bot è nato il {NASCITA_BOT:%d/%m/%Y} con la migrazione dei roster: /team_diff funziona dal "
             f"{DAL:%d/%m/%Y} in poi (es. /team_diff {DAL:%d-%m-%y} 15-10-26)."
@@ -228,11 +229,11 @@ async def cmd_team_diff(update: Update, context: ContextTypes.DEFAULT_TYPE):
         data_a   = now
         data_da  = max(now - timedelta(days=7), DAL)
     elif len(dates) == 1:
-        data_da  = dates[0]
+        data_da  = inizio_giorno(dates[0])
         data_a   = now
-    else:
-        data_da  = min(dates[0], dates[1])
-        data_a   = max(dates[0], dates[1])
+    else:                                           # dal primo giorno compreso all'ultimo compreso
+        data_da  = inizio_giorno(min(dates[0], dates[1]))
+        data_a   = fine_giorno(max(dates[0], dates[1]))
 
     if data_da >= data_a:
         await update.effective_message.reply_text("❌ La data iniziale deve essere precedente alla finale.")

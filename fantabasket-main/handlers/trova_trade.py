@@ -286,7 +286,13 @@ def dati(trade_id: int) -> dict:
     items = db.get_items_trade(trade_id) or []
     quando = t.get("approvata_at") or t["timestamp"]
     stagione = int(t.get("stagione") or _stagione_al(quando))
-    prima, dopo = quando - timedelta(milliseconds=1), quando + timedelta(seconds=1)
+    # v8.37.0 (Luca, 20/12: «come mai roster restano uguali»): prima e dopo intorno ai movimenti della trade, non
+    # all'approvazione: i movimenti si scrivono un attimo prima di approvata_at (TRADE-2026-023: 0,3 secondi), e così
+    # «prima» li conteneva già
+    mov = db._q("SELECT MIN(timestamp) AS da, MAX(timestamp) AS a FROM movimenti_giocatori WHERE trade_id = %s",
+                (trade_id,), one=True) or {}
+    prima = (mov.get("da") or quando) - timedelta(milliseconds=1)
+    dopo = max(mov.get("a") or quando, quando) + timedelta(seconds=1)
     assets = {it["id"]: _asset(it, trade_id, stagione) for it in items}
     # v7.1.0 (Luca, 06/11): la fantamedia dei giocatori nella stagione di riferimento della trade, quella in corso o,
     # in off-season (da luglio), quella che sta per cominciare; da basketball-reference come la colonna FP del roster

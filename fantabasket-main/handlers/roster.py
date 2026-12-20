@@ -557,10 +557,10 @@ async def cmd_roster(update: Update, context: ContextTypes.DEFAULT_TYPE):
     for arg in args:
         # Prova a parsare come data DD-MM-YYYY o DD-MM-YY
         from datetime import datetime, timezone
-        from shared.date_comandi import leggi_data
+        from shared.date_comandi import leggi_data, fine_giorno
         g = leggi_data(arg) if arg[:1].isdigit() else None
         if g:
-            as_of = datetime(g.year, g.month, g.day, 23, 59, tzinfo=timezone.utc)
+            as_of = fine_giorno(g)          # v8.38.0: fine del giorno a Roma (prima: 23:59 UTC = 00:59 del giorno dopo)
             continue
         # Altrimenti è un team_id o nome squadra/GM
         team = tm.get_team_by_query(arg)
@@ -777,10 +777,10 @@ async def cmd_assets(update: Update, context: ContextTypes.DEFAULT_TYPE):
     team, as_of = None, None
     for arg in args:
         from datetime import datetime, timezone
-        from shared.date_comandi import leggi_data
+        from shared.date_comandi import leggi_data, fine_giorno
         g = leggi_data(arg) if arg[:1].isdigit() else None
         if g:
-            as_of = datetime(g.year, g.month, g.day, 23, 59, tzinfo=timezone.utc)
+            as_of = fine_giorno(g)          # v8.38.0: fine del giorno a Roma (prima: 23:59 UTC = 00:59 del giorno dopo)
             continue
         team = tm.get_team_by_query(arg)
         if not team:
@@ -885,7 +885,7 @@ async def genera_pdf_roster(as_of=None, tipo: str = "roster") -> tuple[list[str]
 async def _cmd_pdf(update: Update, context: ContextTypes.DEFAULT_TYPE, tipo: str):
     """/pdf_roster e /pdf_assets [DATA]: tutte le squadre in un PDF, una pagina per squadra (anche a una data passata)."""
     from datetime import datetime, timezone
-    from shared.date_comandi import leggi_data
+    from shared.date_comandi import leggi_data, fine_giorno
     msg = update.effective_message
     cosa = "roster" if tipo == "roster" else "asset"
     as_of = None
@@ -894,7 +894,7 @@ async def _cmd_pdf(update: Update, context: ContextTypes.DEFAULT_TYPE, tipo: str
         if not g:
             await msg.reply_text(f"Uso: /pdf_{tipo} [GG-MM-AA] (senza data la situazione di oggi)")
             return
-        as_of = datetime(g.year, g.month, g.day, 23, 59, tzinfo=timezone.utc)
+        as_of = fine_giorno(g)          # v8.38.0: fine del giorno a Roma (prima: 23:59 UTC = 00:59 del giorno dopo)
         errore = _data_non_valida(as_of)
         if errore:
             await msg.reply_text(errore)

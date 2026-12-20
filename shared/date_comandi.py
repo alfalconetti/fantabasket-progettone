@@ -9,7 +9,10 @@ Con l'ora (ad esempio /sposta_asta): la data poi «HH:MM», separati da uno spaz
 (2026-11-15T20:00, 15/11/26 20:00).
 """
 import re
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+ROMA = ZoneInfo("Europe/Rome")
 
 _SEP = r"[-/.]"
 _RE_ANNO_PRIMA = re.compile(rf"^(\d{{4}}){_SEP}(\d{{1,2}}){_SEP}(\d{{1,2}})$")
@@ -58,3 +61,13 @@ def leggi_data_ora(testo, ora_default: time | None = None) -> datetime | None:
     if t is None:
         return None
     return datetime.combine(d, t)
+
+
+def inizio_giorno(g: date) -> datetime:
+    """v8.38.0 (Luca, 20/12): la mezzanotte di Roma del giorno g (i comandi con una data parlano di giorni italiani)."""
+    return datetime.combine(g, time(0), tzinfo=ROMA)
+
+
+def fine_giorno(g: date) -> datetime:
+    """L'ultimo istante del giorno g a Roma (un microsecondo prima della mezzanotte dopo)."""
+    return inizio_giorno(g + timedelta(days=1)) - timedelta(microseconds=1)

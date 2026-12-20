@@ -144,6 +144,13 @@ async def main():
     _c1 = _per["team01"]["cap"]
     ok(_c1["prima"] != _c1["dopo"] or _per["team02"]["cap"]["prima"] != _per["team02"]["cap"]["dopo"],
        f"/trova_trade: cap prima e dopo la trade, al momento della trade (non quello di oggi, dopo l'annullamento) {[(k, v['cap']) for k, v in _per.items()]}")
+    # v8.37.0: i movimenti un attimo prima dell'approvazione (come sul server): roster e cap cambiano lo stesso
+    db._q("UPDATE trade SET approvata_at = (SELECT MAX(timestamp) FROM transazioni WHERE trade_id = %s) + INTERVAL '300 milliseconds' "
+          "WHERE id = %s", (nuovo, nuovo))
+    _per2 = {s_["id"]: s_ for s_ in TT2.dati(nuovo)["squadre"]}
+    ok(any(v["roster"]["prima"] != v["roster"]["dopo"] or v["cap"]["prima"] != v["cap"]["dopo"] for v in _per2.values())
+       and [v["cap"] for v in _per2.values()] == [v["cap"] for v in _per.values()],
+       f"/trova_trade: movimenti scritti prima di approvata_at, prima e dopo restano diversi {[(k, v['cap'], v['roster']) for k, v in _per2.items()]}")
     _pt = [x["testo"] for x in _d["percorso"]]
     ok(_pt[0].startswith("Proposta da") and any(x.startswith("Mandata agli admin da") and "senza le accettazioni di" in x for x in _pt)
        and any(x.startswith("Approvata") for x in _pt) and _pt[-1].startswith("Annullata"),

@@ -25,17 +25,17 @@ async def main():
     m=M(); upd=types.SimpleNamespace(effective_user=types.SimpleNamespace(id=101),effective_message=m)
     await TD.cmd_team_diff(upd, types.SimpleNamespace(args=["team01","01-09-26","01-10-26"]))
     await TD.cmd_team_diff(upd, types.SimpleNamespace(args=["team01","01-08-27","02-08-27"]))
-    await TD.cmd_team_diff(upd, types.SimpleNamespace(args=["team01","15-09-26","01-08-27"]))
+    await TD.cmd_team_diff(upd, types.SimpleNamespace(args=["team01","16-09-26","01-08-27"]))
     await TD.cmd_team_diff(upd, types.SimpleNamespace(args=["team01","01-01-26","01-10-26"]))   # v8.3.0: prima della nascita
     await TD.cmd_team_diff(upd, types.SimpleNamespace(args=["25-07-26"]))
 asyncio.run(main()); print("\n=====\n".join(out))
-_ok = lambda c, m: print(("✅" if c else "❌ FAIL"), m)
+ok = _ok = lambda c, m: print(("✅" if c else "❌ FAIL"), m)
 # v7.29.1 (Luca, 25/11): il computo complessivo prima → dopo
 _o = out[1] if out[0].startswith("⏳") else out[0]
 _o = next(x for x in out if "01/09/2026 → 01/10/2026" in x)
 _ok("COMPLESSIVO" in _o and "Cap: 47M → 50M (+3M)" in _o and "Slot: 4/15 → 3/15 (−1)" in _o and "(4 → 4 a roster)" in _o
     and "Pick: 1st 0 → 0 · 2nd 0 → 0" in _o and "Diritti: 0 → 0" in _o and "Ruoli" not in _o, "/team_diff: computo di cap, slot (la DPE prima della deadline lo libera), pick e diritti")
-_o2 = next(x for x in out if "15/09/2026 → 01/08/2027" in x)
+_o2 = next(x for x in out if "16/09/2026 → 01/08/2027" in x)   # v8.38.0: dal 16, la DPE (15/09 alle 2 di Roma) è prima
 _ok("Slot: 3/15 → 4/15 (+1)" in _o2, "la DPE prima della deadline libera lo slot solo nella sua stagione")
 
 # v7.1.0 (Luca, 05/11): trade di prova annullata e poi decadimento → «Decaduto», non «Trade»
@@ -59,3 +59,19 @@ _rif = [x for x in out if x.startswith("📅 Il bot è nato il 25/07/2026") and 
 ok(len(_rif) == 2 and not any("01/01/2026 →" in x or "25/07/2026 →" in x for x in out),
    "v8.3.1: /team_diff si rifiuta di dare intervalli prima del 26/07/2026 (il 25 c'è la migrazione dei roster), anche con una data sola")
 ok(TD.NASCITA_BOT.date() == __import__("handlers.carriera", fromlist=["x"]).DAL, "la nascita è la stessa di /carriera")
+# v8.38.0 (Luca, 20/12): i giorni sono di Roma e l'ultimo giorno è compreso. Un taglio alle 23:30 di Roma del 20/09
+# (21:30 UTC) è del 20; uno all'00:30 del 21/09 (22:30 UTC del 20) è del 21
+p6, p7 = g("Sei"), g("Sette")
+c6 = c(p6, "team01", 3, 1); tx("signed", p6, None, "team01", c6, "2026-08-01")
+c7 = c(p7, "team01", 4, 1); tx("signed", p7, None, "team01", c7, "2026-08-01")
+tx("cut", p6, "team01", None, c6, "2026-09-20 21:30+00"); tx("cut", p7, "team01", None, c7, "2026-09-20 22:30+00")
+out.clear()
+async def main2():
+    m = M(); upd = types.SimpleNamespace(effective_user=types.SimpleNamespace(id=101), effective_message=m)
+    await TD.cmd_team_diff(upd, types.SimpleNamespace(args=["team01", "18-09-26", "20-09-26"]))
+    await TD.cmd_team_diff(upd, types.SimpleNamespace(args=["team01", "21-09-26", "22-09-26"]))
+asyncio.run(main2())
+_d20 = next(x for x in out if "18/09/2026 → 20/09/2026" in x)
+_d21 = next(x for x in out if "21/09/2026 → 22/09/2026" in x)
+ok("Sei" in _d20 and "Sette" not in _d20 and "Sette" in _d21 and "Sei" not in _d21,
+   "i giorni di /team_diff sono di Roma, ultimo giorno compreso (23:30 del 20 nel 20, 00:30 del 21 nel 21)")
