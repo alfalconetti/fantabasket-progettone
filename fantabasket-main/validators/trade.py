@@ -64,7 +64,11 @@ def avvisi_trade(trade_id: int) -> list[str]:
     trade = db.get_trade(trade_id)
     if not trade:
         return []
-    items = db.get_items_trade(trade_id)
+    return avvisi_items(trade, db.get_items_trade(trade_id), [s["team_id"] for s in db.get_squadre_trade(trade_id)])
+
+
+def avvisi_items(trade: dict, items: list, squadre: list) -> list[str]:
+    """Gli avvisi di avvisi_trade su una trade non salvata (v9.1.0: l'anteprima della dashboard)."""
     avvisi = avvisi_cam_thomas(items, trade["stagione"])        # v7.29.3: in ogni fase
     if not settings.fase().startswith("offseason"):
         return avvisi
@@ -74,8 +78,7 @@ def avvisi_trade(trade_id: int) -> list[str]:
         avvisi.append(f"ℹ️ {i.get('nome_common') or i['giocatore_id']} è l'RFA dichiarato di "
                       f"{da['nome'] if da else i['team_id_da']}: con la trade perde la dichiarazione "
                       f"(chi lo cede può dichiararne un altro, chi lo riceve lo ha come x0 qualsiasi)")
-    for s in db.get_squadre_trade(trade_id):
-        team_id = s["team_id"]
+    for team_id in squadre:
         _, cap_post = _cap_post_team(team_id, items, trade["stagione"])
         team = tm.get_team_by_id(team_id)
         cap_rs = settings.cap_massimo() - int((team or {}).get("cap_penalizzato") or 0)
@@ -169,14 +172,19 @@ def valida_trade(trade_id: int) -> tuple[bool, list[str]]:
     3. Stepien Rule per ogni squadra
     Returns (ok, lista_errori).
     """
-    errori = []
     trade = db.get_trade(trade_id)
     if not trade:
         return False, ["Trade non trovata."]
+    return valida_items(trade, db.get_items_trade(trade_id), [s["team_id"] for s in db.get_squadre_trade(trade_id)])
 
+
+def valida_items(trade: dict, items: list, squadre: list) -> tuple[bool, list[str]]:
+    """La validazione di valida_trade su una trade non salvata (v9.1.0: l'anteprima della dashboard, che si aggiorna
+    mentre la si compone): `trade` con stagione e n_squadre, `items` come db.get_items_trade, `squadre` gli id.
+    Una sola implementazione: valida_trade chiama questa."""
+    errori = []
     stagione = trade["stagione"]
-    items = db.get_items_trade(trade_id)
-    squadre = [s["team_id"] for s in db.get_squadre_trade(trade_id)]
+    trade_id = trade.get("id")
 
     errori += _errori_struttura(trade, items, squadre)
     errori += _errori_rfa(items, squadre, stagione)

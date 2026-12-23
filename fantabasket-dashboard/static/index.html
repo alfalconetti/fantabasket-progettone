@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fantabasket · dashboard</title>
+<link rel="icon" href="/static/icona.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#2c3143">
+<link rel="apple-touch-icon" href="/static/icona-192.png">
+<link rel="stylesheet" href="/static/stile.css">
+</head>
+<body>
+<div id="accesso" class="accesso" hidden>
+  <form id="form-accesso"><div class="brand"><i></i>Fantabasket</div>
+    <input type="password" id="password" placeholder="Password della dashboard" autocomplete="current-password" autofocus>
+    <button class="btn">Entra</button><p id="errore-accesso" class="errore"></p></form>
+</div>
+<div id="app" hidden>
+  <div class="mast">
+    <div class="brand"><i></i>Fantabasket</div>
+    <a data-pagina="strumenti" class="on">Strumenti</a><a data-pagina="lega">Lega</a><a data-pagina="giornata">Giornata</a><a data-pagina="dati">Dati</a><a data-pagina="utenti">Utenti</a><a data-pagina="telegram">Da Telegram</a><a data-pagina="accessi">Accessi</a>
+    <div class="dx"><span id="bot-stato"></span><span id="chi"></span><a id="esci">Esci</a></div>
+  </div>
+  <div id="banner" class="imp" hidden></div>
+  <div class="corpo">
+    <div class="sx" id="sinistra"></div>
+    <div class="centro" id="centro"></div>
+    <div class="dx2" id="destra"></div>
+  </div>
+</div>
+<script src="/static/app.js"></script>
+<script src="/static/pagine.js"></script>
+</body>
+</html>

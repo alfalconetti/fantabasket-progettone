@@ -1,0 +1,357 @@
+"""
+Mini app di Telegram (v9.2.0): l'unica parte del progettone esposta su internet (Tailscale Funnel → 127.0.0.1:8096).
+
+Luca, 23/12: la mini app «che dovrebbe finire pubblica», usata «autenticandoti da soli» da Telegram. Come la dashboard
+non rifà nessun comando: le richieste vanno nella coda dei bot (shared/ponte_dashboard.py), a nome di chi è entrato, e i
+bot applicano i loro permessi come su Telegram.
+
+Sicurezza (Luca 23/12: «se uno si connette senza passare da telegram», «possibili rischi per la rete?»):
+  * ogni chiamata porta `initData` di Telegram (intestazione X-Init-Data), firmato col token del bot principale: qui
+    c'è solo la chiave derivata (HMAC-SHA256 di «WebAppData», secrets/miniapp_chiave.txt, la fa deploy.sh), che basta
+    a verificare la firma ma non a comandare il bot; firma vecchia (oltre FIRMA_ORE) rifiutata;
+  * entra solo chi è GM, admin, Dev o ospite (globals.json, teams.json); gli ospiti solo coi loro bot;
+  * le richieste partono col suo id, mai con un altro (niente impersonazione qui); legge solo le sue richieste;
+  * azioni (letture) da un elenco chiuso, con chi le può chiedere; niente Dati né query;
+  * limite di richieste per persona e di tentativi falliti per indirizzo; i rifiuti nel log;
+  * utente PostgreSQL `miniapp`: vede solo dashboard_bot e, della coda, solo le righe della mini app (setup_db.sql).
+"""
+import asyncio
+import collections
+import hashlib
+import hmac
+import json
+import logging
+import os
+import time
+from urllib.parse import parse_qsl
+
+import psycopg2
+import psycopg2.extras
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
+
+from shared import persone_dashboard as PD
+
+logger = logging.getLogger("miniapp")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+QUI = os.path.dirname(os.path.abspath(__file__))
+PERSONE_OGNI = 20                 # secondi: quanto tenere l'elenco delle persone letto dal database
+_persone = {"t": 0.0, "elenco": None}
+CHIAVE_FILE = os.environ.get("CHIAVE_FILE", "/run/secrets/miniapp_chiave")
+FIRMA_ORE = 24
+RICHIESTE_MINUTO = 90          # per persona
+FALLITI_MINUTO = 20            # per indirizzo
+ATTESA_AZIONE = 20
+STATICI = ("app.js", "stile.css", "icona.svg")
+FOTO_DIR = os.environ.get("FOTO_DIR", "/dati/foto")          # v9.4.0: config/foto e config/loghi, in sola lettura
+LOGHI_DIR = os.environ.get("LOGHI_DIR", "/dati/loghi")
+DURATA_IMMAGINI = 6 * 3600     # secondi di validità del gettone delle immagini (rinnovato a ogni apertura)
+
+# le azioni ammesse dalla mini app: (bot, nome) → chi può chiederle (ruoli) e se solo sulla propria squadra
+AZIONI = {
+    ("main", "lega.squadre"): {"ruoli": ("gm", "admin", "dev", "ospite")},
+    ("main", "squadra.asset"): {"ruoli": ("gm", "admin", "dev")},
+    ("main", "trade.anteprima"): {"ruoli": ("gm", "admin", "dev")},
+    ("main", "lega.cap_roster"): {"ruoli": ("gm", "admin", "dev")},
+    ("louca", "lega.classifica"): {"ruoli": ("gm", "admin", "dev", "ospite")},
+    ("ipa", "squadra.panchina"): {"ruoli": ("gm", "admin", "dev"), "propria": True},
+    ("ipa", "giornata.quintetti"): {"ruoli": ("admin", "dev")},
+    ("louca", "giornata.calcolo"): {"ruoli": ("admin", "dev")},
+    # v9.4.0: cosa si può fare adesso, il live, la ricerca dei giocatori
+    ("main", "contesto.lega"): {"ruoli": ("gm", "admin", "dev"), "propria": True},
+    ("ipa", "contesto.giornata"): {"ruoli": ("gm", "admin", "dev"), "propria": True},
+    ("louca", "live.giornata"): {"ruoli": ("gm", "admin", "dev", "ospite")},
+    ("main", "giocatori.cerca"): {"ruoli": ("gm", "admin", "dev")},
+    ("main", "squadra.info"): {"ruoli": ("gm", "admin", "dev"), "propria": True},
+    ("main", "pannello.admin"): {"ruoli": ("admin", "dev")},
+}
+
+app = FastAPI(title="Quasi Fanta", docs_url=None, redoc_url=None, openapi_url=None)
+_finestre: dict = collections.defaultdict(collections.deque)
+
+
+# ── firma di Telegram ────────────────────────────────────────────────────────────────────────────────────────────
+def _chiave() -> bytes | None:
+    try:
+        with open(CHIAVE_FILE, encoding="utf-8") as f:
+            return bytes.fromhex(f.read().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def chiave_da_token(token: str) -> bytes:
+    """La chiave di verifica di Telegram per le mini app (la stessa che calcola deploy.sh)."""
+    return hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
+
+
+def verifica(init_data: str, chiave: bytes, adesso: float | None = None) -> dict:
+    """L'utente di un initData valido (firma giusta e non più vecchia di FIRMA_ORE), se no ValueError."""
+    if not init_data or not chiave:
+        raise ValueError("senza initData")
+    campi = dict(parse_qsl(init_data, keep_blank_values=True, strict_parsing=False))
+    firma = campi.pop("hash", None)
+    if not firma:
+        raise ValueError("senza firma")
+    testo = "\n".join(f"{k}={campi[k]}" for k in sorted(campi))
+    giusta = hmac.new(chiave, testo.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(giusta, firma):
+        raise ValueError("firma sbagliata")
+    quando = int(campi.get("auth_date") or 0)
+    if (adesso or time.time()) - quando > FIRMA_ORE * 3600:
+        raise ValueError("firma scaduta")
+    try:
+        utente = json.loads(campi.get("user") or "{}")
+    except ValueError:
+        raise ValueError("utente illeggibile")
+    if not utente.get("id"):
+        raise ValueError("senza utente")
+    return utente
+
+
+def _troppe(chiave: str, limite: int) -> bool:
+    ora = time.monotonic()
+    f = _finestre[chiave]
+    while f and ora - f[0] > 60:
+        f.popleft()
+    if len(f) >= limite:
+        return True
+    f.append(ora)
+    return False
+
+
+def elenco_persone() -> dict:
+    """v9.3.2: chi è della lega, dal database (dashboard_bot.persone, lo scrive il bot principale ogni minuto): la mini
+    app non monta più la cartella config. Se il database non risponde resta l'ultimo elenco letto; senza elenco, nessuno."""
+    ora = time.monotonic()
+    if _persone["elenco"] is None or ora - _persone["t"] > PERSONE_OGNI:
+        try:
+            r = q("SELECT persone FROM dashboard_bot WHERE bot = 'main'", one=True)
+            _persone["elenco"] = {int(p["id"]): p for p in ((r or {}).get("persone") or [])}
+            _persone["t"] = ora
+        except Exception as e:
+            logger.warning("Elenco delle persone non letto: %s", e)
+    return _persone["elenco"] or {}
+
+
+def indirizzo(request: Request) -> str:
+    """v9.4.0: l'indirizzo di chi chiama. X-Forwarded-For lo scrive anche chi fa la richiesta: vale solo l'ultimo
+    valore, quello aggiunto dal proxy davanti a noi (Tailscale Funnel); senza, la connessione."""
+    xff = [x.strip() for x in request.headers.get("x-forwarded-for", "").split(",") if x.strip()]
+    return xff[-1] if xff else (request.client.host if request.client else "?")
+
+
+_segnati: dict = {}
+
+
+def segna_accesso(ip: str, esito: str, request: Request, uid=None, nome=None) -> None:
+    """v9.4.0: una riga in miniapp_accessi (la pagina Accessi della dashboard, il riassunto e gli avvisi al Dev). Gli
+    stessi rifiuti dallo stesso indirizzo al massimo una volta ogni 10 secondi. Non solleva mai."""
+    chiave, ora_ = (ip, esito, uid), time.monotonic()
+    if esito != "ok" and ora_ - _segnati.get(chiave, 0) < 10:
+        return
+    _segnati[chiave] = ora_
+    if len(_segnati) > 5000:
+        _segnati.clear()
+    try:
+        q("""INSERT INTO miniapp_accessi (ip, esito, uid, nome, percorso, agente) VALUES (%s, %s, %s, %s, %s, %s)""",
+          (ip[:64], esito, uid, (nome or "")[:80] or None, request.url.path[:80], request.headers.get("user-agent", "")[:200] or None))
+    except Exception as e:
+        logger.warning("Accesso non segnato: %s", e)
+
+
+def persona(request: Request) -> dict:
+    """Chi chiama: firma di Telegram verificata e persona della lega, se no 401/403 (e una riga negli accessi)."""
+    ip = indirizzo(request)
+    try:
+        u = verifica(request.headers.get("x-init-data", ""), _chiave())
+    except ValueError as e:
+        if _troppe(f"ko:{ip}", FALLITI_MINUTO):
+            segna_accesso(ip, "limite", request)
+            raise HTTPException(429, "troppi tentativi")
+        logger.warning("Accesso rifiutato da %s: %s", ip, e)
+        segna_accesso(ip, "firma", request)
+        raise HTTPException(401, "apri la mini app dal bot su Telegram")
+    p = elenco_persone().get(int(u["id"]))
+    if not p:
+        logger.warning("Accesso rifiutato a %s (%s): non è della lega", u.get("id"), u.get("first_name"))
+        segna_accesso(ip, "fuori", request, int(u["id"]), u.get("first_name"))
+        raise HTTPException(403, "la mini app è solo per la lega")
+    if _troppe(f"p:{p['id']}", RICHIESTE_MINUTO):
+        segna_accesso(ip, "limite", request, p["id"], p.get("nome"))
+        raise HTTPException(429, "troppe richieste, aspetta un minuto")
+    request.state.ip = ip
+    nome = " ".join(x for x in (u.get("first_name"), u.get("last_name")) if x) or p["nome"]
+    return {**p, "nome_telegram": nome, "username": u.get("username")}
+
+
+# ── database ─────────────────────────────────────────────────────────────────────────────────────────────────────
+def _connetti():
+    url = os.environ.get("DATABASE_URL", "postgresql://miniapp@postgres/fantabasket")
+    pw = None
+    try:
+        with open(os.environ.get("PG_PASSWORD_FILE", "/run/secrets/pg_password_miniapp"), encoding="utf-8") as f:
+            pw = f.read().strip() or None
+    except OSError:
+        pass
+    return psycopg2.connect(url, **({"password": pw} if pw else {}), application_name="miniapp")
+
+
+def q(query, params=None, one=False):
+    c = _connetti()
+    try:
+        with c, c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(query, params)
+            if cur.description is None:
+                return None
+            return cur.fetchone() if one else cur.fetchall()
+    finally:
+        c.close()
+
+
+def _bot_ammesso(p: dict, bot: str) -> bool:
+    if bot not in PD.BOT:
+        return False
+    return p["ruolo"] != "ospite" or bot in (p.get("bot") or [])
+
+
+def _accoda(p: dict, bot: str, tipo: str, testo=None, data=None, messaggio=None) -> int:
+    return q("""INSERT INTO dashboard_coda (bot, da_id, utente, tipo, testo, data, messaggio, origine)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, 'miniapp') RETURNING id""",
+             (bot, p["id"], json.dumps({"id": p["id"], "nome": p["nome_telegram"],
+                                        **({"username": p["username"]} if p.get("username") else {})}),
+              tipo, (testo or "")[:4000] or None, data, json.dumps(messaggio) if messaggio else None), one=True)["id"]
+
+
+# ── API ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+@app.post("/api/io")
+def api_io(request: Request):
+    p = persona(request)
+    segna_accesso(request.state.ip, "ok", request, p["id"], p.get("nome_telegram"))
+    righe = q("SELECT bot, comandi, visto > NOW() - INTERVAL '3 minutes' AS vivo FROM dashboard_bot ORDER BY bot")
+    return {"io": {k: p.get(k) for k in ("id", "nome", "nome_telegram", "ruolo", "squadra", "squadra_id", "bot")},
+            "img": gettone_immagini(p["id"]),
+            "bot": PD.strumenti_per(righe, p),
+            "azioni": [f"{b}:{n}" for (b, n), r in AZIONI.items() if p["ruolo"] in r["ruoli"] and _bot_ammesso(p, b)]}
+
+
+@app.post("/api/esegui")
+async def api_esegui(request: Request):
+    p = persona(request)
+    d = await request.json()
+    if not _bot_ammesso(p, d.get("bot")):
+        raise HTTPException(403, "bot non disponibile")
+    if d.get("tipo", "comando") not in ("comando", "testo", "bottone"):
+        raise HTTPException(400, "tipo")
+    return {"id": _accoda(p, d["bot"], d.get("tipo", "comando"), d.get("testo"), d.get("data") or None, d.get("messaggio"))}
+
+
+@app.post("/api/richiesta/{rid}")
+def api_richiesta(request: Request, rid: int):
+    p = persona(request)
+    r = q("""SELECT id, creata, bot, tipo, testo, data, stato, errore, uscite, file_tolti FROM dashboard_coda
+             WHERE id = %s AND origine = 'miniapp' AND (utente->>'id')::bigint = %s""", (rid, p["id"]), one=True)
+    if not r:
+        raise HTTPException(404, "richiesta non trovata")
+    return r
+
+
+@app.post("/api/cronologia")
+def api_cronologia(request: Request):
+    p = persona(request)
+    return q("""SELECT id, creata, bot, tipo, testo, data, stato, errore FROM dashboard_coda
+                WHERE origine = 'miniapp' AND tipo <> 'azione' AND (utente->>'id')::bigint = %s
+                ORDER BY id DESC LIMIT 30""", (p["id"],))
+
+
+@app.post("/api/azione")
+async def api_azione(request: Request):
+    p = persona(request)
+    d = await request.json()
+    bot, nome, dati = d.get("bot"), d.get("nome"), dict(d.get("dati") or {})
+    regola = AZIONI.get((bot, nome))
+    if not regola or p["ruolo"] not in regola["ruoli"] or not _bot_ammesso(p, bot):
+        raise HTTPException(403, "azione non disponibile")
+    if regola.get("propria") and p["ruolo"] == "gm":
+        dati["team_id"] = p.get("squadra_id")           # un GM: sempre e solo la sua squadra
+    rid = _accoda(p, bot, "azione", nome, messaggio=dati)
+    fine = time.monotonic() + ATTESA_AZIONE
+    try:
+        while time.monotonic() < fine:
+            r = q("SELECT stato, uscite, errore FROM dashboard_coda WHERE id = %s", (rid,), one=True)
+            if r and r["stato"] in ("fatta", "errore", "scaduta"):
+                if r["stato"] != "fatta":
+                    return JSONResponse({"errore": r["errore"] or r["stato"]}, status_code=502)
+                return {"dati": (r["uscite"] or [{}])[0].get("dati")}
+            await asyncio.sleep(0.1)
+        return JSONResponse({"errore": "il bot non ha risposto in tempo"}, status_code=504)
+    finally:
+        q("DELETE FROM dashboard_coda WHERE id = %s AND stato <> 'in_corso'", (rid,))
+
+
+# ── immagini (v9.4.0: foto dei giocatori, loghi delle squadre e NBA) ─────────────────────────────────────────────────
+# Un <img> non manda l'intestazione con la firma di Telegram: /api/io dà un gettone (id, scadenza e HMAC con la
+# chiave della mini app) che va nell'indirizzo dell'immagine. Solo nomi di file controllati, solo dalle due cartelle.
+import re as _re
+
+_NOMI_IMG = {"giocatore": _re.compile(r"^[0-9]{1,12}$"), "squadra": _re.compile(r"^[A-Za-z0-9_-]{1,40}$"),
+             "nba": _re.compile(r"^[A-Z]{2,4}$")}
+
+
+def gettone_immagini(uid: int) -> str:
+    fino = int(time.time()) + DURATA_IMMAGINI
+    base = f"{uid}.{fino}"
+    return base + "." + hmac.new(_chiave() or b"-", base.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def gettone_valido(t: str) -> bool:
+    try:
+        uid, fino, firma = t.split(".")
+        buona = hmac.new(_chiave() or b"-", f"{uid}.{fino}".encode(), hashlib.sha256).hexdigest()[:32]
+        return hmac.compare_digest(firma, buona) and int(fino) > time.time() and _chiave() is not None
+    except (ValueError, AttributeError):
+        return False
+
+
+def file_immagine(tipo: str, nome: str) -> str | None:
+    if tipo not in _NOMI_IMG or not _NOMI_IMG[tipo].match(nome or ""):
+        return None
+    if tipo == "giocatore":
+        candidati = [os.path.join(FOTO_DIR, f"{nome}.png")]
+    elif tipo == "squadra":
+        candidati = [os.path.join(LOGHI_DIR, f"{nome}_logo.{x}") for x in ("png", "jpg", "jpeg")]
+    else:
+        candidati = [os.path.join(d, f"{nome}.{x}") for d in (os.path.join(LOGHI_DIR, "nba"), os.path.join(FOTO_DIR, "nba"))
+                     for x in ("png", "jpg", "webp")]
+    return next((c for c in candidati if os.path.isfile(c)), None)
+
+
+@app.get("/img/{tipo}/{nome}")
+def immagine(tipo: str, nome: str, t: str = ""):
+    if not gettone_valido(t):
+        raise HTTPException(401)
+    f = file_immagine(tipo, nome)
+    if not f:
+        raise HTTPException(404)
+    return FileResponse(f, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+
+
+# ── pagina ───────────────────────────────────────────────────────────────────────────────────────────────────────
+INTESTAZIONI = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
+
+
+@app.get("/")
+def pagina():
+    return FileResponse(os.path.join(QUI, "static", "index.html"), headers=INTESTAZIONI)
+
+
+@app.get("/static/{nome}")
+def statico(nome: str):
+    if nome not in STATICI:
+        raise HTTPException(404)
+    return FileResponse(os.path.join(QUI, "static", nome), headers=INTESTAZIONI)
+
+
+@app.get("/salute")
+def salute():
+    return {"ok": True}

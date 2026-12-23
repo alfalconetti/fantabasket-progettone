@@ -1,0 +1,65 @@
+-- La coda tra la dashboard di Luca e i bot (v9.0.0). SQL puro (niente comandi psql): lo esegue deploy.sh prima di
+-- setup_db.sql, e le prove direttamente. Rilanciabile.
+--
+-- dashboard_coda: la dashboard scrive una richiesta (stato 'attesa'), il bot indicato la prende ('in_corso', con
+-- FOR UPDATE SKIP LOCKED: mai due volte), la esegue come un aggiornamento di Telegram e scrive le risposte ('fatta' o
+-- 'errore'). Non presa entro dashboard_secondi_scadenza: 'scaduta', mai eseguita dopo. Le righe restano: sono la
+-- cronologia della dashboard (pulizia in shared/ponte_dashboard.py, numeri in settings.json).
+-- dashboard_bot: ogni bot scrive qui all'avvio i suoi comandi per ruolo (e le azioni che accetta), e ogni minuto che è vivo.
+CREATE TABLE IF NOT EXISTS dashboard_coda (
+    id          BIGSERIAL PRIMARY KEY,
+    creata      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    bot         TEXT NOT NULL,
+    da_id       BIGINT NOT NULL,                 -- chi usa la dashboard (Luca)
+    utente      JSONB NOT NULL,                  -- per chi agisce: {"id", "nome"} (Luca, o chi impersona)
+    tipo        TEXT NOT NULL,                   -- comando, testo, bottone, azione (vincolo sotto)
+    testo       TEXT,
+    data        TEXT,                            -- callback_data del bottone
+    messaggio   JSONB,                           -- il messaggio col bottone (id, testo, tastiera)
+    stato       TEXT NOT NULL DEFAULT 'attesa' CHECK (stato IN ('attesa', 'in_corso', 'fatta', 'errore', 'scaduta')),
+    iniziata    TIMESTAMPTZ,
+    finita      TIMESTAMPTZ,
+    uscite      JSONB,
+    errore      TEXT,
+    file_tolti  BOOLEAN NOT NULL DEFAULT FALSE
+);
+-- v9.1.0: «azione» = dati pronti per una funzione del bot (shared/ponte_dashboard.py, elenco chiuso per bot)
+ALTER TABLE dashboard_coda DROP CONSTRAINT IF EXISTS dashboard_coda_tipo_check;
+ALTER TABLE dashboard_coda ADD CONSTRAINT dashboard_coda_tipo_check CHECK (tipo IN ('comando', 'testo', 'bottone', 'azione'));
+CREATE INDEX IF NOT EXISTS idx_dashboard_coda_attesa ON dashboard_coda (bot, id) WHERE stato = 'attesa';
+CREATE INDEX IF NOT EXISTS idx_dashboard_coda_creata ON dashboard_coda (creata DESC);
+
+CREATE TABLE IF NOT EXISTS dashboard_bot (
+    bot         TEXT PRIMARY KEY,
+    versione    TEXT,
+    comandi     JSONB,
+    avviato     TIMESTAMPTZ,
+    visto       TIMESTAMPTZ
+);
+-- v9.3.2: chi usa i bot (Dev, admin, GM, ospiti), scritto dal bot principale ogni minuto: la mini app lo legge da qui
+ALTER TABLE dashboard_bot ADD COLUMN IF NOT EXISTS persone JSONB;
+
+-- v9.2.0: da dove arriva la richiesta (dashboard di Luca o mini app) e una regola sulle righe: l'utente della mini app
+-- vede e scrive solo le richieste della mini app (non la cronologia della dashboard). I bot col proprietario delle
+-- tabelle (fantabasket) e gli altri utenti (dashboard, klra, giochi) vedono tutto, come prima.
+ALTER TABLE dashboard_coda ADD COLUMN IF NOT EXISTS origine TEXT NOT NULL DEFAULT 'dashboard';
+ALTER TABLE dashboard_coda ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS solo_le_sue ON dashboard_coda;
+CREATE POLICY solo_le_sue ON dashboard_coda
+    USING (current_user <> 'miniapp' OR origine = 'miniapp')
+    WITH CHECK (current_user <> 'miniapp' OR origine = 'miniapp');
+
+-- v9.4.0: gli accessi alla mini app (la pagina Accessi della dashboard, il riassunto quotidiano e gli avvisi al Dev).
+-- esito: ok (entrato), firma (senza firma di Telegram o sbagliata), fuori (firma giusta, non della lega), limite (troppe)
+CREATE TABLE IF NOT EXISTS miniapp_accessi (
+    id        BIGSERIAL PRIMARY KEY,
+    quando    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    ip        TEXT,
+    esito     TEXT NOT NULL CHECK (esito IN ('ok', 'firma', 'fuori', 'limite')),
+    uid       BIGINT,
+    nome      TEXT,
+    percorso  TEXT,
+    agente    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_miniapp_accessi_quando ON miniapp_accessi (quando DESC);
+

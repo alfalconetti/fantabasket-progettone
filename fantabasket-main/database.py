@@ -845,15 +845,16 @@ def _verifica_storico_asset(cur) -> list[str]:
 
 @contextmanager
 def get_conn():
-    conn = _pool.getconn()
+    from shared import pool_pg                    # v9.4.0: connessioni morte (Postgres riavviato) buttate, non usate
+    conn = pool_pg.prendi(_pool)
     try:
         yield conn
         conn.commit()
     except Exception:
-        conn.rollback()
+        pool_pg.annulla(conn)
         raise
     finally:
-        _pool.putconn(conn)
+        pool_pg.rendi(_pool, conn)
 
 
 def _q(sql: str, params=(), *, many=False, one=False):

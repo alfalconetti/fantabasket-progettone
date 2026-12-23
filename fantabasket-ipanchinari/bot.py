@@ -41,6 +41,9 @@ def _token() -> str:
 async def post_init(app):
     from comandi import registra_comandi
     await registra_comandi(app.bot)
+    from shared import ponte_dashboard          # v9.0.0: la dashboard di Luca esegue i comandi come da Telegram
+    import dashboard_azioni
+    await ponte_dashboard.avvia(app, "ipa", BOT_VERSION, azioni=dashboard_azioni.AZIONI, canale_log=config.canale_log)
     if config.canale_log():
         try:
             await app.bot.send_message(chat_id=config.canale_log(), text=f"🪑 IPanchinari {BOT_VERSION} avviato" + attesa_telegram.nota_avvio())

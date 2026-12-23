@@ -207,3 +207,12 @@
 
 - **Rete verso Telegram** (`shared/rete_telegram.py`, Luca 15/12): il bot usa `rete_telegram.costruttore`, che riprova da solo fino a 3 volte gli errori di connessione (`httpx.ConnectError`, la richiesta non è mai partita: niente doppioni) e allarga i tempi (connessione 10 s, lettura e scrittura 20, foto 60). Timeout di lettura ed errori dopo l'invio non si riprovano, perché il messaggio potrebbe essere già arrivato.
 - **Immagini che non si perdono** (dopo un `httpx.ConnectError` che ha fatto arrivare `/admin_giocate` come testo, 15/12): `grafiche.foto` e `grafiche.modifica` passano per `rete_telegram.con_riprova`: dopo un errore di connessione rimasto anche dopo i tentativi del trasporto riprovano (2 e 4 secondi), dopo un RetryAfter di Telegram aspettano quanto dice lui (fino a 60 secondi); solo se non va il testo di prima.
+
+## v44 (2026-12-23, progettone v9.0.0)
+
+- **Comandi dalla dashboard di Luca** (`shared/ponte_dashboard.py`, `shared/cattura_telegram.py`, progettone v9.0.0): all'avvio il bot scrive i suoi comandi in `dashboard_bot` e guarda ogni secondo la coda `dashboard_coda`; una richiesta della dashboard arriva agli handler come un messaggio o un bottone di Telegram, con gli stessi controlli, e le risposte per la chat di chi agisce tornano alla dashboard invece che a Telegram (i messaggi a gruppi, canali e altri utenti partono come sempre). Senza la coda il bot funziona come prima.
+
+## v45 (2026-12-23, progettone v9.4.0)
+
+- **Sul canale log quello che cambia qualcosa dalla dashboard e dalla mini app** (progettone v9.4.0, Luca 23/12): una riga con 📱 mini app o 🧭 dashboard, chi, il comando o il bottone e com'è finita, più le righe del registro; le consultazioni no (`shared/ponte_dashboard.py`, elenco in `shared/scrive_dashboard.py`).
+- **Riavvii di Postgres** (progettone v9.4.0, `shared/pool_pg.py`): una connessione del pool morta (Postgres riavviato, per esempio a metà deploy) si butta invece di far fallire la query, e il rollback dopo un errore non aggiunge più «connection already closed».

@@ -47,8 +47,10 @@ def _pg_dump(database: str | None = None) -> bytes:
         u = urlsplit(db_url)
         db_url = urlunsplit((u.scheme, u.netloc, "/" + database, u.query, u.fragment))
 
+    # v9.0.0: la coda della dashboard (immagini delle risposte) fuori dal backup: si ricrea vuota (struttura sì)
+    escludi = [] if database else ["--exclude-table-data=dashboard_coda"]
     result = subprocess.run(
-        ["pg_dump", "--clean", "--if-exists", "--no-owner", db_url],
+        ["pg_dump", "--clean", "--if-exists", "--no-owner", *escludi, db_url],
         capture_output=True,
     )
     if result.returncode != 0:

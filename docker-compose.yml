@@ -12,6 +12,9 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./fantabasket-main/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    networks:                          # v9.2.0: anche nella rete della mini app (che vede solo lui)
+      - default
+      - rete_mini
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U fantabasket"]
       interval: 10s
@@ -215,6 +218,65 @@ services:
     volumes:
       - nocodb_data:/usr/app/data
 
+  # Dashboard di Luca (v9.0.0), stile usegalaxy: solo LAN e Tailscale (nessun port forwarding sul router).
+  # Gli strumenti sono i comandi dei bot, eseguiti dai bot stessi tramite la coda in PostgreSQL
+  # (fantabasket-dashboard/coda.sql, shared/ponte_dashboard.py). Password in secrets/dashboard_password.txt.
+  dashboard:
+    build: ./fantabasket-dashboard
+    restart: unless-stopped
+    mem_limit: 256m
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      GLOBALS_PATH: /config/globals.json
+      TEAMS_PATH: /config/teams.json
+      DATABASE_URL: postgresql://dashboard@postgres/fantabasket
+      PG_PASSWORD_FILE: /run/secrets/pg_password_dashboard
+      DASHBOARD_PASSWORD_FILE: /run/secrets/dashboard_password
+    secrets:
+      - pg_password_dashboard
+      - dashboard_password
+    ports:
+      - "${DASHBOARD_PORT:-8095}:8000"
+    volumes:
+      - ./config:/config:ro
+      - ./shared:/app/shared:ro      # v9.2.0: chi usa i bot e quali comandi vede, in comune con la mini app
+
+  # Mini app di Telegram (v9.2.0): l'unica cosa esposta su internet, con Tailscale Funnel verso 127.0.0.1:8096
+  # (la porta è aperta solo sul server, non sulla rete). Accesso solo dall'app di Telegram (firma di initData col
+  # token del bot principale) e solo per GM, admin, Dev e ospiti; le richieste passano dalla coda dei bot, a nome di
+  # chi è entrato. Utente PostgreSQL suo: vede solo la coda e l'elenco dei comandi (fantabasket-miniapp/setup_db.sql).
+  miniapp:
+    build: ./fantabasket-miniapp
+    restart: unless-stopped
+    mem_limit: 256m
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://miniapp@postgres/fantabasket
+      PG_PASSWORD_FILE: /run/secrets/pg_password_miniapp
+      CHIAVE_FILE: /run/secrets/miniapp_chiave     # derivata dal token del bot principale, non il token (deploy.sh)
+    secrets:
+      - pg_password_miniapp
+      - miniapp_chiave
+    ports:
+      - "127.0.0.1:${MINIAPP_PORT:-8096}:8000"
+    volumes:                         # v9.3.2: niente config/ (chi è della lega lo legge dal database)
+      - ./shared:/app/shared:ro
+      - ./config/foto:/dati/foto:ro  # v9.4.0: solo foto dei giocatori e loghi, in sola lettura
+      - ./config/loghi:/dati/loghi:ro
+    networks:
+      - rete_mini                    # una rete sua: vede solo postgres (niente bot, dashboard, gas-router, NocoDB)
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
 secrets:
   bot_token_aste_beta:
     file: ./secrets/bot_token_aste_beta.txt
@@ -234,6 +296,14 @@ secrets:
     file: ./secrets/pg_password_giochi.txt
   pg_password_klra:
     file: ./secrets/pg_password_klra.txt
+  pg_password_dashboard:                            # v9.0.0: le crea deploy.sh se mancano
+    file: ./secrets/pg_password_dashboard.txt
+  dashboard_password:
+    file: ./secrets/dashboard_password.txt
+  pg_password_miniapp:                              # v9.2.0: la crea deploy.sh se manca
+    file: ./secrets/pg_password_miniapp.txt
+  miniapp_chiave:                                   # v9.2.0: la rifà deploy.sh a ogni rilascio dal token del bot principale
+    file: ./secrets/miniapp_chiave.txt
   gas_token:
     file: ./secrets/gas_token
   gas_router_token:
@@ -247,3 +317,8 @@ volumes:
   pgdata:
   aste_beta_data:
   nocodb_data:
+
+networks:
+  rete_mini:                       # v9.2.0: mini app e postgres, nient'altro. v9.3.2: col nome dell'interfaccia fisso,
+    driver_opts:                   # per il firewall (scripts/miniapp_firewall.sh: dalla mini app solo verso postgres)
+      com.docker.network.bridge.name: br-fb-miniapp

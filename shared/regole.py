@@ -53,6 +53,11 @@ DEFAULT = {
     "playoff_serie_2": 5,
     "playoff_serie_3": 5,
     "playoff_serie_4": 7,
+    # dashboard di Luca (v9.0.0): la coda delle richieste e la cronologia (shared/ponte_dashboard.py)
+    "dashboard_secondi_scadenza": 60,   # una richiesta non presa da un bot entro tanto scade (mai eseguita dopo)
+    "dashboard_giorni_file": 7,         # immagini e PDF delle risposte: poi tolti (resta il testo)
+    "dashboard_giorni_righe": 90,       # poi la riga si cancella
+    "dashboard_mb_massimi": 300,        # oltre, si tolgono i file più vecchi anche prima
 }
 
 _cache: dict = {"mtime": None, "dati": {}}

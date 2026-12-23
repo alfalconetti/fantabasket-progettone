@@ -1,0 +1,14 @@
+# v9.3.2: rimette il firewall della mini app a ogni avvio del server e di Docker (scripts/miniapp_firewall.sh)
+[Unit]
+Description=Fantabasket: firewall della mini app (dal container solo verso postgres)
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/fantabasket-miniapp-firewall applica
+ExecStop=/usr/local/sbin/fantabasket-miniapp-firewall togli
+
+[Install]
+WantedBy=multi-user.target docker.service

@@ -915,3 +915,17 @@ Il calcolo dei fantapunti.
 ## v194 (2026-12-17, progettone v8.34.0)
 
 - **Bug: `/partita SQUADRA SQUADRA` con due squadre che si affrontano più volte** (Luca, 17/12: «/partita Henry Brownie» → `NameError("name 'x' is not defined")`): i bottoni «Quale partita?» usavano una variabile sbagliata. Sistemato, con una prova; e una prova nuova (`nomi_non_definiti`) che con pyflakes cerca in tutto il codice dei bot i nomi usati senza essere definiti.
+
+## v195 (2026-12-23, progettone v9.0.0)
+
+- **Comandi dalla dashboard di Luca** (`shared/ponte_dashboard.py`, `shared/cattura_telegram.py`, progettone v9.0.0): all'avvio il bot scrive i suoi comandi in `dashboard_bot` e guarda ogni secondo la coda `dashboard_coda`; una richiesta della dashboard arriva agli handler come un messaggio o un bottone di Telegram, con gli stessi controlli, e le risposte per la chat di chi agisce tornano alla dashboard invece che a Telegram (i messaggi a gruppi, canali e altri utenti partono come sempre). Senza la coda il bot funziona come prima.
+
+## v196 (2026-12-23, progettone v9.1.0)
+
+- **Azioni della dashboard** (progettone v9.1.0, `dashboard_azioni.py`): dati per le pagine grafiche della dashboard, calcolati con le funzioni del bot; `giornata.calcolo` (notti, tabellini mancanti, congelamento, proposta e convalida) e `lega.classifica`. Non scrivono niente.
+
+## v197 (2026-12-23, progettone v9.4.0)
+
+- **Sul canale log quello che cambia qualcosa dalla dashboard e dalla mini app** (progettone v9.4.0, Luca 23/12): una riga con 📱 mini app o 🧭 dashboard, chi, il comando o il bottone e com'è finita, più le righe del registro; le consultazioni no (`shared/ponte_dashboard.py`, elenco in `shared/scrive_dashboard.py`).
+- **Riavvii di Postgres** (progettone v9.4.0, `shared/pool_pg.py`): una connessione del pool morta (Postgres riavviato, per esempio a metà deploy) si butta invece di far fallire la query, e il rollback dopo un errore non aggiunge più «connection already closed».
+- **Azione `live.giornata`** per la mini app: il live della giornata in corso coi dati dell'immagine di /live (punti, in campo, da giocare, la banda NBA), tenuto 30 secondi.

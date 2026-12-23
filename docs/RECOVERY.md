@@ -45,6 +45,7 @@ d'emergenza delle aste (dalla v8.7.0 il file ricreato da Postgres).
 **Cosa non c'è nel backup, e non serve:**
 - il codice → è su GitHub;
 - la dashboard NocoDB (database `nocodb` e volume `nocodb_data`: account e viste) → non serve ai bot; dopo un ripristino si rilancia `./scripts/setup_dashboard.sh`, ci si registra di nuovo (`/#/signup`) e si ricollega il database
+- le richieste e la cronologia della dashboard di Luca (`dashboard_coda`: nel backup solo la struttura) → dopo un ripristino il deploy successivo (o `fantabasket-dashboard/setup_db.sql`, uso in testa al file) rimette utente e permessi della dashboard
 - gli script Google Apps Script → stanno su Google e non cambiano: per riattaccarli bastano
   gli URL delle web app e il token, che sono tra i secrets.
 
@@ -166,6 +167,8 @@ senza a capo in più). Nomi esatti, come in `docker-compose.yml`:
 | `gas_token` | token che le web app controllano | Apps Script → Impostazioni progetto → Proprietà script → `AUTH_TOKEN` |
 | `gas_router_token` | token interno tra bot main e gas-router | si può inventare (una stringa qualsiasi) |
 | `bot_main.env` | `HEALTHCHECK_URL=...` | healthchecks.io; può restare vuoto |
+| `pg_password_miniapp.txt`, `miniapp_chiave.txt` | mini app (utente PostgreSQL; chiave derivata dal token del bot principale) | li ricrea il deploy (la chiave a ogni deploy dal token) |
+| `pg_password_dashboard.txt`, `dashboard_password.txt` | dashboard di Luca (utente PostgreSQL e password per entrare) | li ricrea il deploy se mancano (la password nuova la stampa) |
 | `nocodb.env`, `pg_lettore_password.txt` | dashboard NocoDB | si rigenerano con `./scripts/setup_dashboard.sh` (crea anche gli utenti PostgreSQL `nocodb` e `lettore`); non servono ai bot |
 
 Se i token dei bot non sono recuperabili, vedi **Bot di emergenza** nella sezione 4.

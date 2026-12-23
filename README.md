@@ -92,6 +92,8 @@ PostgreSQL, ognuno scrive solo le sue tabelle; quelli che non devono scrivere i 
 | `klra`          | What-if coi sistemi di punteggio alternativi; database suo, sola lettura su quello della lega |
 | `gas-router`    | Ponte interno verso Google Apps Script                                     |
 | `postgres`      | Database                                                                   |
+| `miniapp`       | Mini app di Telegram per la lega (l'unica cosa su internet, con Tailscale Funnel) |
+| `dashboard`     | Dashboard del Dev: i comandi dei bot come strumenti (li eseguono i bot), solo dalla rete di casa |
 | `nocodb`        | Consultazione delle tabelle in sola lettura, solo dalla rete di casa       |
 
 Una giornata tipo: i quintetti si bloccano alla prima partita NBA, loucabot segue le partite

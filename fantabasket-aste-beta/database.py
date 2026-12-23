@@ -70,8 +70,9 @@ class _Pg:
 
     def __init__(self):
         from psycopg2.extras import RealDictCursor
+        from shared import pool_pg                # v9.4.0: connessioni morte (Postgres riavviato) buttate
         self._pool = _pg_pool()
-        self._c = self._pool.getconn()
+        self._c = pool_pg.prendi(self._pool)
         self._c.autocommit = False
         self._cur = self._c.cursor(cursor_factory=RealDictCursor)
 
@@ -89,10 +90,13 @@ class _Pg:
 
     def _rendi(self):
         if self._c is not None:
+            from shared import pool_pg
             try:
                 self._cur.close()
+            except Exception:
+                pass
             finally:
-                self._pool.putconn(self._c)
+                pool_pg.rendi(self._pool, self._c)
                 self._c = None
 
     def __enter__(self):
@@ -103,7 +107,8 @@ class _Pg:
             if tipo is None:
                 self._c.commit()
             else:
-                self._c.rollback()
+                from shared import pool_pg
+                pool_pg.annulla(self._c)
         finally:
             self._rendi()
         return False
@@ -111,7 +116,8 @@ class _Pg:
     def __del__(self):                                  # usata senza «with» (le prove): si chiude da sola
         try:
             if self._c is not None:
-                self._c.rollback()
+                from shared import pool_pg
+                pool_pg.annulla(self._c)
                 self._rendi()
         except Exception:
             pass

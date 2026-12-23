@@ -100,6 +100,12 @@ GRUPPI = [
         ("fascia_media_max", "Pareggio RFA: fascia media fino a", "int", 0, 200, "M"),
         ("notifica_minuti_scadenza", "Avviso prima della scadenza di un'asta", "int", 1, 600, "minuti"),
     ]),
+    ("dashboard", "🧭 Dashboard del Dev", [
+        ("dashboard_secondi_scadenza", "Richiesta non presa da un bot: scade dopo", "int", 10, 600, "secondi"),
+        ("dashboard_giorni_file", "Immagini e PDF delle risposte: tolti dopo", "int", 1, 90, "giorni"),
+        ("dashboard_giorni_righe", "Cronologia: righe cancellate dopo", "int", 1, 730, "giorni"),
+        ("dashboard_mb_massimi", "Tetto della cronologia", "int", 10, 5000, "MB"),
+    ]),
     ("sistema", "🛠 Sistema", [
         ("numero_teams", "Squadre della lega", "int", 2, 60, ""),
         ("paginazione_aste", "Aste per pagina", "int", 1, 50, ""),

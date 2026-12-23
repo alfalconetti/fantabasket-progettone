@@ -1,0 +1,34 @@
+# Mini app di Telegram (Quasi Fanta)
+
+L'unica parte del progettone esposta su internet. Si apre dal bot principale; le richieste vanno nella coda dei bot
+(`shared/ponte_dashboard.py`) a nome di chi è entrato. Sicurezza e scelte: `app.py` (in testa) e il CHANGELOG del bot
+principale, v9.2.0.
+
+## Immagini e accessi (v9.4.0)
+
+- Foto dei giocatori e loghi: `config/foto` e `config/loghi` montate in sola lettura (`/dati/foto`, `/dati/loghi`); `/img/{giocatore|squadra|nba}/{nome}?t=GETTONE`, col gettone firmato che dà `/api/io` (6 ore), solo nomi di file controllati.
+- Accessi: ogni apertura e ogni rifiuto in `miniapp_accessi` (la mini app la scrive soltanto); pagina **Accessi** nella dashboard; avviso al Dev in privato oltre 30 rifiuti in un'ora, riassunto di ieri ogni mattina alle 9 (dal bot principale). L'indirizzo è l'ultimo valore di X-Forwarded-For.
+
+## Isolamento (v9.3.2)
+
+- Niente `config/` montata: chi è della lega (Dev, admin, GM, ospiti) lo scrive il bot principale in `dashboard_bot.persone` ogni minuto; la mini app lo rilegge ogni 20 secondi. Un GM aggiunto entra entro un minuto.
+- Rete sua `rete_mini` (interfaccia `br-fb-miniapp`), con dentro solo postgres. Il firewall `scripts/miniapp_firewall.sh` (installato dal deploy come `/usr/local/sbin/fantabasket-miniapp-firewall`, servizio `fantabasket-miniapp-firewall`) scarta ogni connessione nuova che parte dal container verso fuori dalla sua rete o verso il server: restano postgres e le risposte a chi si collega (Funnel → 127.0.0.1:8096).
+- Controllo: `sudo /usr/local/sbin/fantabasket-miniapp-firewall stato`; il deploy fa anche la prova da dentro (postgres sì, internet e server no).
+
+## Accenderla (una volta, a mano sul server)
+
+1. Dopo il deploy il servizio ascolta solo sul server, su `127.0.0.1:8096` (`docker compose ps miniapp`).
+2. Nelle ACL della tailnet (admin console → Access controls) permetti Funnel al solo server (attributo `funnel`).
+3. Sul server: `sudo tailscale funnel --bg --https=443 http://127.0.0.1:8096` → l'indirizzo è
+   `https://<nome-server>.<tailnet>.ts.net`. Per spegnerla: `sudo tailscale funnel --https=443 off`.
+4. Il bot della mini app (v9.3.1, Luca 23/12: un bot a parte, non il principale), da BotFather:
+   - `/newbot` → nome «Quasi Fanta», username a scelta (es. `…_bot`); il token in `secrets/bot_token_miniapp.txt`
+     (una riga), poi rilancia il deploy (o solo quello zip): la chiave della mini app si deriva da questo token;
+   - `/mybots` → il bot → Bot Settings → **Configure Mini App** → l'indirizzo del punto 3 (diventa la «Main Mini App»:
+     il bottone «Apri» nel profilo e il link `t.me/<username>?startapp`), e **Menu Button** con lo stesso indirizzo;
+   - Edit Description: «Apri Quasi Fanta col bottone qui sotto» (il bot non ha un processo: a /start non risponde, si
+     usa il bottone). Per i GM basta il link `t.me/<username>`.
+   Senza `bot_token_miniapp.txt` la firma resta quella del bot principale (v9.2.0) e la mini app si apre da lì.
+
+Se `tailscale serve` per la dashboard usa già la 443, la mini app va su un'altra porta di Funnel (8443 o 10000), e la
+dashboard resta su `serve` (solo tailnet).

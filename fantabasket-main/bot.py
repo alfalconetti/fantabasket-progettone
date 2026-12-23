@@ -146,6 +146,10 @@ async def post_init(application):
     import comandi
     comandi.SOLO_PRIVATO = comandi.trova_solo_privato(application)
     await comandi.registra_comandi(application.bot)
+    from shared import ponte_dashboard          # v9.0.0: la dashboard di Luca esegue i comandi come da Telegram
+    from handlers import dashboard_azioni
+    await ponte_dashboard.avvia(application, "main", BOT_VERSION, azioni=dashboard_azioni.AZIONI,
+                                canale_log=lambda: settings.load_globals().get("log_channel_id_main"), dev=settings.dev_id)
 
     # Notifica avvio sul canale log
     g = settings.load_globals()

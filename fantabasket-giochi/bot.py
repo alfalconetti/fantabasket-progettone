@@ -39,6 +39,8 @@ def _token() -> str:
 async def post_init(app):
     from comandi import registra_comandi
     await registra_comandi(app.bot)
+    from shared import ponte_dashboard          # v9.0.0: la dashboard di Luca esegue i comandi come da Telegram
+    await ponte_dashboard.avvia(app, "giochi", BOT_VERSION, canale_log=config.canale_log)
     import handlers
     await handlers.al_avvio(app.bot)                  # le sfide 1 contro 1 rimaste aperte: annullate
     if config.canale_log():

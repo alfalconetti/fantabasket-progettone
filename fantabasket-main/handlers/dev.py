@@ -196,7 +196,9 @@ async def cmd_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Uso: /broadcast &lt;testo&gt;", parse_mode="HTML"
         )
         return
-    testo = " ".join(context.args)
+    # v9.4.0: il testo com'è scritto, a capo compresi (prima " ".join(args) li perdeva: un messaggio su più righe
+    # arrivava ai GM tutto su una riga)
+    testo = (update.effective_message.text or "").split(maxsplit=1)[1].strip()
     tutti_team = tm.get_all_teams()
     ok = 0
     fail = 0

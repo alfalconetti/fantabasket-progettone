@@ -280,6 +280,8 @@ def main():
         # fase la cambia il bot principale
         from comandi import registra_comandi
         await registra_comandi(app.bot, forza=True)
+        from shared import ponte_dashboard          # v9.0.0: la dashboard di Luca esegue i comandi come da Telegram
+        await ponte_dashboard.avvia(app, "aste", BOT_VERSION, canale_log=utils.get_log_channel_id)
         try:                                          # v7.49.0: i job giornalieri saltati mentre il bot era giù
             nomi = sentinella.recupera(app)
             if nomi:

@@ -11,6 +11,8 @@ timeout sarebbe top», dopo un httpx.ConnectError che ha fatto perdere un'immagi
   tentativi del trasporto. Mai dopo un timeout di lettura o un errore dopo l'invio: il messaggio potrebbe essere
   arrivato, e riprovare lo doppierebbe. `fare` è una funzione senza argomenti che rifà tutto (anche il file da
   mandare, che dopo un tentativo è già letto).
+- v9.0.0: la richiesta è una `RichiestaCatturabile` (shared/cattura_telegram.py): fuori dalla dashboard è identica a
+  HTTPXRequest; quando la dashboard esegue un comando, le risposte a chi agisce tornano a lei invece che a Telegram.
 """
 import asyncio
 import logging
@@ -18,6 +20,8 @@ import logging
 import httpx
 from telegram.error import BadRequest, NetworkError, RetryAfter, TimedOut
 from telegram.request import HTTPXRequest
+
+from shared.cattura_telegram import RichiestaCatturabile
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +34,7 @@ ATTESA_MASSIMA = 60.0            # un RetryAfter più lungo non si aspetta: erro
 def richiesta(connessioni: int = 256, **tempi) -> HTTPXRequest:
     t = {**TEMPI, **tempi}
     trasporto = httpx.AsyncHTTPTransport(retries=TENTATIVI_CONNESSIONE, limits=httpx.Limits(max_connections=connessioni))
-    return HTTPXRequest(connection_pool_size=connessioni, httpx_kwargs={"transport": trasporto}, **t)
+    return RichiestaCatturabile(connection_pool_size=connessioni, httpx_kwargs={"transport": trasporto}, **t)
 
 
 def costruttore(token: str):

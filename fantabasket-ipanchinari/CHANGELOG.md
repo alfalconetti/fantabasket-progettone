@@ -250,3 +250,17 @@ Primo rilascio: panchine e quintetti.
 ## v53 (2026-12-19, progettone v8.36.0)
 
 - **Avviso dei quintetti non verificati: tutti e due i comandi** (Luca, 19/12: «è meglio controllo admin, consigliali entrambi»): consiglia `/controllo_quintetto N` (una squadra alla volta) e `/controlli N` (l'elenco completo).
+
+## v54 (2026-12-23, progettone v9.0.0)
+
+- **Comandi dalla dashboard di Luca** (`shared/ponte_dashboard.py`, `shared/cattura_telegram.py`, progettone v9.0.0): all'avvio il bot scrive i suoi comandi in `dashboard_bot` e guarda ogni secondo la coda `dashboard_coda`; una richiesta della dashboard arriva agli handler come un messaggio o un bottone di Telegram, con gli stessi controlli, e le risposte per la chat di chi agisce tornano alla dashboard invece che a Telegram (i messaggi a gruppi, canali e altri utenti partono come sempre). Senza la coda il bot funziona come prima.
+
+## v55 (2026-12-23, progettone v9.1.0)
+
+- **Azioni della dashboard** (progettone v9.1.0, `dashboard_azioni.py`): dati per le pagine grafiche della dashboard, calcolati con le funzioni del bot; `giornata.quintetti` (quintetto, panchina, controllo, problemi di ogni squadra) e `squadra.panchina` (roster con partite e stati, quintetto, panchina, soprannomi). Non scrivono niente.
+
+## v56 (2026-12-23, progettone v9.4.0)
+
+- **Sul canale log quello che cambia qualcosa dalla dashboard e dalla mini app** (progettone v9.4.0, Luca 23/12): una riga con 📱 mini app o 🧭 dashboard, chi, il comando o il bottone e com'è finita, più le righe del registro; le consultazioni no (`shared/ponte_dashboard.py`, elenco in `shared/scrive_dashboard.py`).
+- **Riavvii di Postgres** (progettone v9.4.0, `shared/pool_pg.py`): una connessione del pool morta (Postgres riavviato, per esempio a metà deploy) si butta invece di far fallire la query, e il rollback dopo un errore non aggiunge più «connection already closed».
+- **Azione `contesto.giornata`** per la mini app: panchina e quintetto si possono mandare adesso? Con le regole del bot (`giornata_comandi`, `panchine_bloccate`): aperti con la scadenza, o chiusi col motivo e quando riaprono; per la squadra panchina mandata, quintetto, problemi.

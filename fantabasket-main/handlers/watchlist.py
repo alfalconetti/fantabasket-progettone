@@ -178,7 +178,8 @@ def bottoni_player(gid: int, chat):
     import settings
     if getattr(chat, "type", "") != "private":
         return None
-    uid = chat.id
+    from shared.cattura_telegram import uid_reale
+    uid = uid_reale(chat.id)                       # v9.3.2: dalla dashboard/mini app la chat è quella della coda
     if not (L.squadra_del_gm(uid) or settings.is_admin(uid)):
         return None
     return bottone(gid, uid)
