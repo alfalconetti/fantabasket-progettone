@@ -97,7 +97,7 @@ IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 cat <<TXT
 
 Avvio:      docker compose up -d nocodb     (stop: docker compose stop nocodb)
-Primo accesso: http://${IP:-<IP-del-server>}:${NOCODB_PORT:-8090}/#/signup → il primo utente registrato è l'admin
+Primo accesso: https://${IP:-<IP-del-server>}:${NOCODB_LAN_PORT:-8091}/#/signup (v9.4.5: in HTTPS dalla LAN, col certificato della dashboard) → il primo utente registrato è l'admin
 Poi nel workspace: nuova base → sorgente esterna PostgreSQL:
    Host: postgres   Porta: 5432   Database: fantabasket   Schema: public
    Utente: lettore  Password: in secrets/pg_lettore_password.txt

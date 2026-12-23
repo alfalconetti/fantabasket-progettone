@@ -44,7 +44,7 @@ RICHIESTE_MINUTO = 90          # per persona
 FALLITI_MINUTO = 20            # per indirizzo
 ATTESA_AZIONE = 20
 STATICI = ("stile.css", "icona.svg") + tuple(f"{f}.js" for f in (   # v9.4.4: un file per schermata
-    "core", "home", "squadra", "stagione", "giocatori", "giornata", "mercato", "gestione", "altro", "avvio"))
+    "core", "home", "squadra", "stagione", "giocatori", "giornata", "mercato", "gestione", "giochi", "altro", "avvio"))
 FOTO_DIR = os.environ.get("FOTO_DIR", "/dati/foto")          # v9.4.0: config/foto e config/loghi, in sola lettura
 LOGHI_DIR = os.environ.get("LOGHI_DIR", "/dati/loghi")
 DURATA_IMMAGINI = 6 * 3600     # secondi di validità del gettone delle immagini (rinnovato a ogni apertura)
@@ -66,6 +66,11 @@ AZIONI = {
     ("main", "giocatori.cerca"): {"ruoli": ("gm", "admin", "dev")},
     ("main", "squadra.info"): {"ruoli": ("gm", "admin", "dev"), "propria": True},
     ("main", "pannello.admin"): {"ruoli": ("admin", "dev")},
+    # v9.4.5: QF Games (sempre a nome di chi è entrato: la giocata è sua)
+    ("giochi", "giochi.riassunto"): {"ruoli": ("gm", "admin", "dev", "ospite")},
+    ("giochi", "toto.stato"): {"ruoli": ("gm", "admin", "dev", "ospite")},
+    ("giochi", "schedine.mercati"): {"ruoli": ("gm", "admin", "dev", "ospite")},
+    ("giochi", "schedine.controlla"): {"ruoli": ("gm", "admin", "dev", "ospite")},
 }
 
 app = FastAPI(title="Quasi Fanta", docs_url=None, redoc_url=None, openapi_url=None)

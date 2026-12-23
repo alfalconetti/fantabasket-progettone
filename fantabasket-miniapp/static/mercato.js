@@ -2,20 +2,23 @@
 // (v9.4.4: app.js diviso in file per schermata; script classici, caricati in ordine da index.html, che
 // condividono le variabili globali: core.js per primo, avvio.js per ultimo)
 
-// ── Mercato: trade a due squadre ─────────────────────────────────────────────────────────────────────────────────
-const T = { squadre: [], asset: [], dati: {}, an: null, vista: 0, timer: null };
+// ── Mercato: trade fino a 4 squadre (v9.4.5, Luca 23/12: «il builder trade completo»; 4 come /build_trade) ─────
+const T = { squadre: [], asset: [], dati: {}, an: null, vista: 0, timer: null, pronta: false };
+const MAX_SQUADRE_TRADE = 4;
 async function schermataMercato() {
   const c = $("#corpo");
   if (!T.squadre.length) T.squadre = [S.io.squadra_id || S.team].filter(Boolean);
   const altre = S.squadre.filter((x) => !T.squadre.includes(x.id));
-  if (T.squadre.length < 2) {
-    c.innerHTML = `<div class="card"><h3>Nuova trade</h3>${!S.io.squadra_id ? `<span class="g">Prima squadra</span><select class="campo" id="t-a">${S.squadre.map((x) => `<option value="${x.id}" ${x.id === T.squadre[0] ? "selected" : ""}>${E(x.nome)}</option>`).join("")}</select>` : `<b>${E(nomeTeam(T.squadre[0]))}</b>`}
-      <span class="g">Con chi?</span><select class="campo" id="t-b"><option value="">scegli…</option>${altre.map((x) => `<option value="${x.id}">${E(x.nome)}</option>`).join("")}</select>
-      <span class="g">Per le trade a tre o più squadre: la dashboard o /build_trade.</span></div>
+  if (T.squadre.length < 2 || !T.pronta) {
+    c.innerHTML = `<div class="card"><h3>Nuova trade · fino a ${MAX_SQUADRE_TRADE} squadre</h3>
+      ${T.squadre.map((x, i) => `<div class="riga" style="cursor:default"><span class="mini">${logo(x, nomeTeam(x), "logo s")}<b>${E(nomeTeam(x))}</b></span>${i === 0 && S.io.squadra_id && veste() === "gm" ? '<span class="g">tu</span>' : `<a data-togli="${i}" class="g">✕</a>`}</div>`).join("")}
+      ${T.squadre.length < MAX_SQUADRE_TRADE ? `<select class="campo" id="t-b"><option value="">＋ ${T.squadre.length ? "aggiungi una squadra" : "prima squadra"}…</option>${altre.map((x) => `<option value="${x.id}">${E(x.nome)}</option>`).join("")}</select>` : ""}
+      <button class="btn" id="t-via" ${T.squadre.length >= 2 ? "" : "disabled"}>${T.squadre.length >= 2 ? `Scegli gli asset (${T.squadre.length} squadre)` : "Servono almeno 2 squadre"}</button></div>
       <div class="griglia">${[["📋 Le mie trade", "/my_trades"], ["📝 Bozze", "/bozze_trade"], ["🔎 Trova una trade", "/trova_trade"], ["💰 Aste FA", "/lista_fa"]].map(([n, cmd]) => `<a data-bot="${cmd === "/lista_fa" ? "aste" : "main"}" data-c="${cmd}">${n}</a>`).join("")}</div>`;
     collegaChip(c);
-    const a = $("#t-a"); if (a) a.onchange = () => { T.squadre[0] = a.value; };
-    $("#t-b").onchange = async (ev) => { if (!ev.target.value) return; T.squadre = [T.squadre[0] || $("#t-a").value, ev.target.value]; schermataMercato(); };
+    const b = $("#t-b"); if (b) b.onchange = (ev) => { if (ev.target.value) { T.squadre.push(ev.target.value); schermataMercato(); } };
+    c.querySelectorAll("[data-togli]").forEach((x) => x.onclick = () => { const t = T.squadre.splice(+x.dataset.togli, 1)[0]; T.asset = T.asset.filter((a) => a.da !== t && a.a !== t); schermataMercato(); });
+    $("#t-via").onclick = () => { if (T.squadre.length >= 2) { T.pronta = true; schermataMercato(); } };
     return;
   }
   caricando();
@@ -23,22 +26,30 @@ async function schermataMercato() {
   disegnaMercato(); anteprima();
 }
 function disegnaMercato() {
-  const c = $("#corpo"), t = T.squadre[T.vista], d = T.dati[t], altra = T.squadre[1 - T.vista];
+  const c = $("#corpo"), t = T.squadre[T.vista], d = T.dati[t], altre = T.squadre.filter((x) => x !== t), altra = altre[0], molte = T.squadre.length > 2;
   const sel = (tipo, id) => T.asset.some((a) => a.tipo === tipo && (a.giocatore_id || a.pick_id) === id && a.da === t);
   const n = (x) => T.asset.filter((a) => a.da === x).length;
   const per = T.an ? Object.fromEntries(T.an.squadre.map((s) => [s.team_id, s])) : {};
-  const riga = (tipo, id, testo, extra, ok = true) => `<div class="riga" data-tipo="${tipo}" data-id="${id}" style="${ok ? "" : "opacity:.45"}"><span style="display:flex;gap:10px;align-items:center"><span class="cb" style="width:20px;height:20px;border-radius:6px;border:2px solid #C4B5FD;${sel(tipo, id) ? "background:var(--acc);border-color:var(--acc)" : ""}"></span><span>${testo}</span></span><span class="n">${extra || ""}</span></div>`;
+  // con 3 o 4 squadre ogni asset scelto ha il suo «→ a chi» (si tocca per cambiarlo)
+  const dest = (tipo, id) => { const a = T.asset.find((x) => x.tipo === tipo && (x.giocatore_id || x.pick_id) === id && x.da === t); return a ? a.a : null; };
+  const riga = (tipo, id, testo, extra, ok = true) => `<div class="riga" data-tipo="${tipo}" data-id="${id}" style="${ok ? "" : "opacity:.45"}"><span style="display:flex;gap:10px;align-items:center"><span class="cb" style="width:20px;height:20px;border-radius:6px;border:2px solid #C4B5FD;${sel(tipo, id) ? "background:var(--acc);border-color:var(--acc)" : ""}"></span><span>${testo}${molte && sel(tipo, id) ? `<br><a class="pill on" data-dest="${tipo}:${id}" style="font-size:11.5px;padding:2px 8px">→ ${E(nomeTeam(dest(tipo, id)))} ▾</a>` : ""}</span></span><span class="n">${extra || ""}</span></div>`;
   const capRiga = (x) => { const s = per[x]; return s ? `${E(nomeTeam(x))} <b>${s.cap_prima} → <span class="${s.cap_dopo > s.tetto ? "ko" : ""}">${s.cap_dopo}M</span></b> · ${s.slot_dopo}/${s.slot_max}` : E(nomeTeam(x)); };
   c.innerHTML = `<div class="seg">${T.squadre.map((x, i) => `<a data-v="${i}" class="${i === T.vista ? "on" : ""}">${E(nomeTeam(x))} · ${n(x)}</a>`).join("")}</div>
-    <div class="card"><h3>${E(d.nome)} cede a ${E(nomeTeam(altra))}</h3>
+    <div class="card"><h3>${E(d.nome)} ${molte ? "cede (tocca → per scegliere a chi)" : "cede a " + E(nomeTeam(altra))}</h3>
       ${d.giocatori.map((g) => riga("giocatore", g.giocatore_id, `<b>${E(g.nome)}</b> <span class="g">${E(g.ruolo || "")}${g.fm ? " · FM " + virgola(g.fm) : ""}</span>`, `${g.importo}M × ${Math.max(0, g.anni_residui)}`, g.scambiabile)).join("")}
       ${d.pick.map((p) => riga("pick", p.pick_id, `${p.anno} · ${p.round === 1 ? "1°" : "2°"} giro <span class="g">${p.orig === t ? "propria" : "da " + E(p.orig_nome)}</span>`)).join("")}
       ${d.diritti.map((x) => riga("diritti", x.giocatore_id, `Diritti di ${E(x.nome)}`)).join("")}</div>
-    <div class="sticky"><div class="g" style="display:flex;justify-content:space-between;gap:8px"><span>${capRiga(T.squadre[0])}</span><span>${capRiga(T.squadre[1])}</span></div>
+    <div class="sticky"><div class="g" style="display:grid;grid-template-columns:1fr 1fr;gap:2px 8px">${T.squadre.map((x) => `<span>${capRiga(x)}</span>`).join("")}</div>
+      ${T.an && T.asset.length && !T.an.ok ? `<div class="ko" style="font-size:12px;margin-top:3px">${E(T.an.errori.slice(0, 2).join(" · "))}${T.an.errori.length > 2 ? " …" : ""}</div>` : ""}
       ${T.an ? `<div style="font-size:12.5px;margin-top:4px">${T.an.ok ? '<span class="ok">✅ valida per il bot</span>' : T.asset.length ? `<span class="ko">❌ ${T.an.errori.length} problemi</span>` : '<span class="g">Tocca gli asset da scambiare</span>'}</div>` : ""}
       <button class="btn" id="t-rivedi" ${T.an && T.an.testo ? "" : "disabled"}>Rivedi e manda (${T.asset.length} asset)</button>
-      <a class="g" id="t-nuova" style="display:block;text-align:center;margin-top:6px;cursor:pointer">Ricomincia</a></div>`;
+      <div style="display:flex;justify-content:center;gap:18px;margin-top:6px">${T.squadre.length < MAX_SQUADRE_TRADE ? '<a class="g" id="t-squadre" style="cursor:pointer">＋ Squadre</a>' : ""}<a class="g" id="t-nuova" style="cursor:pointer">Ricomincia</a></div></div>`;
   c.querySelectorAll(".seg a").forEach((a) => a.onclick = () => { T.vista = +a.dataset.v; disegnaMercato(); });
+  c.querySelectorAll("[data-dest]").forEach((el) => el.onclick = (ev) => {
+    ev.stopPropagation();
+    const [tipo, id] = el.dataset.dest.split(":"), a = T.asset.find((x) => x.tipo === tipo && (x.giocatore_id || x.pick_id) === +id && x.da === t);
+    if (a) { a.a = altre[(altre.indexOf(a.a) + 1) % altre.length]; disegnaMercato(); anteprima(); }
+  });
   c.querySelectorAll("[data-tipo]").forEach((el) => el.onclick = () => {
     const tipo = el.dataset.tipo, id = +el.dataset.id;
     if (el.style.opacity) return;
@@ -47,11 +58,13 @@ function disegnaMercato() {
     disegnaMercato(); anteprima();
   });
   $("#t-rivedi").onclick = rivediTrade;
-  $("#t-nuova").onclick = () => { T.squadre = []; T.asset = []; T.an = null; T.vista = 0; schermataMercato(); };
+  $("#t-nuova").onclick = () => { T.squadre = []; T.asset = []; T.an = null; T.vista = 0; T.pronta = false; schermataMercato(); };
+  const ts = $("#t-squadre"); if (ts) ts.onclick = () => { T.pronta = false; schermataMercato(); };
 }
 function anteprima() {
   clearTimeout(T.timer);
-  T.asset.forEach((a) => { a.a = T.squadre.find((x) => x !== a.da); });
+  if (T.squadre.length === 2) T.asset.forEach((a) => { a.a = T.squadre.find((x) => x !== a.da); });
+  T.asset.forEach((a) => { if (!T.squadre.includes(a.a) || a.a === a.da) a.a = T.squadre.find((x) => x !== a.da); });
   T.timer = setTimeout(async () => {
     const k = JSON.stringify(T.asset);
     try { const an = await az("main", "trade.anteprima", { squadre: T.squadre, asset: T.asset }); if (k === JSON.stringify(T.asset) && S.tab === "mercato") { T.an = an; disegnaMercato(); } } catch (e) { /* si riprova al tocco dopo */ }

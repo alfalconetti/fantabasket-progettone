@@ -127,7 +127,26 @@ def contesto(dati: dict, utente: dict) -> dict:
             out["trade_da_votare"].append({"id": t["id"], "squadre": sq, "nomi": [_nome_team(x) for x in sq],
                                            "proposta_da": t.get("proposta_da"), "quando": str(t.get("timestamp") or "")})
         out["bozze"] = len(db.get_bozze_team(team_id) or [])
+    out["draft"] = _draft(team_id)
     return out
+
+
+def _draft(team_id: str | None) -> dict | None:
+    """v9.4.5: il draft in corso (handlers/draft, shared/draft_vista): la pick di adesso, chi sceglie, se tocca a te."""
+    try:
+        from handlers import draft as D
+        from shared import draft_vista as DV
+        a = D.anno()
+        if D.stato(a) != "in_corso":
+            return None
+        r = DV.corrente(a)
+        if not r:
+            return None
+        chi, via, _prot = DV.chi_sceglie(r)
+        return {"anno": a, "numero": r["numero"], "scelta": DV.scelta_testo(r["numero"]), "chi": chi, "nome_chi": _nome_team(chi),
+                "tocca_a_te": bool(team_id) and chi == team_id, "stato": r.get("stato"), "proposto": r.get("nome_proposto")}
+    except Exception:
+        return None
 
 
 def giocatori_cerca(dati: dict, utente: dict) -> dict:

@@ -15,7 +15,7 @@ async function schermataHome() {
     collegaChip(c); return liveHome(null);
   }
   caricando();
-  const [ctx, live] = await Promise.all([contesto(true), puo("louca", "live.giornata") ? az("louca", "live.giornata").catch(() => null) : null]);
+  const [ctx, live] = await Promise.all([contesto(true), puo("louca", "live.giornata") ? az("louca", "live.giornata", { team_id: S.io.squadra_id }).catch(() => null) : null]);
   const g = ctx.giornata, l = ctx.lega, mio = S.io.squadra_id, arg = mio ? "" : ` ${nomeTeam(S.team)}`;
   const inCorso = live && live.in_corso;
   let h = `<div class="g" style="margin:0 2px 6px">${l ? E(l.fase_nome) : ""}${g && g.in_corso ? ` · giornata ${g.in_corso.numero} in corso` : g && g.prossima ? ` · prossima: giornata ${g.prossima.numero}` : ""}</div>`;
@@ -37,6 +37,12 @@ async function schermataHome() {
         <span class="g">Giornata ${g.in_corso ? g.in_corso.numero : ""} in corso · riaprono ${ora(g.panchina.riapre)}. Per correggere scrivi a un admin.</span></div>`);
     }
   }
+  // v9.4.5: al draft, quando tocca a te
+  if (l && l.draft && l.draft.tocca_a_te) fare.unshift(`<div class="cd urg"><div class="cdt"><b>🎯 Tocca a te al draft</b><span class="st d">${E(l.draft.scelta)}</span></div>
+      <span class="g">${l.draft.stato === "proposta" ? `Hai proposto «${E(l.draft.proposto)}»: aspetta gli admin.` : "Scrivi il nome: lo approvano gli admin."}</span>
+      <button class="btn" data-st="draft">${l.draft.stato === "proposta" ? "Vedi il draft" : "Scegli il giocatore"}</button></div>`);
+  else if (l && l.draft) fare.push(`<div class="cd"><div class="cdt"><b>🎯 Draft ${E(l.draft.anno)} in corso</b><span class="g">${E(l.draft.scelta)}</span></div>
+      <span class="g">Sceglie ${E(l.draft.nome_chi)}</span><button class="btn s" data-st="draft">Il tabellone</button></div>`);
   if (l && l.trade_da_votare.length) fare.push(...l.trade_da_votare.map((t) => `<div class="cd urg"><div class="cdt"><b>🔁 Trade #${t.id}</b><span class="st b">aspetta te</span></div>
       <span class="g">${E(t.nomi.join(" · "))}</span><button class="btn" data-c="/my_trades" data-bot="main">Rivedi e vota</button></div>`));
   if (l && l.bozze) fare.push(`<div class="cd"><div class="cdt"><b>📝 Bozze di trade</b><span class="st b">${l.bozze}</span></div><button class="btn s" data-c="/bozze_trade" data-bot="main">Le tue bozze</button></div>`);
@@ -85,7 +91,7 @@ async function homeAdmin() {
 // il live: la tua partita in grande, poi tutte, poi la notte NBA
 async function liveHome(live) {
   const box = $("#live"); if (!box) return;
-  if (!live) { try { live = await az("louca", "live.giornata"); } catch (e) { return; } }
+  if (!live) { try { live = await az("louca", "live.giornata", { team_id: S.io.squadra_id }); } catch (e) { return; } }
   if (!live || !live.in_corso) { box.innerHTML = ""; return; }
   const mio = S.io.squadra_id, la = live.partite.find((p) => mio && (p.casa.id === mio || p.tras.id === mio));
   const lato = (x) => `<div class="lt">${logo(x.id, x.nome)}<b>${E(x.nome)}</b><div class="pt">${E(x.punti)}</div>
@@ -94,6 +100,7 @@ async function liveHome(live) {
   if (la) h += `<div class="cd live"><div class="cdt"><b>🔴 Il tuo live · G${live.numero}</b><span class="g">agg. ${E(live.ora)}</span></div>
       <div class="vs">${lato(la.casa)}<div class="vsm">${la.avanti ? `<span class="${la.avanti === nomeTeam(mio) ? "ok" : "ko"}">${la.avanti === nomeTeam(mio) ? "avanti" : "dietro"}</span>` : ""}</div>${lato(la.tras)}</div>
       ${la.nota ? `<div class="wa" style="font-size:12px;margin-top:4px">${E(la.nota)}</div>` : ""}
+      ${(live.miei || []).length ? `<div style="margin-top:8px">${live.miei.map((x) => `<div class="riga" style="cursor:default;padding:5px 0">${avatar(fotoUrl(x.atleta), x.nome, "av")}<span style="flex:1"><b>${E(x.nome)}</b><br><span class="g">${E(x.ruolo || "")}${x.nba ? " · " + E(x.nba) : ""} · <span class="${x.stato === "in campo" ? "ok" : ""}">${E(x.stato)}</span></span></span><span class="n">${virgola(x.punti)}</span></div>`).join("")}</div>` : ""}
       <div class="chips" style="margin-top:8px">${chip("Live completo", "louca", "/live")}${chip("La mia partita", "louca", "/partita")}</div></div>`;
   h += `<div class="cd"><div class="cdt"><b>Live della giornata ${live.numero}</b><span class="g">${E(live.notte || "")}</span></div>
       ${righeLive(live.partite.filter((p) => p !== la))}

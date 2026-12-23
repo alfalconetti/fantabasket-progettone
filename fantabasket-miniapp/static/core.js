@@ -45,19 +45,29 @@ function sceltaVeste() {
   apriFoglio("Tu e l'aspetto", `${vv.length > 1 ? `<div class="card"><h3>Agisci come</h3>${vv.map((v) => `<div class="riga" data-v="${v}"><span>${v === "gm" ? `👕 GM di ${E(S.io.squadra)}` : v === "admin" ? "🛠 Admin" : "⚙️ Dev"}</span><span>${veste() === v ? "✓" : ""}</span></div>`).join("")}
       <span class="g">Cambia quello che vedi qui; i bot ti riconoscono sempre coi tuoi permessi.</span></div>` : ""}
     <div class="card"><h3>Colore</h3><div class="temi">${Object.keys(TEMI).map((k) => `<a data-tema="${k}" class="${k === t ? "on" : ""}" style="--c:${TEMI[k][0] || "var(--tg-theme-button-color,#2AABEE)"}"><i></i>${k === "telegram" ? "come Telegram" : k}</a>`).join("")}</div></div>`);
-  $("#foglio-corpo").querySelectorAll("[data-v]").forEach((x) => x.onclick = () => { S.veste = x.dataset.v; ricorda("fb_veste", S.veste); chiudiFoglio(); schede(); });
+  $("#foglio-corpo").querySelectorAll("[data-v]").forEach((x) => x.onclick = () => cambiaVeste(x.dataset.v));
   $("#foglio-corpo").querySelectorAll("[data-tema]").forEach((x) => x.onclick = () => { ricorda("fb_tema", x.dataset.tema); tema(x.dataset.tema); sceltaVeste(); });
+}
+// v9.4.5 (Luca 23/12): cambiare veste ricarica la mini app da zero, così non resta niente aperto della veste di prima
+// (correzioni da admin, form a metà, dati già presi). La sessione passa al ricaricamento in sessionStorage (solo questa
+// finestra, sparisce chiudendola; mai nell'indirizzo), così si rientra anche dopo le 2 ore della firma di Telegram.
+function cambiaVeste(v) {
+  if (v === veste()) return chiudiFoglio();
+  ricorda("fb_veste", v);
+  try { if (S.sessione) sessionStorage.setItem("fb_sessione", S.sessione); } catch (e) { /* senza: rientra con la firma */ }
+  caricando(); location.reload();
 }
 function schede() {
   intestazione();
   const v = veste();
-  const lista = S.io.ruolo === "ospite" ? [["home", "🏠", "Home"], ["altro", "☰", "Comandi"]]
+  // v9.4.5 (Luca 23/12): Giochi in basso; «Altro» è il pannello che si apre da sinistra (☰ in alto)
+  const lista = S.io.ruolo === "ospite" ? [["home", "🏠", "Home"], ["giochi", "🎲", "Giochi"]]
     : [["home", "🏠", "Home"], ["squadra", "👕", "Squadra"], ["giornata", "🏀", "Giornata"], ["giocatori", "🔎", "Giocatori"], ["mercato", "🔁", "Mercato"],
-       ...(admin() ? [["gestione", v === "dev" ? "⚙️" : "🛠", v === "dev" ? "Dev" : "Gestione"]] : []), ["altro", "☰", "Altro"]];
+       ["giochi", "🎲", "Giochi"], ...(admin() ? [["gestione", v === "dev" ? "⚙️" : "🛠", v === "dev" ? "Dev" : "Gestione"]] : [])];
   $("#tab").innerHTML = lista.map(([k, i, n]) => `<a data-t="${k}"><span>${i}</span>${n}</a>`).join("");
   document.querySelectorAll(".tab a").forEach((a) => a.onclick = () => vai(a.dataset.t));
   if (v === "gm" && S.io.squadra_id) S.team = S.io.squadra_id;
-  S.ctx = null; G.vista = "pannello";
+  S.ctx = null; G.vista = "pannello"; Q.forza = false;      // v9.4.5: cambiando veste la correzione da admin si chiude
   vai(lista.some(([k]) => k === S.tab) ? S.tab : "home");
 }
 const puo = (bot, nome) => S.azioni && S.azioni.has(`${bot}:${nome}`);
@@ -112,6 +122,7 @@ const errore = (e) => { $("#corpo").innerHTML = `<div class="card">❌ ${E(e.mes
 async function avvia() {
   if (!tg || !tg.initData) return fuori("Apri Quasi Fanta dal bot su Telegram: da un browser non si entra.");
   tg.ready(); tg.expand();
+  try { S.sessione = sessionStorage.getItem("fb_sessione") || ""; sessionStorage.removeItem("fb_sessione"); } catch (e) { S.sessione = ""; }
   try { const d = await api("/api/io"); S.io = d.io; S.bot = d.bot; S.azioni = new Set(d.azioni); S.img = d.img || ""; S.sessione = d.sessione || ""; } catch (e) { return; }
   // v9.4.4: la sessione (2 ore) si rinnova da sola ogni mezz'ora finché la mini app è aperta
   setInterval(async () => { try { const n = await api("/api/rinnova"); S.sessione = n.sessione; S.img = n.img; } catch (e) { /* fuori: lo dice api() */ } }, 30 * 60 * 1000);
@@ -119,6 +130,8 @@ async function avvia() {
   const vr = ricordato("fb_veste"); if (vr && vestiPossibili().includes(vr)) S.veste = vr;
   tema(ricordato("fb_tema") || "viola");
   $("#chi").onclick = sceltaVeste; $("#chi").style.cursor = "pointer";
+  $("#menu").onclick = apriCassetto; $("#cassetto-chiudi").onclick = chiudiCassetto;
+  $("#cassetto").onclick = (ev) => { if (ev.target.id === "cassetto") chiudiCassetto(); };
   $("#foglio-chiudi").onclick = chiudiFoglio;
   if (tg.BackButton) tg.BackButton.onClick(chiudiFoglio);
   if (S.io.ruolo !== "ospite") S.squadre = await az("main", "lega.squadre").catch(() => []);
@@ -131,11 +144,12 @@ function vai(t) {
   document.querySelectorAll(".tab a").forEach((a) => a.classList.toggle("on", a.dataset.t === t));
   window.scrollTo(0, 0);
   ({ home: schermataHome, squadra: schermataSquadra, giornata: schermataGiornata, giocatori: schermataGiocatori, mercato: schermataMercato,
-     gestione: schermataGestione, altro: schermataAltro })[t]();
+     gestione: schermataGestione, giochi: () => schermataGiochi(), altro: apriCassetto })[t]();
 }
 const nomeTeam = (id) => (S.squadre.find((t) => t.id === id) || {}).nome || id;
-function sceltaSquadra(id, cambia) {
-  if (veste() === "gm" && S.io.squadra_id) return "";
+function sceltaSquadra(id, cambia, tutti) {
+  // v9.4.5 (Luca 23/12): le altre squadre si guardano tutti (Squadra); quintetto e panchina solo la propria da GM
+  if (!tutti && veste() === "gm" && S.io.squadra_id) return "";
   setTimeout(() => { const s = $(`#${id}`); if (s) s.onchange = () => cambia(s.value); });
   return `<select class="campo" id="${id}">${S.squadre.map((t) => `<option value="${t.id}" ${t.id === S.team ? "selected" : ""}>${E(t.nome)}</option>`).join("")}</select>`;
 }
@@ -247,6 +261,10 @@ function disegna() {
   const manda = $("#manda");
   if (manda) manda.onclick = () => { const v = $("#risposta").value.trim(); if (v) invia({ tipo: "testo", testo: v }); };
 }
+
+// il pannello da sinistra (v9.4.5): scorciatoie, tutti i comandi e la cronologia
+function apriCassetto() { $("#cassetto").hidden = false; schermataAltro(); }
+function chiudiCassetto() { $("#cassetto").hidden = true; }
 
 function apriFoglio(titolo, html) {
   $("#foglio-titolo").textContent = titolo; $("#foglio-corpo").innerHTML = html; $("#foglio").hidden = false;

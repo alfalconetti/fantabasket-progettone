@@ -1131,10 +1131,43 @@ async def cmd_dev_promemoria(update: Update, context: ContextTypes.DEFAULT_TYPE)
         f"I bottoni funzionano davvero.</i>\n\n" + testo, parse_mode="HTML", reply_markup=tasti)
 
 
+async def cmd_avvisa_squadra(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/avvisa_squadra SQUADRA (admin, v57 · progettone v9.4.5, Luca 23/12: «Avvisa GM» per una sola squadra dalla
+    mini app): il promemoria della prossima giornata, coi bottoni Confermo/Modifico, ai GM di quella squadra, come quello
+    automatico. Nel registro e sul canale log."""
+    u = update.effective_user
+    if not config.is_admin(u.id):
+        return
+    from shared.squadre import cerca_squadra
+    t = cerca_squadra(" ".join(context.args), config.squadre()) if context.args else None
+    if not t:
+        await update.effective_message.reply_text("Uso: /avvisa_squadra SQUADRA (o il suo GM): le manda il promemoria della giornata.")
+        return
+    g = prossima_giornata()
+    if not g:
+        await update.effective_message.reply_text("Nessuna giornata aperta: niente da ricordare.")
+        return
+    testo, tasti = promemoria(t, g)
+    mandati = 0
+    for uid in config.gm_ids(t["id"]):
+        try:
+            await context.bot.send_message(chat_id=uid, text=testo, parse_mode="HTML", reply_markup=tasti)
+            mandati += 1
+        except Exception as err:
+            logger.info("Avviso a %s: %s", uid, err)
+    from registro import segna_sync
+    segna_sync(u, "admin", "promemoria mandato", squadre=[t["id"]], oggetto=f"giornata {g['numero']}", dopo=f"{mandati} GM")
+    await log(context.bot, f"🔔 Promemoria della giornata {g['numero']} a {e(t['nome'])} ({mandati} GM), da {e(u.full_name)}")
+    await update.effective_message.reply_text(
+        f"🔔 Promemoria della giornata {g['numero']} mandato a {e(t['nome'])}: {mandati} GM su {len(config.gm_ids(t['id']))}."
+        + ("" if mandati else " Nessuno lo ha ricevuto: i GM devono aver avviato il bot."), parse_mode="HTML")
+
+
 def get_handlers() -> list:
     from telegram.ext import MessageHandler, filters
     return [
         CommandHandler("dev_promemoria", cmd_dev_promemoria),
+        CommandHandler("avvisa_squadra", cmd_avvisa_squadra),
         CommandHandler("quintetto", cmd_quintetto),
         CommandHandler("quintetto_admin", cmd_quintetto_admin),
         CommandHandler("quintetti_import", cmd_quintetti_import),

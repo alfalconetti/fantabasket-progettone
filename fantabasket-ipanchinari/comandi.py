@@ -35,6 +35,7 @@ def liste_comandi() -> dict:
         BotCommand("panchina_admin",   "Panchina di una squadra (GN: giornata chiusa): coi bottoni o le righe sotto"),
         BotCommand("soprannomi",       "Soprannomi della tua squadra, di SQUADRA, o tutti (file)"),
         BotCommand("ripubblica_panchine", "Tutte le panchine della giornata [N] di nuovo sul canale"),
+        BotCommand("avvisa_squadra",   "Il promemoria della giornata ai GM di SQUADRA"),
         BotCommand("guida_admin",      "Guida per gli admin"),
     ]
     dev = admin + [

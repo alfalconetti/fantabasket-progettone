@@ -3037,3 +3037,21 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 - La mini app non è più un unico `app.js`: un file per schermata (`core.js`, `home.js`, `squadra.js`, `stagione.js`, `giocatori.js`, `giornata.js`, `mercato.js`, `gestione.js`, `altro.js`, `avvio.js`).
 - 📣 Per i GM: nella mini app in alto a destra scegli il colore; le foto si caricano subito dalla seconda volta.
 
+## v9.4.5 (2026-12-23)
+
+- **Mini app: Giochi in basso** (Luca 23/12: «giochi deve essere proprio una cosa a parte»): saldo, Higher or lower, Indovina, classifiche e regole; la **colonna del Totofantabasket** (1 o 2 per ogni partita, «a caso le mancanti», poi la gioca coi bottoni del bot) e la **schedina** (tocchi le quote di partite e giocatori, il bot dice subito se va, quota e vincita, puntata, poi la gioca coi bottoni del bot).
+- **Mini app: «Altro» è un pannello da sinistra** (☰ in alto): Playoff, Draft, Pick, Cup, My Team, l'aspetto, tutti i comandi e la cronologia.
+- **Trade fino a 4 squadre dal telefono** (come `/build_trade`): scegli le squadre, poi per ogni pezzo «→ a chi»; cap, slot e problemi di tutte sotto, dal vivo.
+- **Draft: «Tocca a te»** in cima alla Home quando è il tuo turno (il nome si scrive com'è, lo approvano gli admin con /scelgo); per gli altri chi sta scegliendo. Nella pagina Draft lo stesso.
+- **Il tuo live giocatore per giocatore**: punti, in campo / finito / da giocare / a media, con la foto.
+- **Avvisa il GM** di una sola squadra da Gestione (IPanchinari v57, `/avvisa_squadra`).
+- **`/broadcast` solo ad alcune squadre**: `squadre: A, B` nella prima riga; nella mini app (Dev) si scelgono toccandole.
+- **NocoDB in HTTPS in LAN** su `https://<ip>:8091` (stesso certificato della dashboard), la 8090 in chiaro solo sul server.
+- **RECOVERY: dashboard e mini app solo con Luca** (Luca 23/12): il ripristino non le accende e nessun comando di emergenza le richiede (i bot vanno senza); nuova sezione 7 per riaccenderle.
+- **`/penalita` uguale per tutti** (Luca 23/12: «basta equivoci»): la propria squadra, o `/penalita SQUADRA`, da guardare; assegnare e revocare è **`/penalita_admin`** (o pannello admin → ⚠️ Penalità). Agli admin `/penalita` lo ricorda sotto.
+- **Mini app, Squadra: si guardano tutte le squadre** anche da GM (roster, assets, pick, penalità, variazioni); il registro e i rinnovi solo della propria. Quintetto e panchina restano solo della propria.
+- **Cap libero e slot liberi in grande** nella scheda squadra (rossi se sforati o pieni).
+- **Cambiare veste ricarica la mini app** (Luca 23/12: «per non fare danni»): non resta aperta la correzione da admin né niente della veste di prima; la sessione passa al ricaricamento solo dentro la finestra (sessionStorage), mai nell'indirizzo.
+- Comandi toccabili (classifiche, roster…) col bordo anche fuori dalle schede, così si vede che si toccano.
+- Le richieste dalla mini app e dalla dashboard passano dagli stessi gestori di Telegram (la coda costruisce un Update vero): `tests/dashboard/dashboard_tutti.py` lancia ogni comando dei bot dalla coda e controlla che risponda come in chat.
+- 📣 Per i GM: nella mini app i Giochi hanno la loro scheda (colonna del toto e schedina si fanno toccando), le trade si fanno anche a 3 o 4 squadre, al draft la Home ti dice quando tocca a te, in Squadra vedi anche le altre squadre; `/penalita` ora mostra solo le penalità (per gli admin c'è `/penalita_admin`).

@@ -10,6 +10,12 @@ guida di emergenza del bot aste.
 - **Sezione 4**: emergenza quando il dev non è raggiungibile (admin): lo stesso comando con `--emergenza`.
 - **Sezione 6**: il minimo vitale, cioè cosa far ripartire per primo e cosa può aspettare (`--minimo`).
 
+> **Dashboard del Dev, dashboard in LAN e mini app «Quasi Fanta» non si ripristinano senza Luca** (v9.4.5, Luca 23/12).
+> Dipendono da cose che stanno solo con lui: Tailscale (Funnel per la mini app, `serve` per la dashboard), il bot della
+> mini app su BotFather, il firewall della mini app sul server, il certificato installato sul suo telefono. I bot
+> funzionano benissimo senza: lo script di ripristino non le accende, e nessun comando di questa guida le richiede. Si
+> riaccendono dopo, solo con Luca (sezione 7).
+
 ---
 
 ## 1. Il backup
@@ -45,7 +51,7 @@ d'emergenza delle aste (dalla v8.7.0 il file ricreato da Postgres).
 **Cosa non c'è nel backup, e non serve:**
 - il codice → è su GitHub;
 - la dashboard NocoDB (database `nocodb` e volume `nocodb_data`: account e viste) → non serve ai bot; dopo un ripristino si rilancia `./scripts/setup_dashboard.sh`, ci si registra di nuovo (`/#/signup`) e si ricollega il database
-- le richieste e la cronologia della dashboard di Luca (`dashboard_coda`: nel backup solo la struttura) → dopo un ripristino il deploy successivo (o `fantabasket-dashboard/setup_db.sql`, uso in testa al file) rimette utente e permessi della dashboard
+- le richieste e la cronologia della dashboard di Luca e della mini app (`dashboard_coda`: nel backup solo la struttura) → non servono ai bot; dashboard e mini app si riaccendono solo con Luca (sezione 7)
 - gli script Google Apps Script → stanno su Google e non cambiano: per riattaccarli bastano
   gli URL delle web app e il token, che sono tra i secrets.
 
@@ -58,7 +64,7 @@ cd ~/bots/fantabasket-progettone
 docker compose ps                         # stato dei container
 docker compose logs --tail=50 bot-main    # ultimi errori (o bot-aste-beta, postgres, gas-router)
 docker compose restart bot-main           # riavvio di un servizio
-docker compose up -d --build              # riavvio completo con rebuild
+docker compose up -d --build postgres gas-router bot-main bot-aste-beta loucabot ipanchinari giochi klra   # i bot, con rebuild
 ```
 
 - **Il mini-PC si è riavviato**: i container hanno `restart: unless-stopped` e ripartono da soli.
@@ -125,7 +131,7 @@ Cosa fa, in 7 passi (ognuno stampa la sezione qui sotto da seguire a mano se si 
 5. **Config e database**: mette da parte la config di prima (`config.prima_…`), ricrea il database, carica il dump
    (gli errori innocui li nasconde, gli altri li mostra e chiede se andare avanti), rifà gli utenti di klra e di QF
    Games, carica il database di klra; con un backup di prima della v8.7.0 mette il file delle aste nel volume.
-6. **Avvio**: tutti i servizi tranne la dashboard; con `--minimo` solo il minimo vitale.
+6. **Avvio**: i bot (mai NocoDB, dashboard del Dev, dashboard in LAN e mini app: quelle con Luca, sezione 7); con `--minimo` solo il minimo vitale.
 7. **Verifica**: aspetta che i container siano accesi, poi elenca le prove da fare su Telegram.
 
 Lo script si può rilanciare: ogni volta riparte dal backup.
@@ -240,7 +246,7 @@ docker compose cp restore/db/aste.db bot-aste-beta:/data/aste.db
 ### 3.5 Avvio e verifica
 
 ```bash
-docker compose up -d --build
+docker compose up -d --build postgres gas-router bot-main bot-aste-beta loucabot ipanchinari giochi klra
 docker compose logs -f bot-main bot-aste-beta     # Ctrl+C per uscire
 ```
 - bot principale: `/menu` risponde e `/roster` mostra le squadre;
@@ -351,7 +357,25 @@ aste se nel database ci sono aste aperte. A mano:
      calcolano alla prima convalida);
    - IPanchinari: la formazione della prossima giornata si apre e si salva;
    - bot aste: `/aste` (quelle scadute vengono chiuse o firmate pochi secondi dopo l'avvio).
-4. Appena puoi, il ripristino completo (sezione 3) e poi gli altri servizi: `docker compose up -d --build`.
+4. Appena puoi, il ripristino completo (sezione 3) e poi gli altri bot: `docker compose up -d --build postgres gas-router bot-main bot-aste-beta loucabot ipanchinari giochi klra` (dashboard e mini app solo con Luca, sezione 7).
 
 ⚠️ Come sempre: **mai due istanze con gli stessi token** (sezione 4). Se il server vecchio potrebbe ripartire da solo,
 spegnilo prima (`docker compose down`) o togli la rete.
+
+---
+
+## 7. Dashboard del Dev e mini app: solo con Luca
+
+Non fanno parte del ripristino (vedi in cima). Quando Luca c'è, dopo che i bot sono ripartiti:
+
+1. Il deploy di una versione (anche la stessa): ricrea i secrets che mancano (utenti PostgreSQL di dashboard e mini app,
+   password della dashboard, chiave della mini app dal token di `secrets/bot_token_miniapp.txt`), il certificato della
+   dashboard in LAN (`secrets/dashboard_lan/`, con un'autorità nuova se manca: va reinstallata sul telefono), la coda
+   (`fantabasket-dashboard/coda.sql`), il firewall della mini app (sudo), e accende `dashboard`, `dashboard-lan`, `miniapp`.
+2. Tailscale sul server nuovo: `sudo tailscale serve --bg --https=8443 http://localhost:8095` (dashboard) e
+   `sudo tailscale funnel --bg --https=443 http://127.0.0.1:8096` (mini app). Se il nome del server cambia, cambia anche
+   l'indirizzo: va aggiornato su BotFather (bot «Quasi Fanta» → Configure Mini App e Menu Button).
+3. Prova: la dashboard da `https://<ip>:8094` in LAN e dalla tailnet, la mini app da Telegram.
+
+Senza questi passi i bot vanno lo stesso: la coda della dashboard resta vuota e non dà fastidio a nessuno.
+

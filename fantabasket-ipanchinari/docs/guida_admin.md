@@ -124,6 +124,7 @@ Ogni 5 minuti il bot confronta quintetti e panchine con le rose. Un giocatore ch
 | `/panchina_admin SQUADRA [GN]` | panchina per conto di una squadra: senza righe col builder, o le righe sotto; con GN corregge quella della giornata N, già chiusa |
 | `/soprannomi SQUADRA` | soprannomi di una squadra, da vedere o cancellare |
 | `/ripubblica_panchine [N]` | tutte le panchine della prossima giornata (o della N) di nuovo sul canale, per esempio dopo un cambio di canale |
+| `/avvisa_squadra SQUADRA` | il promemoria della prossima giornata (quintetto, problemi, Confermo/Modifico) ai GM di quella squadra, come quello automatico; anche dalla mini app, Gestione → la squadra → «Avvisa il GM» |
 | `/guida_admin` | questa guida |
 
 ## Registro delle azioni

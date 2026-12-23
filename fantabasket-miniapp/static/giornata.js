@@ -5,6 +5,8 @@
 // ── Giornata: quintetto e panchina ──────────────────────────────────────────────────────────────────────────────
 const Q = {};
 async function schermataGiornata() {
+  if (veste() === "gm" && S.io.squadra_id) S.team = S.io.squadra_id;      // da GM solo la propria
+  if (!admin()) Q.forza = false;
   caricando();
   try { [Q.d] = await Promise.all([az("ipa", "squadra.panchina", { team_id: S.team }), contesto()]); } catch (e) { return errore(e); }
   if (Q.team !== S.team) Q.forza = false;
@@ -18,10 +20,10 @@ function disegnaGiornata() {
   const d = Q.d, gi = Object.fromEntries(d.giocatori.map((g) => [g.id, g])), g = d.giornata;
   const c = $("#corpo"), max = d.giocatori_panchina || 5;
   // v9.4.0: a giornata in corso niente panchina né quintetto (regole di IPanchinari); un admin corregge solo da Gestione
-  const pc = Q.ctx && Q.ctx.panchina, chiusa = pc && !pc.aperta && !Q.forza;
+  const pc = Q.ctx && Q.ctx.panchina, forza = Q.forza && admin(), chiusa = pc && !pc.aperta && !forza;
   const banda = chiusa ? `<div class="cd chiuso"><div class="cdt"><b>⏳ Panchina e quintetto chiusi</b><span class="st x">${pc.riapre ? "riaprono " + ora(pc.riapre) : "chiusi"}</span></div>
       <span class="g">${E(pc.motivo || "")}</span>${admin() ? `<button class="btn s" id="forza">🛠 Correggi da admin</button>` : ""}</div>`
-    : Q.forza ? `<div class="cd urg"><b>🛠 Correzione da admin</b><br><span class="g">Vale per la giornata in corso, a nome tuo: il bot avvisa il GM e lo segna sul canale log.</span></div>` : "";
+    : forza ? `<div class="cd urg"><b>🛠 Correzione da admin</b><br><span class="g">Vale per la giornata in corso, a nome tuo: il bot avvisa il GM e lo segna sul canale log.</span></div>` : "";
   c.innerHTML = `${sceltaSquadra("sq-g", (v) => { S.team = v; schermataGiornata(); })}${Q.ctx && Q.ctx.in_corso ? `<div id="g-live"></div>` : ""}${banda}
     <div class="card"><h3>${g ? `Giornata ${g.numero} · ${ggmm(g.dal)}–${ggmm(g.al)}` : "Nessuna giornata"}</h3><span class="g">${g ? (d.aperta ? `scadenza ${ora(g.prima_partita)}` : "formazioni chiuse") : ""}${d.stati_quando ? ` · stati ESPN ${ora(d.stati_quando)}` : ""}</span></div>
     <div class="card"><h3>Quintetto</h3><div class="q5">${d.ruoli.map((r) => { const x = gi[Q.q[r]];
@@ -76,11 +78,11 @@ const mioTeam = () => S.io.squadra_id && S.io.squadra_id === Q.team;
 async function mandaPanchina() {
   const righe = Q.p.map((x) => x.testo.trim()).filter(Boolean).join("\n");
   apriRisposta("Panchina", "ipa");
-  await sequenza("ipa", mioTeam() && !Q.forza ? [{ tipo: "testo", testo: righe }] : [{ tipo: "comando", testo: `/panchina_admin ${Q.d.nome}\n${righe}` }]);
+  await sequenza("ipa", mioTeam() && !(Q.forza && admin()) ? [{ tipo: "testo", testo: righe }] : [{ tipo: "comando", testo: `/panchina_admin ${Q.d.nome}\n${righe}` }]);
 }
 async function salvaQuintetto() {
   const d = Q.d, t = Q.team, n = d.giornata && d.giornata.numero;
-  const passi = [{ tipo: "comando", testo: mioTeam() && !Q.forza ? "/quintetto" : `/quintetto_admin ${d.nome}` }];
+  const passi = [{ tipo: "comando", testo: mioTeam() && !(Q.forza && admin()) ? "/quintetto" : `/quintetto_admin ${d.nome}` }];
   for (const r of d.ruoli) if ((Q.q[r] || null) !== (d.quintetto[r] || null)) passi.push({ tipo: "bottone", data: `q:s:${t}:${r}:${Q.q[r] || 0}` });
   if (d.aperta && n) passi.push({ tipo: "bottone", data: `q:ok:${t}:${n}` });
   apriRisposta("Quintetto", "ipa");

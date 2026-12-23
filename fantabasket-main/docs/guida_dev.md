@@ -200,7 +200,7 @@ Il bot aste vede la fase nuova entro 5 minuti.
 | `gas_sync_queue` | il bot aste ci accoda le firme, questo bot sincronizza i fogli |
 | `bref_stats` | snapshot Basketball-Reference: una riga quando G aumenta (`bref_schema.sql`). Ci sono anche le stagioni storiche (dal 1979-80, v7.4.0), con il `timestamp` del giorno in cui sono state scaricate: **«la riga più recente» si cerca sempre per `stagione DESC` e poi `timestamp DESC`**, mai per il solo timestamp (v7.4.6) |
 | `bref_nuovi` | giocatori bref non in anagrafica, con decisione del dev |
-| `penalita` | nello schema, non usata (la penalità è in teams.json) |
+| `penalita` | penalità degli admin (`handlers/penalita.py`: `/penalita` per guardare, `/penalita_admin` per assegnare e revocare) |
 
 **Viste:**
 
@@ -595,7 +595,7 @@ Gli errori dei job vanno a `log_job_error`: canale log e privato del dev. `/job_
 | `/dev_salute [ripristino]` | controllo di salute del database, tutto (🔴 e 🟡); con `ripristino` anche la prova di ripristino del backup (v7.43.0) |
 | `/dev_stagione` | anteprima del prossimo cambio di stagione (sola lettura); `/dev_stagione rifai` ripete i passaggi automatici della fase in corso |
 | `/job_status` | job e prossima esecuzione |
-| `/broadcast <testo>` | messaggio a tutti i GM |
+| `/broadcast <testo>` | messaggio a tutti i GM (HTML, a capo compresi); con `squadre: A, B` nella prima riga solo ai GM di quelle squadre (v9.4.5) |
 | `/sync_sheets` | sync completo dei fogli |
 | `/backup` | backup subito |
 | `/reboot` | riavvia (Docker lo rialza) |
@@ -751,7 +751,6 @@ docker compose logs -f --tail 100 bot-main            # log
 
 **Limiti noti:**
 
-- La tabella `penalita` non è usata.
 - `rookie.team_id` dei firmati non segue le trade (per loro conta il contratto); `rookie.pick_numero` e `pick.numero_scelta` non sono collegati.
 
 **Doppio account admin/GM:** dal `/menu` si agisce sempre come GM. I poteri admin (`ca:`, `attadm:`, `decadm:`) stanno solo nel pannello.

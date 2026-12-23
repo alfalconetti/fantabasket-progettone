@@ -16,13 +16,16 @@ async function schermataSquadra() {
   const gruppi = {}; gg.forEach((g) => (gruppi[GRUPPO(g.ruolo)] = gruppi[GRUPPO(g.ruolo)] || []).push(g));
   const riga = (g) => `<div class="riga" data-g="${g.giocatore_id}">${foto(g)}<span style="flex:1"><b>${E(g.nome)}</b>${statoTag(g.stato)}${g.tipo === "rookie" ? ' <span class="tag b">rookie</span>' : ""}${g.tipo === "10day" ? ' <span class="tag b">10-day</span>' : ""}${g.rfa ? ' <span class="tag b">RFA</span>' : ""}<br>
       <span class="g">${E(g.ruolo || "—")}${g.posizioni && g.posizioni !== g.ruolo ? ` (${E(g.posizioni)})` : ""} · ${E(g.nba || "—")}${g.fm ? ` · ${a.fm_label} ${virgola(g.fm)}` : ""}</span></span><span class="n">${g.importo}M × ${Math.max(0, g.anni_residui)}</span></div>`;
-  c.innerHTML = `${sceltaSquadra("squadra", (v) => { S.team = v; schermataSquadra(); })}
+  c.innerHTML = `${sceltaSquadra("squadra", (v) => { S.team = v; schermataSquadra(); }, true)}
     <div class="card"><div style="display:flex;gap:12px;align-items:center">${logo(S.team, a.nome, "logo l")}<div style="flex:1"><b style="font-size:17px">${E(a.nome)}</b><br><span class="g">GM ${E(sq.gm_nome || "")}</span></div>
       ${S.io.squadra_id === S.team || admin() ? `<a id="my-team" class="matita" title="${S.io.squadra_id === S.team ? "My Team: nomi e palette" : "Nomi della squadra"}">✏️</a>` : ""}</div>
-      ${r ? `<div class="barra"><i style="width:${Math.min(100, r.cap[st] / r.tetto * 100).toFixed(0)}%"></i></div>
-      <span class="g">Cap ${st}-${String(+st + 1).slice(2)}: <b>${r.cap[st]}M</b> / ${r.tetto}M · liberi ${r.tetto - r.cap[st]}M · slot ${r.slot}/${r.slot_max} · G·A·C ${r.ruoli.G}·${r.ruoli.F}·${r.ruoli.C}</span>` : ""}
-      <div class="chips" style="margin-top:10px">${[["Roster", `/roster ${S.team}`], ["Assets", `/assets ${S.team}`], ["Pick", "/pick"], ["Penalità", "/penalita"],
-        ["Registro", "/registro"], ["Rinnovi", "/prospetto_rinnovi"], ["Variazioni", `/team_diff ${S.team}`]].map(([n, cmd]) => chip(n, "main", cmd)).join("")}
+      ${r ? `<div class="metriche">
+          <div class="${r.tetto - r.cap[st] < 0 ? "ko" : ""}"><small>Cap libero</small><b>${r.tetto - r.cap[st]}M</b><span>${r.cap[st]} / ${r.tetto}M</span></div>
+          <div class="${r.slot >= r.slot_max ? "ko" : ""}"><small>Slot liberi</small><b>${r.slot_max - r.slot}</b><span>${r.slot} / ${r.slot_max}</span></div>
+          <div><small>G · A · C</small><b>${r.ruoli.G}·${r.ruoli.F}·${r.ruoli.C}</b><span>stagione ${String(st).slice(2)}-${String(+st + 1).slice(2)}</span></div></div>
+        <div class="barra"><i style="width:${Math.min(100, r.cap[st] / r.tetto * 100).toFixed(0)}%"></i></div>` : ""}
+      <div class="chips" style="margin-top:10px">${[["Roster", `/roster ${S.team}`], ["Assets", `/assets ${S.team}`], ["Pick", `/pick ${a.nome}`], ["Penalità", `/penalita ${a.nome}`],
+        ...(S.io.squadra_id === S.team ? [["Registro", "/registro"], ["Rinnovi", "/prospetto_rinnovi"]] : []), ["Variazioni", `/team_diff ${S.team}`]].map(([n, cmd]) => chip(n, "main", cmd)).join("")}
 </div></div>
     ${["Guardie", "Ali", "Centri", "Senza ruolo"].filter((k) => gruppi[k]).map((k) => `<div class="sez">${k} · ${gruppi[k].length}</div><div class="card">${gruppi[k].map(riga).join("")}</div>`).join("")}
     ${a.diritti.length ? `<div class="sez">Diritti · ${a.diritti.length}</div><div class="card">${a.diritti.map((d) => `<div class="riga" data-d="${d.giocatore_id}">${foto(d)}<span style="flex:1"><b>${E(d.nome)}</b><br><span class="g">${d.anno_draft ? "draft " + d.anno_draft : ""}</span></span></div>`).join("")}</div>` : ""}
@@ -106,7 +109,7 @@ function schedaPick(p, team) {
     <div class="griglia2">${voci.map(([i, n, , , m], k) => `<a class="az2 ${m ? "chiuso" : ""}" data-k="${k}">${i} ${E(n)}${m ? `<small>${E(m)}</small>` : ""}</a>`).join("")}</div>`);
   $("#foglio-corpo").querySelectorAll("[data-k]").forEach((el) => el.onclick = () => { const [, n, b, cmd, m] = voci[+el.dataset.k];
     if (m) { if (tg && tg.showAlert) tg.showAlert(m); return; }
-    if (cmd === "trade") { chiudiFoglio(); T.squadre = [...new Set([S.io.squadra_id || S.team, team])].filter(Boolean); T.asset = [{ tipo: "pick", pick_id: p.pick_id, da: team }]; T.dati = {}; return vai("mercato"); }
+    if (cmd === "trade") { chiudiFoglio(); T.squadre = [...new Set([S.io.squadra_id || S.team, team])].filter(Boolean); T.asset = [{ tipo: "pick", pick_id: p.pick_id, da: team }]; T.dati = {}; T.pronta = T.squadre.length >= 2; return vai("mercato"); }
     lancia(b, cmd, n); });
 }
 
@@ -136,7 +139,7 @@ function schedaGiocatore(g) {
   $("#foglio-corpo").querySelectorAll(".az2").forEach((el) => el.onclick = () => {
     const v = tutte[+el.dataset.i];
     if (v.motivo) { if (tg && tg.showAlert) tg.showAlert(v.motivo); return; }
-    if (v.cmd === "trade") { chiudiFoglio(); T.squadre = [...new Set([S.io.squadra_id || S.team, g.team_id])].filter(Boolean); T.asset = [{ tipo: "giocatore", giocatore_id: g.id, da: g.team_id }]; T.dati = {}; return vai("mercato"); }
+    if (v.cmd === "trade") { chiudiFoglio(); T.squadre = [...new Set([S.io.squadra_id || S.team, g.team_id])].filter(Boolean); T.asset = [{ tipo: "giocatore", giocatore_id: g.id, da: g.team_id }]; T.dati = {}; T.pronta = T.squadre.length >= 2; return vai("mercato"); }
     if (v.cmd.startsWith("confronto")) return scegliGiocatore(`${v.n}: ${g.nome} con…`, (h) => lancia("main", `/${v.cmd} ${g.nome} vs ${h.nome}`, v.n));
     lancia(v.bot, v.cmd, `${v.n} · ${g.nome}`);
   });

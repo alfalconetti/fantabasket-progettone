@@ -264,3 +264,7 @@ Primo rilascio: panchine e quintetti.
 - **Sul canale log quello che cambia qualcosa dalla dashboard e dalla mini app** (progettone v9.4.0, Luca 23/12): una riga con 📱 mini app o 🧭 dashboard, chi, il comando o il bottone e com'è finita, più le righe del registro; le consultazioni no (`shared/ponte_dashboard.py`, elenco in `shared/scrive_dashboard.py`).
 - **Riavvii di Postgres** (progettone v9.4.0, `shared/pool_pg.py`): una connessione del pool morta (Postgres riavviato, per esempio a metà deploy) si butta invece di far fallire la query, e il rollback dopo un errore non aggiunge più «connection already closed».
 - **Azione `contesto.giornata`** per la mini app: panchina e quintetto si possono mandare adesso? Con le regole del bot (`giornata_comandi`, `panchine_bloccate`): aperti con la scadenza, o chiusi col motivo e quando riaprono; per la squadra panchina mandata, quintetto, problemi.
+
+## v57 (2026-12-23, progettone v9.4.5)
+
+- **`/avvisa_squadra SQUADRA`** (admin, Luca 23/12: «Avvisa GM» per una sola squadra): il promemoria della prossima giornata, coi bottoni Confermo/Modifico, ai GM di quella squadra, come quello automatico; nel registro e sul canale log. Dalla mini app: Gestione → la squadra → «Avvisa il GM».

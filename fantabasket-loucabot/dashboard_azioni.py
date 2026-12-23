@@ -91,8 +91,9 @@ def live_giornata(dati: dict, utente: dict) -> dict:
     from datetime import datetime, timezone
     import live as LV
     ora_ = time.monotonic()
+    team = dati.get("team_id")
     if _live_cache.get("t") and ora_ - _live_cache["t"] < 30:
-        return _live_cache["d"]
+        return {**_live_cache["d"], "miei": (_live_cache.get("miei") or {}).get(team) or []}
     s = config.stagione()
     adesso = datetime.now(timezone.utc)
     att = LV.giornate_attive(s, adesso)
@@ -110,8 +111,35 @@ def live_giornata(dati: dict, utente: dict) -> dict:
             for lato in ("casa", "tras"):
                 (b.get(lato) or {}).pop("logo", None)
         d = {"in_corso": True, "numero": g["numero"], **d}
+        # v9.4.5: per ogni squadra i suoi titolari, giocatore per giocatore (punti, come, in campo / finito / da giocare)
+        partite = LV.db.partite_nba(g["dal"], g["al"])
+        miei = {}
+        for r in c["risultati"]:
+            for lato, t in (("sc", r["casa"]), ("st", r["trasferta"])):
+                miei[t] = [_titolare(c, x, partite) for x in (r.get(lato) or {}).get("titolari") or []]
+        _live_cache["miei"] = miei
     _live_cache.update(t=ora_, d=d)
-    return d
+    return {**d, "miei": (_live_cache.get("miei") or {}).get(team) or []}
+
+
+def _titolare(c: dict, x: dict, partite: list[dict]) -> dict:
+    import live as LV
+    a = x.get("atleta")
+    p = (c["punti"].get(a) or {}) if a else {}
+    sq = p.get("squadra")
+    sue = [q for q in partite if sq and sq in (q["casa"], q["trasferta"])]
+    if p.get("come") == "media":
+        stato = "a media"
+    elif any(q["stato"] not in LV.FINITE and q["stato"] not in LV.NON_INIZIATE for q in sue):
+        stato = "in campo"
+    elif sue and not any(q["stato"] not in LV.FINITE for q in sue):
+        stato = "finito"
+    elif sue:
+        stato = "da giocare"
+    else:
+        stato = "non gioca"
+    return {"nome": x.get("nome") or x.get("giocatore") or "?", "ruolo": x.get("ruolo"), "atleta": a,
+            "punti": round(float(p.get("fp") or 0), 1), "stato": stato, "nba": sq}
 
 
 AZIONI = {"giornata.calcolo": giornata_calcolo, "lega.classifica": lega_classifica, "live.giornata": live_giornata}

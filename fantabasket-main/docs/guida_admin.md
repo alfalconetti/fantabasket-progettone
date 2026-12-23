@@ -302,13 +302,13 @@ Dalla v7.29.0 (Luca, 25/11) i messaggi lunghi e periodici vanno in un **gruppo d
 
 ## Penalità
 
-Dal pannello admin **⚠️ Penalità** (o `/penalita`): ➕ Nuova penalità → squadra → scrivi la **motivazione** → anteprima → ✅ Conferma. Il bot la pubblica sul canale principale («Penalità a SQUADRA — la Nª della stagione» con la motivazione), la manda ai GM della squadra, scrive una riga sul canale log e aggiorna il foglio Scelte, dove sotto il GM compare «Penalità: N».
+Dal pannello admin **⚠️ Penalità** (o **`/penalita_admin`**; dalla v9.4.5 `/penalita` è uguale per tutti, la propria squadra da guardare, e agli admin ricorda sotto `/penalita_admin`): ➕ Nuova penalità → squadra → scrivi la **motivazione** → anteprima → ✅ Conferma. Il bot la pubblica sul canale principale («Penalità a SQUADRA — la Nª della stagione» con la motivazione), la manda ai GM della squadra, scrive una riga sul canale log e aggiorna il foglio Scelte, dove sotto il GM compare «Penalità: N».
 
 Le penalità si sommano nella stagione e ripartono da zero con la stagione nuova (lo storico resta). Gli effetti del regolamento (posizioni in meno al draft, cap ridotto con `/set_cap_penalizzato`) si applicano a mano: il bot le registra soltanto.
 
 **Panchine mancanti** (v7.28.3, Luca 25/11): quando IPanchinari chiude una giornata, per le squadre senza panchina arriva nel gruppo admin «📋 Panchine mancanti» con un bottone per squadra: **⚠️ SQUADRA** dà subito la penalità con motivazione «Mancata panchina giornata N» (canale, GM, log, foglio come le altre; si revoca dal pannello), **✖️ niente** la lascia perdere. Il messaggio si aggiorna con cosa è stato deciso.
 
-Dal pannello, 📋 sulla squadra mostra l'elenco con 🗑 Revoca: dopo la conferma il messaggio sul canale diventa «revocata», i GM e il log vengono avvisati e il conteggio scende. `/penalita SQUADRA` mostra quelle di una squadra (all'admin anche le revocate, barrate).
+Dal pannello, 📋 sulla squadra mostra l'elenco con 🗑 Revoca: dopo la conferma il messaggio sul canale diventa «revocata», i GM e il log vengono avvisati e il conteggio scende. `/penalita SQUADRA` mostra quelle di una squadra; `/penalita_admin SQUADRA` anche le revocate, barrate, con 🗑 Revoca.
 
 ---
 

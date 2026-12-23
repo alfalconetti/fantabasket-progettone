@@ -71,6 +71,13 @@ ok(P.conteggi() == {} and "Storico: 2000: 1" in P.testo_squadra(T["id"]), "stagi
 # GM: /penalita la propria squadra
 m = Msg(); asyncio.run(P.cmd_penalita(upd(GM, msg=m), CTX))
 ok("Penalità di" in m.risposte[-1][0], "/penalita del GM: la sua squadra")
+# v9.4.5: /penalita uguale per tutti (all'admin la nota), il pannello è /penalita_admin
+m = Msg(); asyncio.run(P.cmd_penalita(upd(ADMIN, msg=m), CTX))
+ok("/penalita_admin" in m.risposte[-1][0] and "Nuova" not in m.risposte[-1][0], "v9.4.5: /penalita dell'admin non apre il pannello, ricorda /penalita_admin")
+m = Msg(); asyncio.run(P.cmd_penalita_admin(upd(ADMIN, msg=m), CTX))
+ok(m.risposte and "/penalita_admin" not in m.risposte[-1][0], "/penalita_admin: il pannello")
+m = Msg(); asyncio.run(P.cmd_penalita_admin(upd(GM, msg=m), CTX))
+ok("Solo admin" in m.risposte[-1][0], "/penalita_admin di un GM: no, e gli ricorda /penalita")
 # foglio Scelte: il numero nel payload
 db._q("UPDATE penalita SET stagione = %s", (settings.stagione_corrente(),))
 try:

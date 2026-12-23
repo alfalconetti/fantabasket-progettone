@@ -193,13 +193,30 @@ async def cmd_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if not context.args:
         await update.effective_message.reply_text(
-            "Uso: /broadcast &lt;testo&gt;", parse_mode="HTML"
+            "Uso: /broadcast &lt;testo&gt; (a tutti i GM)\noppure, solo ad alcune squadre:\n/broadcast squadre: SQUADRA1, SQUADRA2\n&lt;testo&gt;",
+            parse_mode="HTML"
         )
         return
     # v9.4.0: il testo com'è scritto, a capo compresi (prima " ".join(args) li perdeva: un messaggio su più righe
     # arrivava ai GM tutto su una riga)
     testo = (update.effective_message.text or "").split(maxsplit=1)[1].strip()
     tutti_team = tm.get_all_teams()
+    # v9.4.5 (Luca 23/12): solo ad alcune squadre, con «squadre: A, B» nella prima riga
+    scelte = None
+    if testo.lower().startswith("squadre:"):
+        prima, _, resto = testo.partition("\n")
+        nomi = [x.strip() for x in prima.split(":", 1)[1].split(",") if x.strip()]
+        trovate, ignote = [], []
+        for n in nomi:
+            t = tm.get_team_by_query(n)
+            (trovate.append(t["id"]) if t else ignote.append(n))
+        if ignote or not trovate or not resto.strip():
+            await update.effective_message.reply_text(
+                ("❌ Squadre non trovate: " + ", ".join(ignote) if ignote else "❌ Scrivi il messaggio sotto la riga delle squadre."),
+            )
+            return
+        scelte, testo = set(trovate), resto.strip()
+        tutti_team = [t for t in tutti_team if t["id"] in scelte]
     ok = 0
     fail = 0
     falliti = []
@@ -226,6 +243,7 @@ async def cmd_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     from handlers.registro import segna            # registro + riga sul canale log
     await segna(context.bot, update.effective_user, "dev", "broadcast ai GM", oggetto=testo[:300],
+                squadre=sorted(scelte) if scelte else None,
                 dopo=f"{ok} inviati, {fail} falliti",
                 nota="; ".join(f.strip(" •") for f in falliti)[:500] or None)
     await update.effective_message.reply_text(riepilogo, parse_mode="HTML")

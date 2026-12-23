@@ -5,7 +5,7 @@ la stagione nuova (restano nello storico). Gli effetti (posizioni in meno al dra
 penalizzato) li applicano gli admin a mano: qui si registrano soltanto. Non c'entrano col cap
 penalizzato di teams.json.
 
-Admin: /admin_menu → ⚠️ Penalità (o /penalita) → ➕ Nuova → squadra → motivazione scritta
+Admin: /admin_menu → ⚠️ Penalità (o /penalita_admin, v9.4.5) → ➕ Nuova → squadra → motivazione scritta
        (conversazione) → anteprima → ✅ Conferma. Pubblicata sul canale principale, mandata ai GM
        della squadra, riga sul canale log, foglio Scelte aggiornato ("Penalità: N" sotto il GM).
        Dal pannello, per squadra, l'elenco e 🗑 Revoca (con conferma): il messaggio sul canale
@@ -277,30 +277,51 @@ def _kb_squadre(prefisso: str) -> K:
     return K(righe)
 
 
+# v9.4.5 (Luca 23/12: «sistemiamo una volta per tutte penalità: essendo admin mi dà le penalità di tutti; quello da
+# admin deve chiamarsi penalità admin, basta equivoci»): /penalita è per tutti uguale (la propria squadra, o SQUADRA,
+# solo da guardare); il pannello per assegnare e revocare è /penalita_admin. Agli admin /penalita lo ricorda sotto.
+NOTA_ADMIN = "\n\n🛠 <i>Per assegnare o revocare penalità: /penalita_admin</i>"
+
+
 async def cmd_penalita(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """/penalita: admin il pannello; GM la propria squadra; /penalita SQUADRA un'altra."""
+    """/penalita: le penalità della propria squadra; /penalita SQUADRA di un'altra. Per tutti uguale."""
     uid = update.effective_user.id
     msg = update.effective_message
+    nota = NOTA_ADMIN if _is_admin(uid) else ""
     if context.args:
         team = tm.get_team_by_query(" ".join(context.args))
         if not team:
             await msg.reply_text("Squadra non trovata.")
             return
-        testo = testo_squadra(team["id"], admin=_is_admin(uid) and update.effective_chat.type == "private")
-        kb = None
-        if _is_admin(uid) and update.effective_chat.type == "private":
-            kb = _kb_revoche(team["id"])
-        await msg.reply_text(testo, parse_mode="HTML", reply_markup=kb)
-        return
-    if _is_admin(uid) and update.effective_chat.type == "private":
-        t, k = pannello()
-        await msg.reply_text(t, parse_mode="HTML", reply_markup=k)
+        await msg.reply_text(testo_squadra(team["id"]) + nota, parse_mode="HTML")
         return
     team = tm.get_team_by_gm(uid)
     if not team:
-        await msg.reply_text("Uso: /penalita SQUADRA")
+        await msg.reply_text("Uso: /penalita SQUADRA" + nota, parse_mode="HTML")
         return
-    await msg.reply_text(testo_squadra(team["id"]), parse_mode="HTML")
+    await msg.reply_text(testo_squadra(team["id"]) + nota, parse_mode="HTML")
+
+
+async def cmd_penalita_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/penalita_admin: il pannello (assegna, revoca, tutte le squadre); /penalita_admin SQUADRA le sue, con le revoche.
+    Solo admin, in privato."""
+    uid = update.effective_user.id
+    msg = update.effective_message
+    if not _is_admin(uid):
+        await msg.reply_text("⛔ Solo admin. Le penalità della tua squadra: /penalita")
+        return
+    if update.effective_chat.type != "private":
+        await msg.reply_text("Il pannello delle penalità si usa in privato col bot.")
+        return
+    if context.args:
+        team = tm.get_team_by_query(" ".join(context.args))
+        if not team:
+            await msg.reply_text("Squadra non trovata.")
+            return
+        await msg.reply_text(testo_squadra(team["id"], admin=True), parse_mode="HTML", reply_markup=_kb_revoche(team["id"]))
+        return
+    t, k = pannello()
+    await msg.reply_text(t, parse_mode="HTML", reply_markup=k)
 
 
 def _kb_revoche(team_id: str) -> K:
@@ -435,6 +456,7 @@ def get_handlers() -> list:
             fallbacks=[CommandHandler(["annulla", "annulla_admin"], annulla)],
             conversation_timeout=900, name="penalita_motivo"),
         CommandHandler("penalita", cmd_penalita),
+        CommandHandler("penalita_admin", cmd_penalita_admin),
         CallbackQueryHandler(cb_penalita, pattern=r"^pen:(?:adm|new|ok|no|mie|t:[\w-]+|r:\d+|rok:\d+)$"),
         CallbackQueryHandler(cb_panchina_mancante, pattern=r"^pen:p[mn]:\d+$"),
     ]

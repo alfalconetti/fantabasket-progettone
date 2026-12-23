@@ -929,3 +929,7 @@ Il calcolo dei fantapunti.
 - **Sul canale log quello che cambia qualcosa dalla dashboard e dalla mini app** (progettone v9.4.0, Luca 23/12): una riga con 📱 mini app o 🧭 dashboard, chi, il comando o il bottone e com'è finita, più le righe del registro; le consultazioni no (`shared/ponte_dashboard.py`, elenco in `shared/scrive_dashboard.py`).
 - **Riavvii di Postgres** (progettone v9.4.0, `shared/pool_pg.py`): una connessione del pool morta (Postgres riavviato, per esempio a metà deploy) si butta invece di far fallire la query, e il rollback dopo un errore non aggiunge più «connection already closed».
 - **Azione `live.giornata`** per la mini app: il live della giornata in corso coi dati dell'immagine di /live (punti, in campo, da giocare, la banda NBA), tenuto 30 secondi.
+
+## v198 (2026-12-23, progettone v9.4.5)
+
+- **`live.giornata` con i titolari della squadra** (per «il tuo live» della mini app): giocatore per giocatore punti, in campo / finito / da giocare / a media.

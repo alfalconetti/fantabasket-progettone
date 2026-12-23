@@ -128,6 +128,7 @@ def liste_comandi(fase: str) -> dict:
     ]
     cmd_admin = cmd_gm + [
         BotCommand("admin_menu",          "Pannello admin"),
+        BotCommand("penalita_admin",      "Penalità: assegna e revoca [SQUADRA]"),
         BotCommand("list",                "Squadre: nome, id e GM"),
         BotCommand("edit_team",           "Nome squadra e nome GM di una squadra [SQUADRA]"),
         BotCommand("set_fase",            "Cambia fase della stagione"),
@@ -187,7 +188,7 @@ def liste_comandi(fase: str) -> dict:
         BotCommand("dev_stagione", "Anteprima cambio di stagione [rifai]"),
         BotCommand("nuovo_giocatore", "Crea giocatore [nome] | [nome_bref] [data]"),
         BotCommand("job_status",   "Job attivi nella JobQueue"),
-        BotCommand("broadcast",    "Messaggio a tutti i GM"),
+        BotCommand("broadcast",    "Messaggio a tutti i GM (o «squadre: A, B» nella prima riga)"),
         BotCommand("sync_sheets",  "Sync manuale roster su Google Sheets"),
         BotCommand("backup",       "Backup manuale al canale log"),
         BotCommand("reboot",       "Riavvia il bot"),

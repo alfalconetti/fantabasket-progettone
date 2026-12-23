@@ -27,3 +27,14 @@
 		-Server
 	}
 }
+
+# v9.4.5: NocoDB in HTTPS sulla rete di casa (prima era in chiaro sulla 8090), stesso certificato
+:8444 {
+	tls /certs/lan.crt /certs/lan.key
+	reverse_proxy nocodb:8080
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}
+

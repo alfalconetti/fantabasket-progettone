@@ -187,6 +187,16 @@ lv = A.live_giornata({}, {})
 print('ESITO', json.dumps({'lv': lv, 'c': sorted(c), 'notti': len(c.get('notti') or []), 'giorni': ((g[-1]['al'] - g[-1]['dal']).days + 1) if g else 0,
                            'k': len(k['squadre']), 'squadre': len(config.squadre())}, default=str))
 """,
+    "fantabasket-giochi": """
+import config, db, schedine, toto
+db.init_db(); schedine.migra(); toto.migra()
+import dashboard_azioni as A
+dev = int(config.globali().get('dev_id') or 900)
+r = A.riassunto({}, {'id': dev}); fuori = A.riassunto({}, {'id': 4242424242})
+t = A.toto_stato({}, {'id': dev}); m = A.schedine_mercati({}, {'id': dev})
+c = A.schedine_controlla({'eventi': []}, {'id': dev})
+print('ESITO', json.dumps({'r': r, 'fuori': fuori, 't': sorted(t), 'm': sorted(m), 'c': c}, default=str))
+""",
 }
 for cartella, codice in PROVA.items():
     pr = subprocess.run([sys.executable, "-c", "import json\n" + codice], cwd=os.path.join(ROOT, cartella),
@@ -204,10 +214,16 @@ for cartella, codice in PROVA.items():
         cx = e["cx"]
         ok(set(cx["panchina"]) >= {"aperta"} and ("scadenza" in cx["panchina"] if cx["panchina"]["aperta"] else "motivo" in cx["panchina"])
            and "quintetto" in cx, f"IPanchinari contesto.giornata: panchina e quintetto aperti con la scadenza, o chiusi col motivo {cx['panchina']}")
-    else:
+    elif "loucabot" in cartella:
         ok({"giornata", "notti", "calcolo", "partite", "stato"} <= set(e["c"]) and e["notti"] == e["giorni"],
            f"loucabot giornata.calcolo: una casella per notte della giornata, il calcolo, le partite {e}")
         ok(e["k"] == e["squadre"], "loucabot lega.classifica: tutte le squadre")
         lv = e["lv"]
         ok("in_corso" in lv and (not lv["in_corso"] or all("id" in p["casa"] and "logo" not in p["casa"] for p in lv["partite"])),
            f"loucabot live.giornata: in corso o no; le partite con l'id delle squadre, senza i file dei loghi {str(lv)[:200]}")
+        ok(isinstance(lv.get("miei"), list), "v9.4.5: e i titolari della squadra (vuoto se non in corso)")
+    if "giochi" in cartella:
+        ok(e["r"]["dentro"] and "saldo" in e["r"] and {"aperto", "motivo", "aperte"} <= set(e["r"]["schedine"]) and "colonne" in e["r"]["toto"]
+           and e["fuori"] == {"dentro": False}, f"QF Games giochi.riassunto: saldo, schedine e toto per chi gioca, niente per gli altri {e['r']}")
+        ok("aperto" in e["t"] and {"aperto", "partite", "giocatori", "bozza", "max_puntata", "saldo"} <= set(e["m"]) and e["c"] == {"motivo": None},
+           "QF Games toto.stato, schedine.mercati, schedine.controlla")

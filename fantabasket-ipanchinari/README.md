@@ -93,6 +93,7 @@ giornata per il calcolo) e al gruppo admin va l'elenco delle panchine mancanti.
 | `/panchina_admin SQUADRA [GN]` | admin | la panchina per conto di una squadra: senza righe col builder (e CAI mode), o le righe sotto; con GN corregge quella di una giornata già chiusa |
 | `/soprannomi SQUADRA` | admin | i soprannomi di una squadra |
 | `/ripubblica_panchine [N]` | admin | le panchine della giornata di nuovo sul canale (dopo un cambio di canale) |
+| `/avvisa_squadra SQUADRA` | admin | il promemoria della giornata (coi bottoni Confermo/Modifico) ai GM di quella squadra |
 | `/guida_admin` | admin | la guida admin (file) |
 | `/dev`, `/guida_dev`, `/dev_version`, `/job_status` | dev | comandi dev |
 

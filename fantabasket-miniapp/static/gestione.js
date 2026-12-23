@@ -44,7 +44,8 @@ async function schermataGestione() {
       const t = sq.find((x) => x.id === el.dataset.t);
       const voci = [["🏀 Quintetto e panchina", () => { chiudiFoglio(); S.team = t.id; Q.team = t.id; Q.forza = !!d.chiusa || !(S.ctx && S.ctx.giornata && S.ctx.giornata.panchina.aperta); vai("giornata"); }],
         ...(d.chiusa && !(t.controllo && t.controllo.solo_bot) ? [[t.controllo ? "⬜ Togli il controllo" : "☑️ Segna controllata", async () => { apriRisposta(t.nome, "ipa"); await sequenza("ipa", [{ tipo: "comando", testo: `/controlli ${n}` }, { tipo: "bottone", data: `ck:${n}:${t.id}` }]); }]] : []),
-        ["🔔 Anteprima del promemoria", () => lancia("ipa", `/dev_promemoria ${t.nome}`, "Promemoria")],
+        ...(!d.chiusa ? [["🔔 Avvisa il GM (promemoria della giornata)", () => lancia("ipa", `/avvisa_squadra ${t.nome}`, "Avviso")]] : []),
+        ...(veste() === "dev" ? [["👁 Anteprima del promemoria (a te)", () => lancia("ipa", `/dev_promemoria ${t.nome}`, "Promemoria")]] : []),
         ["⚔️ La sua partita", () => lancia("louca", `/partita ${t.nome}`, "Partita")]];
       apriFoglio(t.nome, `<div class="card">${voci.map(([x], i) => `<div class="az" data-i="${i}"><span>${x}</span></div>`).join("")}</div>`);
       $("#foglio-corpo").querySelectorAll(".az").forEach((a) => a.onclick = () => voci[+a.dataset.i][1]());
@@ -85,7 +86,9 @@ async function schermataDev(testa, collega) {
       <span class="g" id="ri-anteprima"></span>
       <button class="btn s" id="ri-vai">Prepara (il bot chiede conferma)</button>
       <span class="g">L'id lo trovi col bot @userinfobot, o in /registro se ha già scritto ai bot.</span></div>
-    <div class="card"><h3>📢 Broadcast a tutti i GM</h3>
+    <div class="card"><h3>📢 Broadcast ai GM</h3>
+      <div class="sez0">A chi <span class="g">(nessuna scelta = tutti)</span></div>
+      <div id="bc-sq">${S.squadre.map((t) => `<a class="pill" data-bsq="${t.id}">${E(t.nome)}</a>`).join("")}</div>
       <div class="chips" style="margin-bottom:6px">${[["<b>", "</b>", "Grassetto"], ["<i>", "</i>", "Corsivo"], ["<u>", "</u>", "Sottolineato"], ['<a href="https://">', "</a>", "Link"]].map(([a, b, n], i) => `<a data-fmt="${i}">${n}</a>`).join("")}</div>
       <textarea class="campo" id="bc-testo" rows="5" placeholder="Il messaggio per i GM (HTML di Telegram)"></textarea>
       <div class="sez0">Anteprima, com'è su Telegram</div><div class="msg" id="bc-ante"><span class="g">—</span></div>
@@ -96,12 +99,16 @@ async function schermataDev(testa, collega) {
   ta.oninput = ante;
   c.querySelectorAll("[data-fmt]").forEach((a) => a.onclick = () => { const [x, y] = FMT[+a.dataset.fmt], i = ta.selectionStart, j = ta.selectionEnd;
     ta.value = ta.value.slice(0, i) + x + ta.value.slice(i, j) + y + ta.value.slice(j); ta.focus(); ante(); });
-  const nGm = new Set(S.squadre.flatMap((t) => t.gm_ids || [])).size;
-  const bv = $("#bc-vai"); bv.textContent = `Manda a ${nGm} GM`;
+  const scelte = new Set();
+  const nGm = () => new Set(S.squadre.filter((t) => !scelte.size || scelte.has(t.id)).flatMap((t) => t.gm_ids || [])).size;
+  const bv = $("#bc-vai"), etichetta = () => { bv.dataset.sicuro = ""; bv.textContent = `Manda a ${nGm()} GM${scelte.size ? ` di ${scelte.size} squadre` : ""}`; };
+  etichetta();
+  c.querySelectorAll("[data-bsq]").forEach((a) => a.onclick = () => { scelte.has(a.dataset.bsq) ? scelte.delete(a.dataset.bsq) : scelte.add(a.dataset.bsq); a.classList.toggle("on"); etichetta(); });
   bv.onclick = async () => {
     const t = ta.value.trim(); if (!t) return;
-    if (!bv.dataset.sicuro) { bv.dataset.sicuro = "1"; bv.textContent = `Sicuro? Parte subito a ${nGm} GM`; return; }
-    apriRisposta("Broadcast", "main"); await invia({ tipo: "comando", testo: `/broadcast ${t}` }); bv.dataset.sicuro = ""; bv.textContent = `Manda a ${nGm} GM`;
+    if (!bv.dataset.sicuro) { bv.dataset.sicuro = "1"; bv.textContent = `Sicuro? Parte subito a ${nGm()} GM`; return; }
+    const testa = scelte.size ? `squadre: ${S.squadre.filter((x) => scelte.has(x.id)).map((x) => x.nome).join(", ")}\n` : "";
+    apriRisposta("Broadcast", "main"); await invia({ tipo: "comando", testo: `/broadcast ${testa}${t}` }); etichetta();
   };
   const prev = () => { const t = S.squadre.find((x) => x.id === $("#ri-t").value) || {}; const n = $("#ri-nome").value.trim();
     $("#ri-anteprima").textContent = n ? `${t.nome}: ${t.gm_nome || "?"} → ${n}` : ""; };

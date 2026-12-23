@@ -213,8 +213,8 @@ services:
         required: false              # gli altri servizi partono anche prima di scripts/setup_dashboard.sh
     environment:
       NC_DISABLE_TELE: "true"
-    ports:
-      - "${NOCODB_PORT:-8090}:8080"
+    ports:                           # v9.4.5: in chiaro solo sul server; in LAN in HTTPS da dashboard-lan (porta 8091)
+      - "127.0.0.1:${NOCODB_PORT:-8090}:8080"
     volumes:
       - nocodb_data:/usr/app/data
 
@@ -252,6 +252,7 @@ services:
       - dashboard
     ports:
       - "${DASHBOARD_LAN_PORT:-8094}:8443"
+      - "${NOCODB_LAN_PORT:-8091}:8444"  # v9.4.5: NocoDB in HTTPS in LAN, stesso certificato
     volumes:
       - ./fantabasket-dashboard/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./secrets/dashboard_lan/lan.crt:/certs/lan.crt:ro
