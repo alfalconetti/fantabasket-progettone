@@ -8,6 +8,7 @@ a{cursor:pointer}
 .mast a{color:#e8eaf0;padding:13px 12px;font-size:13.5px;text-decoration:none}.mast a.on{background:#25537b;color:#fff}
 .mast .dx{margin-left:auto;display:flex;align-items:center;gap:14px;font-size:13px;color:#cfd4de}
 .mast .dx a{padding:4px 8px}
+.voci{display:flex;align-items:center;min-width:0}.voci a{white-space:nowrap}
 .pallino{display:inline-block;width:8px;height:8px;border-radius:50%;background:#5cb85c;margin-right:3px}.pallino.giu{background:#d9534f}
 .imp{background:#fff3cd;border-bottom:1px solid #e0c36b;color:#664d03;padding:8px 16px;display:flex;justify-content:space-between;align-items:center}
 .imp button{background:#664d03;color:#fff;border:0;border-radius:4px;padding:4px 12px;font-weight:700;cursor:pointer}
@@ -63,7 +64,18 @@ td:hover{white-space:normal;word-break:break-word}
 .accesso input{border:1px solid #ced4da;border-radius:4px;padding:9px 10px;font:inherit}
 .tabdati{overflow:auto;max-height:calc(100vh - 230px)}
 .barra{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
-@media (max-width:900px){.corpo{grid-template-columns:1fr;height:auto}.sx,.dx2{max-height:40vh}}
+@media (max-width:900px){.corpo{grid-template-columns:minmax(0,1fr);height:auto}.sx,.dx2{max-height:40vh}
+  /* v9.4.6 (Luca 23/12, «su mobile si bugga e ai lati esce trasparente»): la barra andava a capo fuori dal suo sfondo
+     e allargava la pagina; ora brand e stato sopra, le voci sotto in una striscia che scorre di lato */
+  html,body{overflow-x:hidden}
+  .mast{height:auto;flex-wrap:wrap;padding:0 8px;gap:0}
+  .mast .brand{padding:9px 0;margin-right:8px}
+  .mast .dx{gap:8px;font-size:12px;flex-wrap:wrap;justify-content:flex-end;min-width:0;padding:4px 0}
+  .voci{order:3;flex:1 0 100%;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.voci::-webkit-scrollbar{display:none}
+  .voci a{padding:10px 11px}
+  #bot-stato{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:11px;justify-content:flex-end}#bot-stato span{white-space:nowrap}
+  .centro{padding:12px;min-width:0}.centro table,.tabdati{display:block;overflow-x:auto}
+  .sx,.dx2{border:0;border-bottom:1px solid #dee2e6}}
 /* v9.1.0: pagine grafiche e costruttori */
 .kpi{display:flex;gap:12px;margin:12px 0}.kpi div{flex:1;border:1px solid #dee2e6;border-radius:8px;padding:9px 12px}.kpi b{display:block;font-size:20px}.kpi small{color:#6c757d}
 .fil{margin:8px 0}.fil span{display:inline-block;border:1px solid #ced4da;border-radius:14px;padding:3px 10px;margin:0 6px 4px 0;font-size:12.5px;cursor:pointer}.fil span.on{background:#25537b;color:#fff;border-color:#25537b}
@@ -112,3 +124,6 @@ select.dest{font-size:12px;border:1px solid #ced4da;border-radius:4px;padding:1p
 .azioni-uscita button:hover{background:#eef3f8;border-color:#25537b}
 .azioni-conv{margin:6px 0 -2px;max-width:760px;text-align:right}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1f2d3d;color:#fff;padding:8px 14px;border-radius:6px;font-size:13px;z-index:99}
+/* v9.4.6: su telefono anche le pagine larghe (Lega, Accessi…) vanno in una colonna; le squadre di Lega scorrono di lato */
+@media (max-width:900px){.largo .corpo{grid-template-columns:minmax(0,1fr)}.riep,.lay{grid-template-columns:minmax(0,1fr)}
+  .sq{overflow-x:auto}.sq>*{min-width:220px}.centro h2,.centro h3{word-break:normal}}

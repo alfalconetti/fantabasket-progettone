@@ -3055,3 +3055,9 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 - Comandi toccabili (classifiche, roster…) col bordo anche fuori dalle schede, così si vede che si toccano.
 - Le richieste dalla mini app e dalla dashboard passano dagli stessi gestori di Telegram (la coda costruisce un Update vero): `tests/dashboard/dashboard_tutti.py` lancia ogni comando dei bot dalla coda e controlla che risponda come in chat.
 - 📣 Per i GM: nella mini app i Giochi hanno la loro scheda (colonna del toto e schedina si fanno toccando), le trade si fanno anche a 3 o 4 squadre, al draft la Home ti dice quando tocca a te, in Squadra vedi anche le altre squadre; `/penalita` ora mostra solo le penalità (per gli admin c'è `/penalita_admin`).
+
+## v9.4.6 (2026-12-23)
+
+- **Dashboard su telefono** (Luca 23/12: «su mobile si bugga e ai lati esce trasparente»): la barra in alto andava a capo fuori dal suo sfondo e allargava la pagina. Sotto i 900 px ora nome e stato dei bot sopra, le voci in una striscia che scorre di lato, tutte le pagine (anche Lega e Accessi) in una colonna, le tabelle larghe scorrono dentro di sé; la pagina non si sposta più di lato.
+- **MIGRATION: dashboard e mini app in una sezione sola** in 11b (come eseguono, canale log, sicurezza di tutte e due, veste, deploy, storia dalla v9.0.0, limiti, da fare), al posto di due voci lunghissime in «Futuro lontano».
+- Contiene anche la v9.4.5 (lo zip parte dalla v9.4.4 di GitHub).
