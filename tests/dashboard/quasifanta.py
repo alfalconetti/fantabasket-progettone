@@ -18,7 +18,8 @@ c = psycopg2.connect(PG); c.autocommit = True
 cur = c.cursor()
 cur.execute("DROP TABLE IF EXISTS dashboard_coda, dashboard_bot, miniapp_stato, miniapp_manutenzione, miniapp_bloccati")
 cur.execute(open(os.path.join(ROOT, "fantabasket-dashboard", "coda.sql")).read())
-cur.execute(open(os.path.join(ROOT, "fantabasket-dashboard", "coda.sql")).read())          # rilanciabile
+cur.execute("INSERT INTO miniapp_accessi (ip, esito) VALUES ('x', 'tester'), ('x', 'bloccato')")
+cur.execute(open(os.path.join(ROOT, "fantabasket-dashboard", "coda.sql")).read())          # rilanciabile, anche con gli esiti nuovi già scritti
 cur.execute("TRUNCATE miniapp_accessi")
 cur.execute("INSERT INTO dashboard_bot (bot, versione, comandi, visto) VALUES ('main', 'v9.4.12', '{}', NOW())")
 from shared import ponte_dashboard as P0
@@ -132,6 +133,27 @@ ok(len(modifiche) == 1 and "non batte" in modifiche[0], "ferma da 10 minuti: un 
 M.battito(); asyncio.run(Q.job_battito(types.SimpleNamespace(bot=BotFinto())))
 ok(len(modifiche) == 2 and "di nuovo viva" in modifiche[1], "e quando riparte")
 
+# ── v9.4.15: solo i tester ──
+cur.execute("DELETE FROM miniapp_tester; DELETE FROM miniapp_regole")
+ok("aperta a tutta la lega" in esegui(Q.cmd_tester), "/tester: di default aperta a tutti")
+esegui(Q.cmd_tester_solo); M._prova["t"] = -1e9
+ok(cl.post("/api/io", headers=H).status_code == 403, "solo tester: un GM che non è tester non entra")
+cur.execute("SELECT esito FROM miniapp_accessi ORDER BY id DESC LIMIT 1"); ok(cur.fetchone()[0] == "tester", "negli accessi «tester»")
+HD = {"X-Init-Data": firma({"id": DEV, "first_name": "Luca"}), "X-Forwarded-For": "203.0.113.8"}
+ok(cl.post("/api/io", headers=HD).status_code == 200, "il Dev entra sempre")
+_pp = Q.persone(); _nome = next(x["nome"] for x in _pp if int(x["id"]) == 101)
+t = esegui(Q.cmd_tester_aggiungi, args=[_nome])
+ok("Più persone" in t and "101" in t, f"/tester_aggiungi con un nome di più persone: chiede l'id ({t[:80]})")
+t = esegui(Q.cmd_tester_aggiungi, args=["101"])
+ok("Tester" in t and "101" in t, f"/tester_aggiungi per id ({t[:80]})"); M._prova["t"] = -1e9
+ok(cl.post("/api/io", headers=H).status_code == 200, "da tester entra")
+ok("101" in esegui(Q.cmd_tester) and "solo per i tester" in risp[-1], "/tester: modo ed elenco")
+esegui(Q.cmd_tester_togli, args=["101"]); M._prova["t"] = -1e9
+ok(cl.post("/api/io", headers=H).status_code == 403, "/tester_togli: fuori di nuovo")
+esegui(Q.cmd_tester_tutti); M._prova["t"] = -1e9
+ok(cl.post("/api/io", headers=H).status_code == 200, "/tester_tutti: aperta a tutti")
+ok("solo_tester" in open(os.path.join(ROOT, "deploy.sh")).read(), "il deploy la fa partire «solo tester» la prima volta")
+
 # ── l'utente PostgreSQL del bot ──────────────────────────────────────────────────────────────────────────────────
 for _ in range(2):
     p = subprocess.run(["psql", PG, "-v", "ON_ERROR_STOP=1", "-q", "-v", "pw=pwqf", "-f",
@@ -142,16 +164,17 @@ qc = psycopg2.connect(urlunsplit((u.scheme, f"quasifanta:pwqf@{u.hostname}{':' +
 qc.autocommit = True
 k = qc.cursor()
 for sql in ("SELECT 1 FROM contratti LIMIT 1", "SELECT testo FROM dashboard_coda LIMIT 1", "SELECT uscite FROM dashboard_coda LIMIT 1",
-            "SELECT persone FROM dashboard_bot LIMIT 1"):
+            "SELECT comandi FROM dashboard_bot LIMIT 1"):
     try:
         k.execute(sql); ok(False, f"quasifanta: {sql}")
     except psycopg2.Error as e:
         ok("permission denied" in str(e), f"l'utente quasifanta no: {sql}")
 k.execute("SELECT COUNT(*) FROM dashboard_coda WHERE origine = 'miniapp'"); k.execute("SELECT esito FROM miniapp_accessi LIMIT 1")
+k.execute("SELECT persone FROM dashboard_bot LIMIT 1"); k.execute("INSERT INTO miniapp_tester (uid) VALUES (1)"); k.execute("INSERT INTO miniapp_regole VALUES ('x', 'y')")
 k.execute("INSERT INTO miniapp_manutenzione (tipo, da) VALUES ('reboot', 'x')"); k.execute("INSERT INTO miniapp_bloccati (ip) VALUES ('192.0.2.1')")
 ok(True, "conta la coda, legge gli accessi, chiede il reboot, blocca")
 qc.close()
-cur.execute("DELETE FROM miniapp_bloccati; DELETE FROM miniapp_manutenzione")
+cur.execute("DELETE FROM miniapp_bloccati; DELETE FROM miniapp_manutenzione; DELETE FROM miniapp_tester; DELETE FROM miniapp_regole")
 
 # ── compose, deploy, il principale ───────────────────────────────────────────────────────────────────────────────
 import re

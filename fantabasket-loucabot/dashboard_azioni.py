@@ -75,7 +75,11 @@ def giornata_calcolo(dati: dict, utente: dict) -> dict:
 def lega_classifica(dati: dict, utente: dict) -> dict:
     import classifica
     righe, giornate = classifica.calcola(config.stagione())
-    return {"giornate": giornate,
+    try:                                               # v9.4.15: la conference di ogni squadra (config/divisions.json)
+        conf = classifica.conference()
+    except Exception:
+        conf = {}
+    return {"giornate": giornate, "conference": conf if len(set(conf.values())) >= 2 else {},
             "squadre": [{"id": r["team"], "pos": r["pos"], "g": r["g"], "w": r["w"], "l": r["l"],
                          "media": round(r["media"], 2), "pf": r["pf"], "ps": r["ps"]} for r in righe]}
 

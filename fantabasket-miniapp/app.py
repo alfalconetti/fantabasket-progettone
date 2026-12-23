@@ -244,6 +244,24 @@ async def _ciclo_battito():
         await asyncio.sleep(BATTITO)
 
 
+# v9.4.15 (Luca 24/12): la mini app solo per alcuni tester, finché vuole lui (miniapp_regole.solo_tester = '1'); il Dev
+# entra sempre. Riletto ogni REGOLE_OGNI secondi; se il database non risponde resta l'ultimo stato letto.
+REGOLE_OGNI = 10
+_prova = {"t": -1e9, "solo": False, "tester": set()}
+
+
+def regole_prova() -> dict:
+    if time.monotonic() - _prova["t"] > REGOLE_OGNI:
+        try:
+            r = q("SELECT valore FROM miniapp_regole WHERE chiave = 'solo_tester'", one=True)
+            _prova["solo"] = bool(r and r["valore"] == "1")
+            _prova["tester"] = {int(x["uid"]) for x in (q("SELECT uid FROM miniapp_tester") or [])} if _prova["solo"] else set()
+            _prova["t"] = time.monotonic()
+        except Exception as e:
+            logger.warning("Regole dei tester non lette: %s", e)
+    return _prova
+
+
 def persona(request: Request) -> dict:
     """Chi chiama: firma di Telegram verificata (o il gettone di sessione) e persona della lega, se no 401/403 (e una
     riga negli accessi)."""
@@ -266,6 +284,10 @@ def persona(request: Request) -> dict:
         logger.warning("Accesso rifiutato a %s (%s): non è della lega", u.get("id"), u.get("first_name"))
         segna_accesso(ip, "fuori", request, int(u["id"]), u.get("first_name"))
         raise HTTPException(403, "la mini app è solo per la lega")
+    rp = regole_prova()
+    if rp["solo"] and p.get("ruolo") != "dev" and int(p["id"]) not in rp["tester"]:
+        segna_accesso(ip, "tester", request, p["id"], p.get("nome"))
+        raise HTTPException(403, "la mini app per ora è in prova solo per alcuni tester: arriva presto per tutti")
     if _troppe(f"p:{p['id']}", RICHIESTE_MINUTO):
         segna_accesso(ip, "limite", request, p["id"], p.get("nome"))
         raise HTTPException(429, "troppe richieste, aspetta un minuto")

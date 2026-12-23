@@ -36,7 +36,7 @@ ROMA = ZoneInfo("Europe/Rome")
 FERMA_DOPO = 180                 # secondi senza battito: la mini app è ferma
 ATTESA_REBOOT = 90               # secondi entro cui deve ripartire
 ESITI = {"ok": "entrati", "firma": "senza firma di Telegram", "fuori": "fuori dalla lega", "limite": "oltre i limiti",
-         "bloccato": "bloccati"}
+         "bloccato": "bloccati", "tester": "non tester (mini app in prova)"}
 _c = {"conn": None}
 _ferma = {"avvisata": False}
 
@@ -126,7 +126,8 @@ AIUTO = ("🛠 <b>Quasi Fanta · manutenzione</b>\n"
          "/reboot — riavvia la mini app\n"
          "/accessi [giorni] — accessi di 24 ore e dei giorni (7)\n"
          "/dentro — chi l'ha usata negli ultimi 10 minuti\n"
-         "/blocca IP [nota] · /sblocca IP · /bloccati — indirizzi rifiutati\n\n"
+         "/blocca IP [nota] · /sblocca IP · /bloccati — indirizzi rifiutati\n"
+         "/tester — chi può usare la mini app (solo tester o tutti)\n\n"
          "<i>Gli avvisi degli accessi strani e il riassunto delle 9 arrivano qui da soli; anche se la mini app si ferma.</i>")
 
 
@@ -264,6 +265,91 @@ async def cmd_bloccati(update, context):
     await update.effective_message.reply_text(testo, parse_mode="HTML")
 
 
+# ── tester (v3, Luca 24/12: «al momento non voglio che la usino tutti ma solo dei tester che dico io») ────────────────
+def persone() -> list[dict]:
+    r = q("SELECT persone FROM dashboard_bot WHERE bot = 'main'", None, True)
+    return (r or {}).get("persone") or []
+
+
+def trova_persona(t: str) -> tuple[dict | None, list[dict]]:
+    """Per id o per nome (anche un pezzo): (la persona, gli altri candidati se il nome non basta)."""
+    t = t.strip()
+    pp = persone()
+    if t.isdigit():
+        p = next((x for x in pp if int(x["id"]) == int(t)), None)
+        return (p or {"id": int(t), "nome": None}), []
+    n = t.lower()
+    esatti = [x for x in pp if (x.get("nome") or "").lower() == n or (x.get("squadra") or "").lower() == n]
+    trovati = esatti or [x for x in pp if n in (x.get("nome") or "").lower() or n in (x.get("squadra") or "").lower()]
+    return (trovati[0], []) if len(trovati) == 1 else (None, trovati)
+
+
+def chi(p: dict) -> str:
+    return f"{e(p.get('nome') or p['id'])}" + (f" ({e(p['squadra'])})" if p.get("squadra") else "") + f" · <code>{p['id']}</code>"
+
+
+@solo_dev
+async def cmd_tester(update, context):
+    solo = await asyncio.to_thread(q, "SELECT valore FROM miniapp_regole WHERE chiave = 'solo_tester'", None, True)
+    t = await asyncio.to_thread(q, "SELECT uid, nome, quando FROM miniapp_tester ORDER BY quando")
+    on = bool(solo and solo["valore"] == "1")
+    righe = [("🧪 <b>Mini app solo per i tester</b> (e per te)" if on else "🌍 <b>Mini app aperta a tutta la lega</b>"),
+             f"Tester: {len(t)}"] + [f"• {e(x['nome'] or x['uid'])} · <code>{x['uid']}</code>" for x in t]
+    righe += ["", "/tester_aggiungi NOME o ID · /tester_togli NOME o ID", "/tester_tutti apre a tutti · /tester_solo torna solo ai tester"]
+    await update.effective_message.reply_text("\n".join(righe), parse_mode="HTML")
+
+
+@solo_dev
+async def cmd_tester_aggiungi(update, context):
+    t = " ".join(context.args or [])
+    if not t:
+        await update.effective_message.reply_text("Uso: /tester_aggiungi NOME, SQUADRA o ID (es. /tester_aggiungi Marco)")
+        return
+    p, altri = await asyncio.to_thread(trova_persona, t)
+    if not p:
+        await update.effective_message.reply_text(("Più persone: " + ", ".join(chi(x) for x in altri[:10]) + ". Scrivi l'id.") if altri
+                                                  else f"Nessuno nella lega si chiama «{e(t)}». Con l'id di Telegram va anche se non è nella lega (non entrerà comunque).",
+                                                  parse_mode="HTML")
+        return
+    await asyncio.to_thread(q, """INSERT INTO miniapp_tester (uid, nome) VALUES (%s, %s)
+                                  ON CONFLICT (uid) DO UPDATE SET nome = EXCLUDED.nome""", (int(p["id"]), p.get("nome")))
+    await update.effective_message.reply_text(f"🧪 Tester: {chi(p)}. Entra entro 10 secondi (se la mini app è «solo tester»). /tester", parse_mode="HTML")
+
+
+@solo_dev
+async def cmd_tester_togli(update, context):
+    t = " ".join(context.args or [])
+    if not t:
+        await update.effective_message.reply_text("Uso: /tester_togli NOME o ID")
+        return
+    if t.strip().isdigit():
+        uid = int(t)
+    else:
+        r = await asyncio.to_thread(q, "SELECT uid FROM miniapp_tester WHERE LOWER(nome) LIKE %s", (f"%{t.strip().lower()}%",))
+        if len(r) != 1:
+            await update.effective_message.reply_text("Nessun tester con quel nome: /tester" if not r else "Più tester con quel nome: scrivi l'id (/tester).")
+            return
+        uid = r[0]["uid"]
+    await asyncio.to_thread(q, "DELETE FROM miniapp_tester WHERE uid = %s", (uid,))
+    await update.effective_message.reply_text(f"✅ Tolto <code>{uid}</code> dai tester. /tester", parse_mode="HTML")
+
+
+async def _modo(update, valore: str, testo: str):
+    await asyncio.to_thread(q, """INSERT INTO miniapp_regole (chiave, valore) VALUES ('solo_tester', %s)
+                                  ON CONFLICT (chiave) DO UPDATE SET valore = EXCLUDED.valore""", (valore,))
+    await update.effective_message.reply_text(testo)
+
+
+@solo_dev
+async def cmd_tester_tutti(update, context):
+    await _modo(update, "0", "🌍 Mini app aperta a tutta la lega (entro 10 secondi). /tester_solo per tornare ai tester.")
+
+
+@solo_dev
+async def cmd_tester_solo(update, context):
+    await _modo(update, "1", "🧪 Mini app solo per i tester e per te (entro 10 secondi). /tester per l'elenco.")
+
+
 @solo_dev
 async def cmd_altro(update, context):
     await update.effective_message.reply_text(AIUTO, parse_mode="HTML")
@@ -308,7 +394,10 @@ async def all_avvio(app: Application):
             await app.bot.set_my_commands([BotCommand("stato", "Viva o no, chi è dentro, coda, accessi"), BotCommand("reboot", "Riavvia la mini app"),
                                            BotCommand("accessi", "Accessi di 24 ore e dei giorni [N]"), BotCommand("dentro", "Chi l'ha usata negli ultimi 10 minuti"),
                                            BotCommand("blocca", "Blocca un indirizzo [IP nota]"), BotCommand("sblocca", "Sblocca un indirizzo [IP]"),
-                                           BotCommand("bloccati", "Gli indirizzi bloccati")], scope=BotCommandScopeChat(d))
+                                           BotCommand("bloccati", "Gli indirizzi bloccati"), BotCommand("tester", "Chi può usare la mini app"),
+                                           BotCommand("tester_aggiungi", "Nuovo tester [NOME o ID]"), BotCommand("tester_togli", "Togli un tester [NOME o ID]"),
+                                           BotCommand("tester_tutti", "Mini app aperta a tutti"), BotCommand("tester_solo", "Mini app solo per i tester")],
+                                          scope=BotCommandScopeChat(d))
         except Exception as err:
             logger.warning("Comandi del Dev: %s (ha premuto Avvia col bot?)", err)
     logger.info("Quasi Fanta %s avviato", versione())
@@ -318,7 +407,9 @@ def main():
     token = open(os.environ.get("BOT_TOKEN_FILE", "/run/secrets/bot_token_miniapp"), encoding="utf-8").read().strip()
     app = Application.builder().token(token).post_init(all_avvio).build()
     for nome, f in (("start", cmd_start), ("stato", cmd_stato), ("reboot", cmd_reboot), ("accessi", cmd_accessi), ("dentro", cmd_dentro),
-                    ("blocca", cmd_blocca), ("sblocca", cmd_sblocca), ("bloccati", cmd_bloccati), ("aiuto", cmd_altro), ("help", cmd_altro)):
+                    ("blocca", cmd_blocca), ("sblocca", cmd_sblocca), ("bloccati", cmd_bloccati), ("aiuto", cmd_altro), ("help", cmd_altro),
+                    ("tester", cmd_tester), ("tester_aggiungi", cmd_tester_aggiungi), ("tester_togli", cmd_tester_togli),
+                    ("tester_tutti", cmd_tester_tutti), ("tester_solo", cmd_tester_solo)):
         app.add_handler(CommandHandler(nome, f))
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE, cmd_altro))
     app.job_queue.run_repeating(job_accessi, interval=600, first=60)

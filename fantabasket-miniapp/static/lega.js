@@ -5,8 +5,8 @@
 
 const LG = { vista: "classifica" };
 function vistePossibiliLega() {
-  if (S.io.ruolo === "ospite") return [["classifica", "Classifica"]];
-  return [["classifica", "Classifica"], ["playoff", "Playoff"], ["draft", "Draft"], ["pick", "Pick"], ["cup", "Cup"], ["strumenti", "Altro"]];
+  if (S.io.ruolo === "ospite") return [["classifica", "Classifica"], ["conference", "Conference"]];
+  return [["classifica", "Classifica"], ["conference", "Conference"], ["playoff", "Playoff"], ["draft", "Draft"], ["pick", "Pick"], ["cup", "Cup"], ["strumenti", "Altro"]];
 }
 function testaLega() {
   return `<div class="seg seg-scorre">${vistePossibiliLega().map(([k, n]) => `<a data-lv="${k}" class="${LG.vista === k ? "on" : ""}">${n}</a>`).join("")}</div>`;
@@ -16,20 +16,29 @@ function collegaTestaLega(c) { c.querySelectorAll("[data-lv]").forEach((a) => a.
 async function schermataLega(vista) {
   if (vista) LG.vista = vista;
   if (!vistePossibiliLega().some(([k]) => k === LG.vista)) LG.vista = "classifica";
-  if (["playoff", "draft", "pick", "cup"].includes(LG.vista)) return schermataStagione(LG.vista);
+  if (["playoff", "draft", "pick", "cup"].includes(LG.vista)) return schermataStagione(LG.vista);   // classifica e conference qui sotto
   const c = $("#corpo");
   if (LG.vista === "strumenti") return schermataStrumenti(c);
+  const quale = LG.vista;
   c.innerHTML = testaLega() + `<p class="g">Chiedo la classifica al bot…</p>`; collegaTestaLega(c);
   let d; try { d = await az("louca", "lega.classifica"); } catch (e) { return errore(e); }
-  if (S.tab !== "lega" || LG.vista !== "classifica") return;
+  if (S.tab !== "lega" || LG.vista !== quale) return;
   const tocca = S.io.ruolo !== "ospite";
-  c.innerHTML = testaLega() + `<div class="card" style="padding:6px 0">
-      <div class="clas testa"><span>#</span><span>Squadra</span><span>V-P</span><span>Media</span></div>
-      ${d.squadre.map((r) => `<div class="clas ${r.id === S.io.squadra_id ? "mia" : ""} ${tocca ? "tocca" : ""}" data-t="${r.id}">
-        <span class="g">${r.pos}</span><span class="mini">${logo(r.id, nomeTeam(r.id), "logo s")}<b>${E(nomeTeam(r.id))}</b></span>
-        <span>${r.w}-${r.l}</span><span>${virgola(r.media)}${tocca ? ' <i class="frec">›</i>' : ""}</span></div>`).join("")}</div>
+  const tabella = (righe, conGen) => `<div class="card" style="padding:6px 0">
+      <div class="clas testa"><span>#</span><span>Squadra</span><span>V-P</span><span>${conGen ? "Gen." : "Media"}</span></div>
+      ${righe.map((r, i) => `<div class="clas ${r.id === S.io.squadra_id ? "mia" : ""} ${tocca ? "tocca" : ""}" data-t="${r.id}">
+        <span class="g">${conGen ? i + 1 : r.pos}</span><span class="mini">${logo(r.id, nomeTeam(r.id), "logo s")}<b>${E(nomeTeam(r.id))}</b></span>
+        <span>${r.w}-${r.l}</span><span>${conGen ? `${r.pos}ª` : virgola(r.media)}${tocca ? ' <i class="frec">›</i>' : ""}</span></div>`).join("")}</div>`;
+  // v9.4.15 (Luca 23/12: «la classifica conference tra le opzioni in alto, sempre cliccabile»): la generale divisa per
+  // conference (gli ex aequo come nella generale, come /classifica_conference); «Gen.» = posizione nella generale
+  const conf = d.conference || {}, nomi = [...new Set(Object.values(conf))];
+  const corpo = quale === "conference"
+    ? (nomi.length ? nomi.map((n) => `<div class="sez">${E(n)}</div>${tabella(d.squadre.filter((r) => conf[r.id] === n), true)}`).join("")
+      : `<div class="card">Le conference non sono configurate (config/divisions.json).</div>`)
+    : tabella(d.squadre, false);
+  c.innerHTML = testaLega() + corpo + `
     <p class="g" style="margin:2px 4px 10px">${d.giornate ? `Dopo ${d.giornate} giornate. ` : ""}${tocca ? "Tocca una squadra: si apre in Squadra." : ""}</p>
-    <div class="chips">${chip("🏆 Conference", "louca", "/classifica_conference")}${chip("🖼 Classifica in immagine", "louca", "/classifica")}${tocca ? chip("📈 Scenari", "louca", "/scenari") : ""}</div>`;
+    <div class="chips">${chip("🖼 In immagine", "louca", quale === "conference" ? "/classifica_conference" : "/classifica")}${tocca ? chip("📈 Scenari", "louca", "/scenari") : ""}</div>`;
   collegaTestaLega(c); collegaChip(c);
   if (tocca) c.querySelectorAll(".clas[data-t]").forEach((el) => el.onclick = () => { passo(); S.team = el.dataset.t; vai("squadra", true); });
 }

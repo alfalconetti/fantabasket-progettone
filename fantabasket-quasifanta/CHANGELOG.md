@@ -7,3 +7,7 @@
 ## v2 (2026-12-23, progettone v9.4.13)
 
 - `/stato`: gli accessi dell'ultima ora col numero di utenti diversi («12 entrati (da 3 persone)»; i rifiutati da quanti indirizzi) (Luca 23/12).
+
+## v3 (2026-12-24, progettone v9.4.15)
+
+- **Tester della mini app** (Luca 24/12: «al momento non voglio che la usino tutti ma solo dei tester che dico io»): `/tester` (elenco e modo), `/tester_aggiungi NOME, SQUADRA o ID`, `/tester_togli`, `/tester_tutti` (aperta a tutta la lega), `/tester_solo` (solo i tester e il Dev). Chi non è tester vede «la mini app per ora è in prova solo per alcuni tester»; negli accessi «non tester».

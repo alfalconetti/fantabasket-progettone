@@ -10,6 +10,8 @@ risponde se non col bottone della mini app.
 | `/accessi [giorni]` | ultime 24 ore e ultimi N giorni (7): persone, aperture, rifiuti per tipo, chi è entrato, indirizzi rifiutati |
 | `/dentro` | chi ha usato la mini app negli ultimi 10 minuti |
 | `/blocca IP [nota]` · `/sblocca IP` · `/bloccati` | indirizzi che la mini app rifiuta (entro 10 secondi; negli accessi «bloccato») |
+| `/tester` · `/tester_aggiungi NOME o ID` · `/tester_togli` | v3: chi può usare la mini app finché è «solo tester» (il Dev sempre) |
+| `/tester_tutti` · `/tester_solo` | aperta a tutta la lega, o di nuovo solo ai tester (dal primo deploy della v9.4.15 è «solo tester») |
 
 Da soli: gli avvisi degli accessi strani (30 rifiuti in un'ora) e il riassunto di ieri alle 9 (prima li mandava il bot
 principale); «la mini app non batte» dopo 3 minuti senza battito, e «di nuovo viva» quando riparte.

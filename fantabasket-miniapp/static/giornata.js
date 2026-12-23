@@ -28,13 +28,13 @@ function disegnaGiornata() {
   c.innerHTML = `${sceltaSquadra("sq-g", (v) => { S.team = v; schermataGiornata(); })}${Q.ctx && Q.ctx.in_corso ? `<div id="g-live"></div>` : ""}${banda}
     <div class="card"><h3>${g ? `Giornata ${g.numero} · ${ggmm(g.dal)}–${ggmm(g.al)}` : "Nessuna giornata"}</h3><span class="g">${g ? (d.aperta ? `scadenza ${ora(g.prima_partita)}` : "formazioni chiuse") : ""}${d.stati_quando ? ` · stati ESPN ${ora(d.stati_quando)}` : ""}</span></div>
     <div class="card"><h3>Quintetto</h3><div class="q5">${d.ruoli.map((r) => { const x = gi[Q.q[r]];
-      return `<a data-r="${r}" class="${x && /out|susp/i.test(x.stato || "") ? "av" : ""}"><b>${r}</b>${x ? E(x.nome) : "—"}${x ? `<br><span class="g">${x.partite.length} p.</span>` : ""}</a>`; }).join("")}</div>
+      return `<a data-r="${r}" class="${x && /out|susp/i.test(x.stato || "") ? "av" : ""}"><b>${r}</b>${x ? foto(x, "av faccia") + E(x.nome) : "—"}${x ? `<br><span class="g">${x.partite.length} p.</span>` : ""}</a>`; }).join("")}</div>
       <span class="g">${chiusa ? "Com'è adesso: si cambia quando riapre." : "Tocca un ruolo per scegliere chi gioca."}</span>
       ${chiusa ? "" : `<button class="btn" id="salva-q">Salva${d.aperta && g ? ` e conferma per la G${g.numero}` : ""}</button>`}</div>
     <div class="card"><h3>Panchina · ${Q.p.length}/${max}</h3>
       ${Q.p.map((x, i) => { const y = gi[x.id] || { nome: "?", partite: [] }; const sop = d.soprannomi[String(x.id)] || [];
-        if (chiusa) return `<div class="pp"><b class="num">${i + 1}</b><div style="flex:1"><b>${E(y.nome)}</b>${statoTag(y.stato)} <span class="g">${y.partite.length} p.</span></div></div>`;
-        return `<div class="pp"><b class="num">${i + 1}</b><div style="flex:1"><b>${E(y.nome)}</b>${statoTag(y.stato)} <span class="g">${y.partite.length} p.</span>
+        if (chiusa) return `<div class="pp"><b class="num">${i + 1}</b>${foto(y, "av")}<div style="flex:1"><b>${E(y.nome)}</b>${statoTag(y.stato)} <span class="g">${y.partite.length} p.</span></div></div>`;
+        return `<div class="pp"><b class="num">${i + 1}</b>${foto(y, "av")}<div style="flex:1"><b>${E(y.nome)}</b>${statoTag(y.stato)} <span class="g">${y.partite.length} p.</span>
           <input class="campo" list="s${x.id}" value="${E(x.testo)}" data-i="${i}"><datalist id="s${x.id}">${[y.nome, ...sop].map((s) => `<option value="${E(s)}">`).join("")}</datalist></div>
           <span class="fr"><a data-su="${i}">▲</a><a data-giu="${i}">▼</a><a data-via="${i}">✕</a></span></div>`; }).join("") || (chiusa ? '<span class="g">Nessuna panchina mandata.</span>' : "")}
       ${Q.p.length < max && !chiusa ? `<button class="btn s" id="agg-p">＋ Aggiungi in panchina</button>` : ""}
@@ -65,7 +65,7 @@ function avvisiP(gi) {
   return av.length ? `<div style="margin-top:6px">${av.map((t) => `<div class="wa" style="font-size:12.5px">⚠️ ${E(t)}</div>`).join("")}</div>` : "";
 }
 function listaGiocatori(titolo, giocatori, scegli) {
-  apriFoglio(titolo, `<div class="card">${giocatori.map((g) => `<div class="riga" data-id="${g.id}"><span><b>${E(g.nome)}</b> ${statoTag(g.stato)}<br><span class="g">${E(g.ruolo || "")} · ${E(g.nba || "?")} · ${g.partite.length} partite${g.media !== null ? " · media " + virgola(g.media) : ""}</span></span></div>`).join("") || '<span class="g">Nessuno.</span>'}</div>`);
+  apriFoglio(titolo, `<div class="card">${giocatori.map((g) => `<div class="riga" data-id="${g.id}"><span class="mini">${foto(g, "av")}<span><b>${E(g.nome)}</b> ${statoTag(g.stato)}<br><span class="g">${E(g.ruolo || "")} · ${E(g.nba || "?")} · ${g.partite.length} partite${g.media !== null ? " · media " + virgola(g.media) : ""}</span></span></span></div>`).join("") || '<span class="g">Nessuno.</span>'}</div>`);
   $("#foglio-corpo").querySelectorAll("[data-id]").forEach((el) => el.onclick = () => { chiudiFoglio(); scegli(+el.dataset.id); });
 }
 function scegliRuolo(r) {

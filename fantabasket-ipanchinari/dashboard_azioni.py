@@ -71,7 +71,7 @@ def squadra_panchina(dati: dict, utente: dict) -> dict:
     for x in roster:
         sigla = nba.get(x["id"])
         giocatori.append({
-            "id": x["id"], "nome": x["nome_common"], "ruolo": x.get("ruolo"), "nba": sigla,
+            "id": x["id"], "nome": x["nome_common"], "ruolo": x.get("ruolo"), "nba": sigla, "espn_id": x.get("espn_id"),   # v9.4.15: la foto
             "media": round(md[x["id"]], 2) if x["id"] in md else None,
             "stato": (st.get(x["id"]) or {}).get("stato"),
             "partite": [{"data": p["data_et"].isoformat(), "casa": p["in_casa"], "avversario": p["avversario"],

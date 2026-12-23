@@ -942,3 +942,7 @@ Il calcolo dei fantapunti.
 ## v200 (2026-12-23, progettone v9.4.13)
 
 - **Azione `live.partita`** per «il tuo live» della mini app (Luca 23/12: «il dettaglio nelle notti che compongono la giornata, analogo a partita»): i dati di /partita della partita di una squadra nella giornata in corso (una casella per notte, punti effettivi, panchina, note), senza i file di foto e loghi; tenuta 30 secondi per partita. In `partita.dati` ogni riga ha anche l'id del giocatore e quello ESPN, e c'è `notti_data` (per /prestazione GIOCATORE DATA).
+
+## v201 (2026-12-24, progettone v9.4.15)
+
+- `lega.classifica`: anche la conference di ogni squadra (config/divisions.json; vuoto se non configurate), per la scheda Conference della mini app.

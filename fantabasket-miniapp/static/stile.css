@@ -110,3 +110,5 @@ header #chi b{color:var(--acc)}
 .lp-panca{display:block;text-align:center;padding:8px;margin-top:4px;border-radius:10px;background:var(--bg);font-size:13px;cursor:pointer}
 .inf{font-size:10px;padding:1px 5px;border-radius:6px;background:#FEF3C7;color:#92400E}.inf.out{background:#FEE2E2;color:#991B1B}
 .lp-sq{cursor:pointer;color:inherit;text-decoration:none}.lpr.testa .lp-sq{color:var(--acc);font-weight:800}
+.cd.aste{border:2px solid var(--acc)}
+.q5 span.faccia{display:flex;margin:3px auto 3px;width:34px;height:34px;font-size:11px}

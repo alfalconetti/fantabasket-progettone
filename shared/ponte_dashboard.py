@@ -530,7 +530,7 @@ def accessi_ieri(c) -> dict:
         return {"esiti": r, "chi": cur.fetchall()}
 
 
-ESITI = {"firma": "senza firma di Telegram", "fuori": "fuori dalla lega", "limite": "oltre i limiti", "bloccato": "bloccati (/blocca)"}
+ESITI = {"firma": "senza firma di Telegram", "fuori": "fuori dalla lega", "limite": "oltre i limiti", "bloccato": "bloccati (/blocca)", "tester": "non tester (mini app in prova)"}
 
 
 async def controlla_accessi(app, c, dev) -> None:
@@ -544,7 +544,7 @@ async def controlla_accessi(app, c, dev) -> None:
         if not dev_id:
             return
         a = await asyncio.to_thread(accessi_ora, c)
-        rifiuti = sum(n for k, (n, _ip) in a["esiti"].items() if k != "ok")
+        rifiuti = sum(n for k, (n, _ip) in a["esiti"].items() if k not in ("ok", "tester"))   # i GM non tester non sono un attacco
         adesso = datetime.now(ZoneInfo("Europe/Rome"))
         if rifiuti >= SOGLIA_RIFIUTI_ORA and _accessi["avvisato"] != adesso.strftime("%Y%m%d%H"):
             _accessi["avvisato"] = adesso.strftime("%Y%m%d%H")
@@ -562,7 +562,7 @@ async def controlla_accessi(app, c, dev) -> None:
             righe = [f"📱 <b>Mini app, ieri</b>: {ok_[2]} persone, {ok_[0]} aperture"]
             if r["chi"]:
                 righe.append(", ".join(f"{e(str(n or '?'))} ({k})" for n, k in r["chi"]))
-            for k in ("firma", "fuori", "limite", "bloccato"):
+            for k in ("firma", "fuori", "limite", "bloccato", "tester"):
                 if k in r["esiti"]:
                     n, ip, _u = r["esiti"][k]
                     righe.append(f"⚠️ {ESITI[k]}: {n} da {ip} indirizzi")

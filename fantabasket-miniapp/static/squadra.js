@@ -126,6 +126,7 @@ function schedaGiocatore(g) {
     voce("🔎", "Sue trade", "main", `/trova_trade ${g.nome}`), voce("👁", "Segui", "main", `/watch ${g.nome}`), voce("🙈", "Non seguire", "main", `/unwatch ${g.nome}`)];
   if (mio && !g.diritti) altro.push(voce("✂️", "Taglia", "main", `/taglia ${g.id}`, chiuso("taglia")));
   if (mio && g.diritti) altro.push(voce("📜", "Attiva i diritti", "main", "/attiva_diritti", chiuso("attiva_diritti")));
+  if (fa && S.io.squadra_id && !g.diritti) altro.unshift(voce("💰", "Apri l'asta", "aste", `/nuova_fa ${g.nome}`));   // v9.4.15
   if (fa && S.io.squadra_id) altro.push(voce("📝", "10-day", "main", `/firma_10day ${g.nome}`, chiuso("firma_10day")));
   if (fa && S.io.squadra_id && !chiuso("scelgo")) altro.push(voce("🎯", "Scelgo al draft", "main", `/scelgo ${g.nome}`));
   const tutte = [...stat, ...altro];

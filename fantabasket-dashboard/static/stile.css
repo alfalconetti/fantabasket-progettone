@@ -145,6 +145,8 @@ select.dest{font-size:12px;border:1px solid #ced4da;border-radius:4px;padding:1p
 .md a{color:#25537b}.md hr{border:0;border-top:1px solid #dee2e6;margin:16px 0}
 @media (max-width:900px){.lettore{padding:0}.lettore-dentro{border-radius:0;height:100%}.md{padding:4px 14px 18px}}
 .msg img{touch-action:manipulation}.lente img{touch-action:none}
+/* v9.4.15: i Rapidi su telefono vanno a capo (il modulo del tabellino usciva dallo schermo) */
+@media (max-width:900px){.rap-form{display:flex;flex-wrap:wrap;margin:6px 0 0;width:100%}.rap-form .campo{flex:1 1 120px;width:auto!important}.rap-form .ab{flex:1 1 45%}#rap-stato{flex-basis:100%}}
 
 /* ── TEMA SCURO (generato da strumenti/tema_scuro_dashboard.py: non toccare a mano) ── */
 html.scuro{color-scheme:dark}

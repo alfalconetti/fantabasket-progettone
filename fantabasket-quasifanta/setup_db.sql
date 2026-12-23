@@ -29,3 +29,6 @@ GRANT SELECT (bot, versione, visto) ON dashboard_bot TO quasifanta;
 GRANT SELECT, INSERT ON miniapp_manutenzione TO quasifanta;
 GRANT USAGE ON SEQUENCE miniapp_manutenzione_id_seq TO quasifanta;
 GRANT SELECT, INSERT, UPDATE, DELETE ON miniapp_bloccati TO quasifanta;
+-- v9.4.15: i tester della mini app (e l'elenco delle persone della lega, per trovarli per nome)
+GRANT SELECT, INSERT, UPDATE, DELETE ON miniapp_tester, miniapp_regole TO quasifanta;
+GRANT SELECT (persone) ON dashboard_bot TO quasifanta;

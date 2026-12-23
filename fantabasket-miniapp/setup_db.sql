@@ -35,3 +35,5 @@ GRANT USAGE ON SEQUENCE miniapp_accessi_id_seq TO miniapp;
 GRANT SELECT, INSERT, UPDATE ON miniapp_stato TO miniapp;
 GRANT SELECT, UPDATE ON miniapp_manutenzione TO miniapp;
 GRANT SELECT ON miniapp_bloccati TO miniapp;
+-- v9.4.15: chi può entrare finché è «solo tester»
+GRANT SELECT ON miniapp_tester, miniapp_regole TO miniapp;

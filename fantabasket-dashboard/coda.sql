@@ -89,9 +89,8 @@ CREATE TABLE IF NOT EXISTS miniapp_bloccati (
     quando   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     nota     TEXT
 );
-ALTER TABLE miniapp_accessi DROP CONSTRAINT IF EXISTS miniapp_accessi_esito_check;
-ALTER TABLE miniapp_accessi ADD CONSTRAINT miniapp_accessi_esito_check
-    CHECK (esito IN ('ok', 'firma', 'fuori', 'limite', 'bloccato'));
+-- (gli esiti ammessi negli accessi: un solo vincolo, l'ultimo, in fondo al file; qui c'era quello della v9.4.12, che
+-- rilanciando il file avrebbe rifiutato le righe con gli esiti nuovi)
 
 -- v9.4.14 (Luca 23/12): le richieste della mini app portano la firma di Telegram di chi le fa (initData), che il bot
 -- ricontrolla (shared/firma_telegram.py, firma Ed25519 di Telegram con l'id del bot della mini app); e le impostazioni
@@ -101,3 +100,19 @@ CREATE TABLE IF NOT EXISTS dashboard_config (
     chiave  TEXT PRIMARY KEY,
     valore  TEXT
 );
+
+-- v9.4.15 (Luca 24/12: «al momento non voglio che la usino tutti ma solo dei tester che dico io»): chi può entrare
+-- nella mini app quando è «solo tester» (miniapp_regole.solo_tester = '1'); il Dev entra sempre. Le gestisce il bot
+-- «Quasi Fanta» (/tester, /tester_aggiungi, /tester_togli, /tester_tutti, /tester_solo); la mini app le legge e basta.
+CREATE TABLE IF NOT EXISTS miniapp_tester (
+    uid     BIGINT PRIMARY KEY,
+    nome    TEXT,
+    quando  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS miniapp_regole (
+    chiave  TEXT PRIMARY KEY,
+    valore  TEXT
+);
+ALTER TABLE miniapp_accessi DROP CONSTRAINT IF EXISTS miniapp_accessi_esito_check;
+ALTER TABLE miniapp_accessi ADD CONSTRAINT miniapp_accessi_esito_check
+    CHECK (esito IN ('ok', 'firma', 'fuori', 'limite', 'bloccato', 'tester'));

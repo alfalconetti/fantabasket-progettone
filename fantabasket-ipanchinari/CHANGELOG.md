@@ -272,3 +272,7 @@ Primo rilascio: panchine e quintetti.
 ## v58 (2026-12-23, progettone v9.4.8)
 
 - **Azione `controllo.yahoo`** per il controllo veloce della mini app (Luca 23/12: «il controllo del quintetto rispetto a quello di Yahoo, una cosa fast»): il giro di `/controllo_quintetto` in una volta (formazioni congelate coi nomi, GM, già controllate, roster per ruolo). Le scritture restano i bottoni `cq:ok`, `cq:s`, `cq:fine`.
+
+## v59 (2026-12-24, progettone v9.4.15)
+
+- `squadra.panchina`: ogni giocatore anche con l'id ESPN (le facce nella Giornata della mini app).

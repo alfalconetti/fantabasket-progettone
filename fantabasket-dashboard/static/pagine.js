@@ -28,7 +28,14 @@ async function lancia(bot, testo, passiDopo = []) {
   window.S.tool = { bot, nome: testo.split(/\s+/)[0].replace("/", ""), descrizione: "", livello: "admin", nomeBot: bot };
   window.S.conv = [];
   window.disegnaConv();
-  return window.sequenza(bot, [{ tipo: "comando", testo }, ...passiDopo]);
+  // v9.4.15 (Luca 24/12: «i comandi rapidi non fanno nulla»): la risposta arriva nel riquadro in fondo alla pagina, che
+  // sotto la tabella delle 24 squadre non si vedeva; ci si porta lì e accanto ai Rapidi si dice a che punto è
+  const box = document.querySelector(".box-risposte"); if (box) box.scrollIntoView({ behavior: "smooth", block: "start" });
+  const rs = document.getElementById("rap-stato"); if (rs) rs.textContent = `⏳ ${testo.split(/\s+/)[0]} in corso…`;
+  const r = await window.sequenza(bot, [{ tipo: "comando", testo }, ...passiDopo]);
+  if (rs) rs.innerHTML = r && r.stato === "fatta" ? `✅ ${E(testo.split(/\s+/)[0])}: risposta <a href="#" id="rap-vai">qui sotto ↓</a>` : `⚠️ ${E(testo.split(/\s+/)[0])}: guarda la risposta qui sotto`;
+  const v = document.getElementById("rap-vai"); if (v) v.onclick = (e) => { e.preventDefault(); if (box) box.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  return r;
 }
 const errore = (box, e) => { box.innerHTML = `<p class="errore">❌ ${E(e.message || e)}</p>`; };
 
@@ -93,7 +100,7 @@ window.paginaGiornata = function () {
 };
 
 function barraRapida(n) {
-  return `<div class="rapidi"><b>Rapidi</b>
+  return `<div class="rapidi"><b>Rapidi</b> <span class="grigio" id="rap-stato"></span>
     <button class="ab" data-r="update">🔄 Aggiorna punteggi</button><button class="ab" data-r="live">📺 Live in testo</button>
     <button class="ab" data-r="stato">📋 Stato (IPanchinari)</button><button class="ab" data-r="tabellini">📥 Tabellini mancanti</button>
     <span class="rap-form"><input class="campo" id="rap-gioc" placeholder="Giocatore"><input class="campo" id="rap-val" placeholder="Fantapunti" style="width:90px"><input class="campo" id="rap-notte" placeholder="GG/MM" style="width:70px">
@@ -416,7 +423,7 @@ window.paginaAccessi = async function () {
   let d;
   try { d = await api("/api/accessi?giorni=14"); } catch (e) { c.innerHTML = `<p class="errore">${E(e.message)}</p>`; return; }
   const ora = (x) => new Date(x).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-  const ESITO = { ok: "✅ entrato", firma: "⛔ senza firma", fuori: "🚫 fuori lega", limite: "⏱ oltre i limiti", bloccato: "🧱 bloccato" };
+  const ESITO = { ok: "✅ entrato", firma: "⛔ senza firma", fuori: "🚫 fuori lega", limite: "⏱ oltre i limiti", bloccato: "🧱 bloccato", tester: "🧪 non tester" };
   const rif = d.giorni.reduce((n, g) => n + g.firma + g.fuori + g.limite, 0);
   c.innerHTML = `<div class="ph">Accessi alla mini app <span>ultimi 14 giorni · ${rif} respinti</span></div>
     <div class="larga" style="padding:0 12px 12px">
