@@ -70,3 +70,7 @@ span.av i,span.logo i{font-style:normal}
 .nm input::placeholder{color:#0003}
 .tg-in{display:block;width:100%;margin-top:8px;border:0;border-radius:10px;padding:9px;background:#E0F2FE;color:#075985;font:inherit;font-weight:700;cursor:pointer}
 .due{display:grid;grid-template-columns:1fr 1fr;gap:8px}.due .btn{margin-top:8px}
+header #chi b{color:var(--acc)}
+.temi{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:7px}.temi a{display:flex;align-items:center;gap:7px;padding:8px;border-radius:10px;border:1.5px solid #0001;cursor:pointer;text-transform:capitalize;font-size:13px}
+.temi a i{width:18px;height:18px;border-radius:50%;background:var(--c)}.temi a.on{border-color:var(--c);font-weight:700}
+.matita{flex:none;width:40px;height:40px;border-radius:50%;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer}

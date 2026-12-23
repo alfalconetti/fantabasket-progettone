@@ -39,7 +39,7 @@ def firma(user: dict, auth_date=None, token=TOKEN, extra=None) -> str:
 GM = {"id": 101, "first_name": "Marco"}
 ch = M.chiave_da_token(TOKEN)
 ok(M.verifica(firma(GM), ch)["id"] == 101, "firma giusta: l'utente")
-for nome, x in (("sbagliata", firma(GM, token="999:altro")), ("scaduta", firma(GM, auth_date=time.time() - 25 * 3600)),
+for nome, x in (("sbagliata", firma(GM, token="999:altro")), ("scaduta", firma(GM, auth_date=time.time() - 3 * 3600)),
                 ("vuota", ""), ("senza hash", "user=%7B%22id%22%3A1%7D&auth_date=1")):
     try:
         M.verifica(x, ch); ok(False, f"firma {nome} accettata")
@@ -134,7 +134,24 @@ M.FALLITI_MINUTO = 3; M._finestre.clear()
 codici = [cl.post("/api/io", headers={"X-Init-Data": "x"}).status_code for _ in range(5)]
 ok(codici[-1] == 429, f"e di tentativi falliti per indirizzo {codici}")
 ok(cl.get("/").status_code == 200 and "telegram-web-app.js" in cl.get("/").text, "la pagina (col JavaScript di Telegram)")
-ok(cl.get("/static/app.js").status_code == 200 and cl.get("/static/../app.py").status_code == 404, "solo i file della pagina")
+import re as _r2
+pagina = cl.get("/").text
+script = _r2.findall(r'src="/static/([a-z]+\.js)"', pagina)
+ok(script[0] == "core.js" and script[-1] == "avvio.js" and all(cl.get(f"/static/{f}").status_code == 200 for f in script)
+   and set(script) == {f for f in M.STATICI if f.endswith(".js")},
+   f"v9.4.4: i file della pagina, uno per schermata, core per primo e avvio per ultimo {script}")
+ok(M.FIRMA_ORE == 2 and M.verifica(firma(GM, auth_date=time.time() - 3600), M.chiave_da_token(TOKEN))["id"] == GM["id"],
+   "v9.4.4: la firma vale 2 ore (un'ora fa sì, tre ore fa no)")
+io3 = cl.post("/api/io", headers=H(GM)).json()
+ses = io3["sessione"]
+ok(cl.post("/api/rinnova", headers={"X-Sessione": ses}).status_code == 200
+   and cl.post("/api/io", headers={"X-Sessione": ses}).json()["io"]["id"] == GM["id"],
+   "v9.4.4: col gettone di sessione si entra anche senza initData, e si rinnova")
+falso_s = ses.split("."); M._finestre.clear()
+ok(cl.post("/api/io", headers={"X-Sessione": f"{GM['id'] + 1}.{falso_s[1]}.{falso_s[2]}"}).status_code == 401
+   and cl.post("/api/io", headers={"X-Sessione": io3["img"]}).status_code == 401,
+   "un gettone di sessione cambiato, o quello delle immagini al suo posto: 401")
+ok(cl.get("/static/app.js").status_code == 404 and cl.get("/static/../app.py").status_code == 404, "solo i file della pagina")
 
 # v9.4.0: l'indirizzo vero (l'ultimo di X-Forwarded-For), gli accessi, le immagini col gettone
 class _R:
@@ -160,6 +177,11 @@ ok(cl.get("/img/giocatore/4066261").status_code == 401 and cl.get("/img/giocator
    "senza gettone o con uno inventato: 401")
 ok(cl.get(f"/img/squadra/..%2Fapp?t={t}").status_code in (404, 422) and cl.get(f"/img/giocatore/x.png?t={t}").status_code == 404
    and cl.get(f"/img/altro/1?t={t}").status_code == 404, "solo nomi di file controllati, solo dalle due cartelle")
+cl2 = TestClient(M.app, base_url="https://testserver")
+cl2.post("/api/io", headers=H(GM))
+r_c = cl2.get("/img/giocatore/4066261")
+ok(r_c.content == b"\x89PNG foto" and "max-age=604800" in r_c.headers.get("cache-control", ""),
+   "v9.4.4: col cookie di /api/io l'indirizzo della foto è fisso (niente gettone), e il telefono la tiene una settimana")
 uid_, fino_, _f = t.split(".")
 falso = f"999.{fino_}.{_f}"
 ok(cl.get(f"/img/giocatore/4066261?t={falso}").status_code == 401, "il gettone di un altro (id cambiato): 401")

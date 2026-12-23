@@ -1,0 +1,112 @@
+// Mini app «Quasi Fanta» · home.js — Home: ti guida secondo il momento (da fare, il live, la lega; per gli admin la giornata della lega).
+// (v9.4.4: app.js diviso in file per schermata; script classici, caricati in ordine da index.html, che
+// condividono le variabili globali: core.js per primo, avvio.js per ultimo)
+
+// ── Home: ti guida (v9.4.0, Luca 23/12: «l'app deve guidarti a cosa fare, a partita in corso deve metterti in
+//    evidenza il tuo live e il live generico»). Prima della scadenza le cose da fare; a giornata in corso il live ──────
+async function schermataHome() {
+  const c = $("#corpo");
+  if (veste() === "ospite") {
+    c.innerHTML = `<div class="card"><h3>Ciao ${E(S.io.nome_telegram)}</h3><span class="g">Da ospite: i giochi e le viste della lega.</span></div>
+      <div id="live"></div>
+      <div class="griglia">${[["🎲 Giochi", "giochi", "/giochi"], ["🎟 Fantaschedine", "giochi", "/fantaschedine"], ["🎰 Toto", "giochi", "/totofantabasket"],
+        ["🏆 Classifica giochi", "giochi", "/classifica_giochi"], ["📅 Giornata", "louca", "/giornata"], ["📊 Classifica", "louca", "/classifica"]]
+        .map(([n, b, cmd]) => `<a data-bot="${b}" data-c="${cmd}">${n}</a>`).join("")}</div>`;
+    collegaChip(c); return liveHome(null);
+  }
+  caricando();
+  const [ctx, live] = await Promise.all([contesto(true), puo("louca", "live.giornata") ? az("louca", "live.giornata").catch(() => null) : null]);
+  const g = ctx.giornata, l = ctx.lega, mio = S.io.squadra_id, arg = mio ? "" : ` ${nomeTeam(S.team)}`;
+  const inCorso = live && live.in_corso;
+  let h = `<div class="g" style="margin:0 2px 6px">${l ? E(l.fase_nome) : ""}${g && g.in_corso ? ` · giornata ${g.in_corso.numero} in corso` : g && g.prossima ? ` · prossima: giornata ${g.prossima.numero}` : ""}</div>`;
+  if (inCorso) h += `<div id="live"></div>`;
+  // le cose da fare
+  const fare = [];
+  if (g && mio) {
+    const sq = g.squadra || {};
+    if (g.panchina.aperta) {
+      const fatta = sq.panchina && sq.panchina.inviata;
+      fare.push(`<div class="cd ${fatta ? "" : "urg"}"><div class="cdt"><b>🪑 Panchina</b>${fatta ? '<span class="st v">mandata</span>' : `<span class="st d">entro ${quando(g.panchina.scadenza)}</span>`}</div>
+        <span class="g">${fatta ? `mandata ${ora(sq.panchina.inviata)} · si può ancora cambiare` : `non ancora mandata · scade ${ora(g.panchina.scadenza)}`}</span>
+        <button class="btn ${fatta ? "s" : ""}" data-vai="giornata">${fatta ? "Rivedi la panchina" : "Prepara la panchina"}</button></div>`);
+      fare.push(`<div class="cd"><div class="cdt"><b>🏀 Quintetto</b>${{ confermato: '<span class="st v">confermato</span>', modificato: '<span class="st v">fatto</span>', niente: '<span class="st d">da confermare</span>' }[sq.quintetto || "niente"]}</div>
+        ${(sq.problemi || []).length ? `<span class="ko" style="font-size:12.5px">${E(sq.problemi.join("; "))}</span>` : '<span class="g">nessun problema</span>'}
+        <button class="btn s" data-vai="giornata">Quintetto</button></div>`);
+    } else if (g.panchina.riapre) {
+      fare.push(`<div class="cd chiuso"><div class="cdt"><b>🪑 Panchina e quintetto</b><span class="st x">chiusi</span></div>
+        <span class="g">Giornata ${g.in_corso ? g.in_corso.numero : ""} in corso · riaprono ${ora(g.panchina.riapre)}. Per correggere scrivi a un admin.</span></div>`);
+    }
+  }
+  if (l && l.trade_da_votare.length) fare.push(...l.trade_da_votare.map((t) => `<div class="cd urg"><div class="cdt"><b>🔁 Trade #${t.id}</b><span class="st b">aspetta te</span></div>
+      <span class="g">${E(t.nomi.join(" · "))}</span><button class="btn" data-c="/my_trades" data-bot="main">Rivedi e vota</button></div>`));
+  if (l && l.bozze) fare.push(`<div class="cd"><div class="cdt"><b>📝 Bozze di trade</b><span class="st b">${l.bozze}</span></div><button class="btn s" data-c="/bozze_trade" data-bot="main">Le tue bozze</button></div>`);
+  if (fare.length) h += `<div class="sez">${inCorso ? "Intanto" : "Da fare adesso"}</div>${fare.join("")}`;
+  if (admin()) h += `<div id="home-admin"></div>`;
+  if (!inCorso && mio) h += `<div class="cd"><div class="cdt"><b>⚔️ La tua partita</b>${g && g.prossima ? `<span class="g">giornata ${g.prossima.numero}</span>` : ""}</div>
+      <div class="chips">${chip("Partita attesa", "louca", "/xpartita")}${chip("Calendario", "louca", "/calendario")}${chip("Ultima partita", "louca", "/partita")}</div></div>`;
+  h += `<div class="sez">La lega</div><div class="griglia">
+      ${[["⚔️ La partita", "louca", `/partita${arg}`, "punteggi e dettaglio"], ["🔮 Partita attesa", "louca", `/xpartita${arg}`, "xFP e probabilità"],
+         ["🔴 Live", "louca", "/live", "la giornata in corso"], ["📊 Classifica", "louca", "/classifica", ""],
+         ["📅 Calendario", "louca", `/calendario${arg}`, "le tue giornate"], ["🌙 La notte", "louca", "/notte", "le prestazioni"],
+         ["🎲 Giochi", "giochi", "/giochi", "QF Games"]]
+        .map(([n, b, cmd, d]) => `<a data-bot="${b}" data-c="${E(cmd)}">${n}<small>${d}</small></a>`).join("")}
+      ${[["playoff", "🏆 Playoff", "tabellone e scenari"], ["draft", "🎯 Draft", l && l.fase === "offseason-draft" ? "in corso: scegli da qui" : "tabellone e lottery"],
+         ["pick", "🗂 Pick", "di tutta la lega"], ["cup", "🥇 Quasi Cup", "qualificazione e tabellone"]].map(([v, n, d]) => `<a data-st="${v}">${n}<small>${d}</small></a>`).join("")}</div>`;
+  c.innerHTML = h;
+  collegaChip(c);
+  c.querySelectorAll("[data-vai]").forEach((x) => x.onclick = () => vai(x.dataset.vai));
+  c.querySelectorAll("[data-st]").forEach((x) => x.onclick = () => schermataStagione(x.dataset.st));
+  if (inCorso) liveHome(live);
+  if (admin()) homeAdmin();
+}
+
+// per admin e Dev: come sta la giornata della lega (quintetti, panchine, controlli) e il calcolo da convalidare
+async function homeAdmin() {
+  const [q, k] = await Promise.all([az("ipa", "giornata.quintetti").catch(() => null), az("louca", "giornata.calcolo").catch(() => null)]);
+  const box = $("#home-admin"); if (!box) return;
+  let h = "";
+  if (q && q.giornata) {
+    const sq = q.squadre, senzaP = sq.filter((t) => !t.panchina), senzaQ = sq.filter((t) => t.quintetto === "niente"), probl = sq.filter((t) => t.problemi.length);
+    const daCtrl = q.chiusa ? sq.filter((t) => !t.controllo) : [];
+    h += `<div class="cd ${senzaP.length || probl.length || daCtrl.length ? "urg" : ""}"><div class="cdt"><b>🛠 Giornata ${q.giornata.numero} della lega</b><span class="g">${q.chiusa ? "chiusa" : "scadenza " + ora(q.giornata.prima_partita)}</span></div>
+      <span class="g">Panchine ${sq.length - senzaP.length}/${sq.length} · quintetti ${sq.length - senzaQ.length}/${sq.length}${q.chiusa ? ` · controllate ${sq.length - daCtrl.length}/${sq.length}` : ""}</span>
+      ${senzaP.length && !q.chiusa ? `<div class="g" style="margin-top:3px">Senza panchina: ${E(senzaP.map((t) => t.nome).join(", "))}</div>` : ""}
+      ${probl.length ? `<div class="ko" style="font-size:12.5px;margin-top:3px">Con problemi: ${E(probl.map((t) => t.nome).join(", "))}</div>` : ""}
+      <button class="btn s" data-vai="gestione">Apri Gestione</button></div>`;
+  }
+  if (k && k.giornata && k.calcolo && k.calcolo.stato === "da_convalidare")
+    h += `<div class="cd urg"><div class="cdt"><b>✅ Giornata ${k.giornata.numero} da convalidare</b><span class="g">calcolo v${k.calcolo.versione}</span></div>
+      <span class="g">${k.calcolo.avvisi.length ? `${k.calcolo.avvisi.length} avvisi da guardare` : "nessun avviso"}</span><button class="btn s" data-calcolo="1">Vai al calcolo</button></div>`;
+  box.innerHTML = h ? `<div class="sez">Per gli admin</div>${h}` : "";
+  box.querySelectorAll("[data-vai]").forEach((x) => x.onclick = () => vai(x.dataset.vai));
+  box.querySelectorAll("[data-calcolo]").forEach((x) => x.onclick = () => { G.vista = "calcolo"; vai("gestione"); });
+}
+
+// il live: la tua partita in grande, poi tutte, poi la notte NBA
+async function liveHome(live) {
+  const box = $("#live"); if (!box) return;
+  if (!live) { try { live = await az("louca", "live.giornata"); } catch (e) { return; } }
+  if (!live || !live.in_corso) { box.innerHTML = ""; return; }
+  const mio = S.io.squadra_id, la = live.partite.find((p) => mio && (p.casa.id === mio || p.tras.id === mio));
+  const lato = (x) => `<div class="lt">${logo(x.id, x.nome)}<b>${E(x.nome)}</b><div class="pt">${E(x.punti)}</div>
+    <span class="g">${x.finito ? "finito" : [x.campo && `${x.campo} in campo`, x.giocare && `${x.giocare} da giocare`, x.rigiocare && `${x.rigiocare} ancora`].filter(Boolean).join(" · ")}${x.media ? ` · ${x.media} a media` : ""}</span></div>`;
+  let h = "";
+  if (la) h += `<div class="cd live"><div class="cdt"><b>🔴 Il tuo live · G${live.numero}</b><span class="g">agg. ${E(live.ora)}</span></div>
+      <div class="vs">${lato(la.casa)}<div class="vsm">${la.avanti ? `<span class="${la.avanti === nomeTeam(mio) ? "ok" : "ko"}">${la.avanti === nomeTeam(mio) ? "avanti" : "dietro"}</span>` : ""}</div>${lato(la.tras)}</div>
+      ${la.nota ? `<div class="wa" style="font-size:12px;margin-top:4px">${E(la.nota)}</div>` : ""}
+      <div class="chips" style="margin-top:8px">${chip("Live completo", "louca", "/live")}${chip("La mia partita", "louca", "/partita")}</div></div>`;
+  h += `<div class="cd"><div class="cdt"><b>Live della giornata ${live.numero}</b><span class="g">${E(live.notte || "")}</span></div>
+      ${righeLive(live.partite.filter((p) => p !== la))}
+      ${chip("Tutte nell'immagine", "louca", "/live")}</div>`;
+  if ((live.nba || []).length) h += `<div class="cd"><div class="cdt"><b>🏀 Stanotte in NBA</b><span class="g">${E(live.nba_notte || "")}</span></div>
+      <div class="nba">${live.nba.map((b) => `<span class="${b.stato === "live" ? "on" : ""}"><b>${E(b.casa.sigla)}</b> ${E(b.pc)}${b.pc || b.pt ? "–" : " "}${E(b.pt)} <b>${E(b.tras.sigla)}</b><br><small>${E(b.testo)}</small></span>`).join("")}</div></div>`;
+  box.innerHTML = h;
+  collegaChip(box);
+}
+// v9.4.0 (Luca 23/12: «vedere comodamente le partite degli altri, con il live intero»): ogni partita si tocca e si
+// apre la sua /partita, col dettaglio di tutti i giocatori, aggiornata
+function righeLive(partite) {
+  return partite.map((p) => `<div class="riga" data-c="/partita ${E(p.casa.nome)}" data-bot="louca"><span class="mini">${logo(p.casa.id, p.casa.nome, "logo s")}${E(p.casa.nome)}</span>
+    <span class="n" style="text-align:center">${E(p.casa.punti)} – ${E(p.tras.punti)}<br><span class="g" style="font-weight:400">${p.casa.finito && p.tras.finito ? "finita" : `${(p.casa.campo || 0) + (p.tras.campo || 0)} in campo`}</span></span>
+    <span class="mini dx">${E(p.tras.nome)}${logo(p.tras.id, p.tras.nome, "logo s")}</span></div>`).join("");
+}

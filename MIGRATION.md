@@ -2,7 +2,7 @@
 
 > Progetto hobbistico: i bot che gestiscono una lega fantasy NBA tra amici (vedi `README.md`). Questo file è il quaderno di lavoro: stato, regole, decisioni e cose da fare.
 
-**Stato: v9.4.3 · bot aste v93 · loucabot v197 · IPanchinari v56 · klra v25 · QF Games v45** (23/12/2026)
+**Stato: v9.4.4 · bot aste v93 · loucabot v197 · IPanchinari v56 · klra v25 · QF Games v45** (23/12/2026)
 
 Il punto da cui ripartire in una sessione nuova: com'è fatto il progettone oggi, come si lavora, cosa è stato deciso e cosa resta da fare. Solo cose valide adesso; la storia versione per versione è nei CHANGELOG (`fantabasket-main/CHANGELOG.md`, `fantabasket-aste-beta/CHANGELOG.md`, `fantabasket-loucabot/CHANGELOG.md`, `fantabasket-ipanchinari/CHANGELOG.md`, `fantabasket-klra/CHANGELOG.md`, `fantabasket-giochi/CHANGELOG.md`). Le guide dei bot (`docs/guida_gm.md`, `guida_admin.md`, `guida_dev.md` di ognuno) e `docs/RECOVERY.md` sono il riferimento di dettaglio.
 
@@ -250,6 +250,7 @@ Rivista l'11/12/2026 (v8.19.2) voce per voce sul codice e sui changelog: qui sol
 - **Albo d'oro** (Luca, 14/11): i vincitori di ogni stagione (campione dei playoff, Quasi NBA Cup, e quello che si deciderà), da quando c'è il bot e, se Luca li dà, gli anni prima.
 
 **Aspettano Luca**
+- **Dashboard in HTTPS in LAN** (v9.4.4, una volta): dal telefono sul Wi-Fi di casa apri `https://<ip-del-server>:8094/fantabasket-ca.crt` (accetta l'avviso questa sola volta), installa il certificato (Android: Impostazioni → Sicurezza → Crittografia e credenziali → Installa un certificato → Certificato CA; iPhone: installa il profilo, poi Impostazioni → Generali → Info → Attendibilità certificati), poi `https://<ip-del-server>:8094` e «Installa». La 8095 ora risponde solo sul server (per `tailscale serve`); NocoDB resta sulla 8090 in chiaro in LAN.
 - **Dashboard e mini app accese** (v9.0.0–v9.3.0, una volta, sul server): (1) `sudo tailscale serve --bg --https=8443 http://localhost:8095` per la dashboard in HTTPS dentro la tailnet (poi «Installa» dal browser); (2) Funnel permesso al solo server nelle ACL della tailnet, poi `sudo tailscale funnel --bg --https=443 http://127.0.0.1:8096` per la mini app; (3) bot a parte per la mini app (v9.3.1): da BotFather `/newbot` «Quasi Fanta», token in `secrets/bot_token_miniapp.txt` e di nuovo il deploy, poi Configure Mini App e Menu Button con `https://<server>.<tailnet>.ts.net`. Prima controllare le porte libere: `sudo tailscale serve status` e `sudo tailscale funnel status`. Dettagli: `fantabasket-miniapp/README.md`.
 - **Fogli Google: passare al foglio principale** (Luca, 18/12, «ne avevamo parlato»): oggi i bot scrivono su un file di prova; il passaggio è solo `SPREADSHEET_ID` in `gas/globals.gs` (sul server, fuori dal repo) più `clasp push` e Nuova versione. Prima: una copia del principale come riserva, tab con gli stessi nomi (Roster, Scelte, BrefRaw, Calendario) e la stessa impaginazione del file di prova (il Roster ha tutti gli impatti dei tagli, non più 2), l'account della web app con permesso di modifica. Dopo: `/sync_sheets` e controllo a occhio.
 - **Deploy di Apps Script arretrato** (Luca, 18/12): `clasp push` e Nuova versione da fare (porta su tutte le modifiche a `gas/` rimaste indietro); insieme al passaggio al foglio principale.

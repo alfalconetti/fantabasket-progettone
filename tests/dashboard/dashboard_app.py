@@ -100,6 +100,15 @@ ok(cl.get("/static/../app.py").status_code == 404, "nessun altro file servito")
 mf = cl.get("/manifest.webmanifest")
 ok(mf.status_code == 200 and mf.json()["display"] == "standalone" and all(cl.get(i["src"]).status_code == 200 for i in mf.json()["icons"])
    and cl.get("/sw.js").status_code == 200, "installabile (v9.3.0): manifest, icone e service worker")
+import re as _re
+_comp = open(os.path.join(ROOT, "docker-compose.yml")).read()
+_dash = _re.search(r"\n  dashboard:\n(.*?)\n  [a-z]", _comp, _re.S).group(1)
+_lan = _re.search(r"\n  dashboard-lan:\n(.*?)\n  [a-z#]", _comp, _re.S).group(1)
+ok('"127.0.0.1:${DASHBOARD_PORT:-8095}:8000"' in _dash and "8094}:8443" in _lan and "Caddyfile" in _lan
+   and os.path.exists(os.path.join(ROOT, "fantabasket-dashboard", "Caddyfile")),
+   "v9.4.4: la dashboard in chiaro solo sul server; in LAN in HTTPS (dashboard-lan, Caddy, porta 8094)")
+dep = open(os.path.join(ROOT, "deploy.sh")).read()
+ok("certificati_lan()" in dep and "-days 397" in dep and "checkend 2592000" in dep, "il certificato lo crea il deploy, 397 giorni, rifatto 30 giorni prima")
 js = cl.get("/static/app.js").text
 ok(all(f'id: "{a}"' in js for a in ("scarica", "apri", "copia-img", "copia-testo", "scarica-tutti")) and "barraUscita(m, i)" in js,
    "v9.3.2: sotto immagini e PDF i bottoni Scarica, Apri, Copia (elenco AZIONI_USCITA, estendibile)")

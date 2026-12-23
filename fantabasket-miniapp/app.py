@@ -27,7 +27,7 @@ from urllib.parse import parse_qsl
 
 import psycopg2
 import psycopg2.extras
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 
 from shared import persone_dashboard as PD
@@ -39,11 +39,12 @@ QUI = os.path.dirname(os.path.abspath(__file__))
 PERSONE_OGNI = 20                 # secondi: quanto tenere l'elenco delle persone letto dal database
 _persone = {"t": 0.0, "elenco": None}
 CHIAVE_FILE = os.environ.get("CHIAVE_FILE", "/run/secrets/miniapp_chiave")
-FIRMA_ORE = 24
+FIRMA_ORE = 2                     # v9.4.4: era 24; Telegram firma di nuovo a ogni apertura (Luca 23/12)
 RICHIESTE_MINUTO = 90          # per persona
 FALLITI_MINUTO = 20            # per indirizzo
 ATTESA_AZIONE = 20
-STATICI = ("app.js", "stile.css", "icona.svg")
+STATICI = ("stile.css", "icona.svg") + tuple(f"{f}.js" for f in (   # v9.4.4: un file per schermata
+    "core", "home", "squadra", "stagione", "giocatori", "giornata", "mercato", "gestione", "altro", "avvio"))
 FOTO_DIR = os.environ.get("FOTO_DIR", "/dati/foto")          # v9.4.0: config/foto e config/loghi, in sola lettura
 LOGHI_DIR = os.environ.get("LOGHI_DIR", "/dati/loghi")
 DURATA_IMMAGINI = 6 * 3600     # secondi di validità del gettone delle immagini (rinnovato a ogni apertura)
@@ -160,11 +161,37 @@ def segna_accesso(ip: str, esito: str, request: Request, uid=None, nome=None) ->
         logger.warning("Accesso non segnato: %s", e)
 
 
+# v9.4.4: la firma di Telegram vale 2 ore (FIRMA_ORE), ma la mini app può restare aperta di più (il live di una
+# notte): all'apertura /api/io dà anche un gettone di sessione (2 ore, tenuto solo in memoria dalla pagina, mai
+# nell'indirizzo), che la pagina rinnova da sola ogni mezz'ora con /api/rinnova. Così un initData finito in giro vale
+# al massimo 2 ore, e chi ha la mini app aperta non viene buttato fuori.
+DURATA_SESSIONE = 2 * 3600
+
+
+def gettone_sessione(uid: int) -> str:
+    fino = int(time.time()) + DURATA_SESSIONE
+    base = f"{uid}.{fino}"
+    return base + "." + hmac.new(_chiave() or b"-", ("sessione." + base).encode(), hashlib.sha256).hexdigest()[:40]
+
+
+def da_sessione(t: str) -> int | None:
+    try:
+        uid, fino, firma = t.split(".")
+        buona = hmac.new(_chiave() or b"-", f"sessione.{uid}.{fino}".encode(), hashlib.sha256).hexdigest()[:40]
+        if _chiave() is not None and hmac.compare_digest(firma, buona) and int(fino) > time.time():
+            return int(uid)
+    except (ValueError, AttributeError):
+        pass
+    return None
+
+
 def persona(request: Request) -> dict:
-    """Chi chiama: firma di Telegram verificata e persona della lega, se no 401/403 (e una riga negli accessi)."""
+    """Chi chiama: firma di Telegram verificata (o il gettone di sessione) e persona della lega, se no 401/403 (e una
+    riga negli accessi)."""
     ip = indirizzo(request)
     try:
-        u = verifica(request.headers.get("x-init-data", ""), _chiave())
+        uid_s = da_sessione(request.headers.get("x-sessione", "")) if request.headers.get("x-sessione") else None
+        u = {"id": uid_s} if uid_s else verifica(request.headers.get("x-init-data", ""), _chiave())
     except ValueError as e:
         if _troppe(f"ko:{ip}", FALLITI_MINUTO):
             segna_accesso(ip, "limite", request)
@@ -224,13 +251,23 @@ def _accoda(p: dict, bot: str, tipo: str, testo=None, data=None, messaggio=None)
 
 
 # ── API ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+def cookie_immagini(response: Response, uid: int) -> str:
+    """v9.4.4: il gettone delle immagini anche in un cookie (solo per /img, non leggibile dalla pagina): così gli
+    indirizzi delle foto restano sempre gli stessi e il telefono le tiene in cache."""
+    t = gettone_immagini(uid)
+    response.set_cookie("fb_img", t, max_age=DURATA_IMMAGINI, path="/img", httponly=True, secure=True, samesite="strict")
+    return t
+
+
 @app.post("/api/io")
-def api_io(request: Request):
+def api_io(request: Request, response: Response):
     p = persona(request)
-    segna_accesso(request.state.ip, "ok", request, p["id"], p.get("nome_telegram"))
+    cookie_immagini(response, p["id"])
+    if not request.headers.get("x-sessione"):
+        segna_accesso(request.state.ip, "ok", request, p["id"], p.get("nome_telegram"))
     righe = q("SELECT bot, comandi, visto > NOW() - INTERVAL '3 minutes' AS vivo FROM dashboard_bot ORDER BY bot")
     return {"io": {k: p.get(k) for k in ("id", "nome", "nome_telegram", "ruolo", "squadra", "squadra_id", "bot")},
-            "img": gettone_immagini(p["id"]),
+            "img": gettone_immagini(p["id"]), "sessione": gettone_sessione(p["id"]),
             "bot": PD.strumenti_per(righe, p),
             "azioni": [f"{b}:{n}" for (b, n), r in AZIONI.items() if p["ruolo"] in r["ruoli"] and _bot_ammesso(p, b)]}
 
@@ -244,6 +281,13 @@ async def api_esegui(request: Request):
     if d.get("tipo", "comando") not in ("comando", "testo", "bottone"):
         raise HTTPException(400, "tipo")
     return {"id": _accoda(p, d["bot"], d.get("tipo", "comando"), d.get("testo"), d.get("data") or None, d.get("messaggio"))}
+
+
+@app.post("/api/rinnova")
+def api_rinnova(request: Request, response: Response):
+    """v9.4.4: un gettone di sessione nuovo (e quello delle immagini), finché la pagina è aperta."""
+    p = persona(request)
+    return {"sessione": gettone_sessione(p["id"]), "img": cookie_immagini(response, p["id"])}
 
 
 @app.post("/api/inoltra")
@@ -343,13 +387,13 @@ def file_immagine(tipo: str, nome: str) -> str | None:
 
 
 @app.get("/img/{tipo}/{nome}")
-def immagine(tipo: str, nome: str, t: str = ""):
-    if not gettone_valido(t):
+def immagine(request: Request, tipo: str, nome: str, t: str = ""):
+    if not gettone_valido(t or request.cookies.get("fb_img", "")):
         raise HTTPException(401)
     f = file_immagine(tipo, nome)
     if not f:
         raise HTTPException(404)
-    return FileResponse(f, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+    return FileResponse(f, headers={"Cache-Control": "private, max-age=604800", "X-Content-Type-Options": "nosniff"})
 
 
 # ── pagina ───────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -3026,3 +3026,14 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 
 - **Il riavvio della mini app lo dice il suo bot** (Luca 23/12): a ogni deploy che riavvia la mini app, il bot «Quasi Fanta» scrive al Dev in privato «📱 Mini app vX avviata» (o che `/salute` non risponde). Il bot non ha un processo: il messaggio lo manda `deploy.sh`, col token da `secrets/bot_token_miniapp.txt` passato a curl da stdin. Serve aver premuto Avvia in chat con quel bot.
 
+## v9.4.4 (2026-12-23)
+
+- **Dashboard in HTTPS sulla rete di casa** (Luca 23/12: «voglio la Dashboard da LAN, da telefono non sono connesso alla Tailscale»): nuovo servizio `dashboard-lan` (Caddy, `fantabasket-dashboard/Caddyfile`) su **`https://<ip-del-server>:8094`**; il certificato lo crea il deploy con un'autorità nostra (`secrets/dashboard_lan/`, rifatto se cambiano gli indirizzi o 30 giorni prima che scada). Sul telefono si installa una volta `https://<ip>:8094/fantabasket-ca.crt`, poi niente avvisi e si installa come app. La porta 8095 in chiaro resta solo sul server (per `tailscale serve`, che non cambia): la password e il cookie non viaggiano più in chiaro in LAN.
+- **Mini app: la firma di Telegram vale 2 ore** (era 24): un link con la firma finito in giro scade presto. Chi tiene la mini app aperta non viene buttato fuori: all'apertura c'è un gettone di sessione (in memoria, mai nell'indirizzo) che la pagina rinnova da sola ogni mezz'ora.
+- **Mini app: in alto a destra la veste** da cui agisci (GM della tua squadra, Admin, Dev): cambia le schede e la squadra di partenza; i bot ti riconoscono sempre coi tuoi permessi. Lì anche il **colore** dell'app (viola, blu, verde, rosso, arancio, grafite o come Telegram), ricordato sul telefono.
+- **Mini app: panchina e quintetto a giornata in corso si vedono e basta** (Luca 23/12: «mi fa cambiare la panchina ma poi non salva, che senso ha»): niente frecce, campi o «Aggiungi», solo com'è adesso e quando riapre; la correzione resta per gli admin.
+- **My Team dalla matita ✏️** accanto al nome della squadra.
+- **Foto e loghi in cache sul telefono per una settimana**: indirizzi sempre uguali (il permesso va in un cookie solo per le immagini), prima cambiavano a ogni apertura.
+- La mini app non è più un unico `app.js`: un file per schermata (`core.js`, `home.js`, `squadra.js`, `stagione.js`, `giocatori.js`, `giornata.js`, `mercato.js`, `gestione.js`, `altro.js`, `avvio.js`).
+- 📣 Per i GM: nella mini app in alto a destra scegli il colore; le foto si caricano subito dalla seconda volta.
+

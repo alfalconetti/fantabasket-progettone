@@ -1,0 +1,29 @@
+# v9.4.4 (Luca 23/12: «voglio la Dashboard da LAN, da telefono non sono connesso alla Tailscale»): la dashboard in
+# HTTPS sulla rete di casa, così la password e il cookie non viaggiano in chiaro. Il certificato lo crea deploy.sh con
+# un'autorità tutta nostra (secrets/dashboard_lan/): sul telefono si installa una volta il suo certificato,
+# https://<ip-del-server>:8094/fantabasket-ca.crt, e da lì niente avvisi e si può installare come app.
+{
+	admin off
+	auto_https off
+	servers {
+		protocols h1 h2
+	}
+}
+
+:8443 {
+	tls /certs/lan.crt /certs/lan.key
+	handle /fantabasket-ca.crt {
+		root * /pubblico
+		header Content-Type application/x-x509-ca-cert
+		file_server
+	}
+	handle {
+		reverse_proxy dashboard:8000
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+}

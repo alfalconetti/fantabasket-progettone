@@ -237,11 +237,31 @@ services:
     secrets:
       - pg_password_dashboard
       - dashboard_password
-    ports:
-      - "${DASHBOARD_PORT:-8095}:8000"
+    ports:                           # v9.4.4: in chiaro solo sul server (tailscale serve); in LAN c'è dashboard-lan in HTTPS
+      - "127.0.0.1:${DASHBOARD_PORT:-8095}:8000"
     volumes:
       - ./config:/config:ro
       - ./shared:/app/shared:ro      # v9.2.0: chi usa i bot e quali comandi vede, in comune con la mini app
+
+  # v9.4.4: la dashboard in HTTPS sulla rete di casa (fantabasket-dashboard/Caddyfile), col certificato di deploy.sh
+  dashboard-lan:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    mem_limit: 64m
+    depends_on:
+      - dashboard
+    ports:
+      - "${DASHBOARD_LAN_PORT:-8094}:8443"
+    volumes:
+      - ./fantabasket-dashboard/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./secrets/dashboard_lan/lan.crt:/certs/lan.crt:ro
+      - ./secrets/dashboard_lan/lan.key:/certs/lan.key:ro
+      - ./secrets/dashboard_lan/ca.crt:/pubblico/fantabasket-ca.crt:ro
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [DAC_READ_SEARCH]       # legge la chiave (600, del tuo utente) senza renderla leggibile a tutti
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp, /data, /config]
 
   # Mini app di Telegram (v9.2.0): l'unica cosa esposta su internet, con Tailscale Funnel verso 127.0.0.1:8096
   # (la porta è aperta solo sul server, non sulla rete). Accesso solo dall'app di Telegram (firma di initData col
