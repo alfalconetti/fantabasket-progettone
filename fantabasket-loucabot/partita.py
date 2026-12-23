@@ -293,6 +293,7 @@ def dati(s: str, n: int, casa: str, trasferta: str, ora: datetime | None = None,
                 note.append(f"{x.get('nome')}: {p.get('nota') or 'prende la media'}")
             m = (c.get("dettaglio") or {}).get("medie", {}).get(a) if a else None
             righe.append({"_a": a, "_ruolo": x.get("ruolo") or "", "_ceduto": bool(x.get("ceduto")), "_gid": bool(x.get("gid")),
+                          "gid": x.get("gid"), "espn": a or "",       # v9.4.13: per la mini app (scheda del giocatore, foto)
                           "posto": (x.get("ruolo") or "") if tit else str(i - len(orig["quintetto"]) + 1),
                           # in panchina il ruolo (quello della giornata: congelato alla scadenza) tra parentesi
                           "ruolo": "" if tit else (x.get("ruolo") or ""),
@@ -354,6 +355,7 @@ def dati(s: str, n: int, casa: str, trasferta: str, ora: datetime | None = None,
         "titolo": f"Q{turno} · Giornata {n}" if turno else f"Giornata {n}", "date": f"{g['dal']:%d/%m} – {g['al']:%d/%m}",
         "stato": stato,
         "notti": [f"{GIORNI[d.weekday()]} {d:%d/%m}" for d in giorni],
+        "notti_data": [f"{d:%d/%m}" for d in giorni],          # v9.4.13: per /prestazione GIOCATORE DATA dalla mini app
         "squadre": squadre_out, "supplementari": supp, "bonus": tp(c["bonus"]),
         "media_nba": ", ".join(media_nba) if media_nba else "",
         "note": list(dict.fromkeys(note)),

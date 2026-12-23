@@ -142,4 +142,43 @@ def _titolare(c: dict, x: dict, partite: list[dict]) -> dict:
             "punti": round(float(p.get("fp") or 0), 1), "stato": stato, "nba": sq}
 
 
-AZIONI = {"giornata.calcolo": giornata_calcolo, "lega.classifica": lega_classifica, "live.giornata": live_giornata}
+_partita_cache: dict = {}
+
+
+def live_partita(dati: dict, utente: dict) -> dict:
+    """v9.4.13 (Luca 23/12: «il tuo live nella home deve avere il dettaglio nelle notti che compongono la giornata,
+    analogo a partita»): i dati di /partita (partita.dati: righe per giocatore, una casella per notte, punti effettivi,
+    panchina, supplementari, note) della partita di quella squadra nella giornata in corso. Al posto dei file di foto e
+    loghi gli id (le immagini le dà la mini app). Tenuto 30 secondi per partita."""
+    import time
+    from datetime import datetime, timezone
+    import live as LV
+    import partita as PA
+    team = dati.get("team_id")
+    s = config.stagione()
+    adesso = datetime.now(timezone.utc)
+    att = LV.giornate_attive(s, adesso)
+    if not att or not team:
+        return {"in_corso": False}
+    g = att[-1]
+    c = LV.calcolo(s, g["numero"])
+    r = next((x for x in c["risultati"] if team in (x["casa"], x["trasferta"])), None)
+    if not r:
+        return {"in_corso": False}
+    chiave = (g["numero"], r["casa"], r["trasferta"])
+    if _partita_cache.get(chiave) and time.monotonic() - _partita_cache[chiave][0] < 30:
+        return {**_partita_cache[chiave][1], "mia": team}
+    d = PA.dati(s, g["numero"], r["casa"], r["trasferta"], adesso)
+    for sq in d["squadre"]:
+        sq.pop("logo", None)
+        for riga in sq["righe"]:
+            riga.pop("foto", None)
+        for t in sq.get("tribuna") or []:
+            if isinstance(t, dict):
+                t.pop("foto", None)
+    out = {"in_corso": True, "numero": g["numero"], **d}
+    _partita_cache[chiave] = (time.monotonic(), out)
+    return {**out, "mia": team}
+
+
+AZIONI = {"giornata.calcolo": giornata_calcolo, "live.partita": live_partita, "lega.classifica": lega_classifica, "live.giornata": live_giornata}

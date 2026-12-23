@@ -65,6 +65,7 @@ AZIONI = {
     ("main", "contesto.lega"): {"ruoli": ("gm", "admin", "dev"), "propria": True},
     ("ipa", "contesto.giornata"): {"ruoli": ("gm", "admin", "dev"), "propria": True},
     ("louca", "live.giornata"): {"ruoli": ("gm", "admin", "dev", "ospite")},
+    ("louca", "live.partita"): {"ruoli": ("gm", "admin", "dev"), "propria": True},     # v9.4.13: il tuo live per notte
     ("main", "giocatori.cerca"): {"ruoli": ("gm", "admin", "dev")},
     ("main", "squadra.info"): {"ruoli": ("gm", "admin", "dev"), "propria": True},
     ("main", "pannello.admin"): {"ruoli": ("admin", "dev")},

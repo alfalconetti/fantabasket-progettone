@@ -3101,3 +3101,10 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 - **Mini app, tre barre** (Luca 23/12: «tutti i comandi li volevo a sinistra sotto quelle due cose»): sotto My Team e «Tu e l'aspetto» di nuovo tutti i comandi e la cronologia (in Lega → Altro restano le altre classifiche). In Gestione le schede scorrono di lato (con Yahoo erano cinque).
 - **Mini app, Mercato: le mosse della tua squadra** (Luca 23/12: «attivazione diritti va messa in mercato»): sopra la trade 📜 Attiva diritti, ✂️ Taglia, 📝 10-day, 🏥 DPE (quelle chiuse nella fase lo dicono; le tue trade e le bozze restano sotto).
 - 📣 Per i GM: nella mini app, in Mercato trovi anche attiva diritti, taglio, 10-day e DPE; nelle tre barre in alto a sinistra di nuovo tutti i comandi.
+
+## v9.4.13 (2026-12-23)
+
+- **Mini app, Home: il tuo live notte per notte come /partita** (Luca 23/12): sotto il punteggio due bottoni, la tua squadra e l'avversario; una riga per titolare, una colonna per ogni notte della giornata (punti, in campo in rosso col quarto, DNP, rinviata, l'orario se deve giocare) e i **punti effettivi** (FADD, media, chi esce ed entra); la panchina si apre da sotto (quanti contano per i supplementari); le note di /partita. Tocco su un punteggio: /prestazione di quella notte; sul giocatore: la sua scheda come in Squadra. Dati di loucabot v200 (azione `live.partita`).
+- **Dashboard: lettore dei .md** (Luca 23/12: «un reader builtin per i .md»): sotto i file .md (e .txt) che mandano i bot c'è «📖 Leggi», che li apre impaginati nella pagina (titoli, elenchi, tabelle, codice, link), anche col tema scuro; ⬇ per scaricarli. Lo impagina **marked** e lo ripulisce **DOMPurify** (Luca 23/12: «non c'è una cosa già esistente?»), copiati in `fantabasket-dashboard/static/` senza CDN: il testo del file non può portare HTML nella pagina.
+- **Bot «Quasi Fanta» v2**: in `/stato` gli accessi dell'ultima ora con quante persone diverse (i rifiutati: da quanti indirizzi).
+- 📣 Per i GM: nella Home della mini app il tuo live ha il dettaglio di ogni notte, come /partita; tocca un punteggio per vedere quella partita del giocatore.

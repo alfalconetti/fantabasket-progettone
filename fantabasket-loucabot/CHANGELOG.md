@@ -938,3 +938,7 @@ Il calcolo dei fantapunti.
 
 - **`/status_player GIOCATORE`** (Luca 23/12): gli injury status di un giocatore NBA (tutti, anche free agent) negli ultimi 7 giorni, un rigo per ogni aggiornamento (entra nella lista, cambia stato, cambia il dettaglio o il rientro, esce), con lo stato di adesso e da quando. Codice in `shared/status_giocatore.py`, anche nel bot principale in privato e nella scheda del giocatore della mini app.
 - 📣 Per i GM: `/status_player NOME` mostra la settimana di infortuni di un giocatore.
+
+## v200 (2026-12-23, progettone v9.4.13)
+
+- **Azione `live.partita`** per «il tuo live» della mini app (Luca 23/12: «il dettaglio nelle notti che compongono la giornata, analogo a partita»): i dati di /partita della partita di una squadra nella giornata in corso (una casella per notte, punti effettivi, panchina, note), senza i file di foto e loghi; tenuta 30 secondi per partita. In `partita.dati` ogni riga ha anche l'id del giocatore e quello ESPN, e c'è `notti_data` (per /prestazione GIOCATORE DATA).

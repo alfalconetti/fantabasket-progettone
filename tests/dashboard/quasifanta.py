@@ -94,6 +94,7 @@ def esegui(f, uid=DEV, args=None, jq=None):
 ok("bottone" in esegui(Q.cmd_stato, uid=101), "un GM: solo il bottone della mini app, niente stato")
 t = esegui(Q.cmd_stato)
 ok("Mini app viva" in t and "Dentro adesso: 1" in t and "progettone v9.4.12" in t, f"/stato ({t[:80]})")
+ok("entrati (da 1 persona)" in t, "v2: accessi dell'ultima ora con quante persone diverse")
 jq = JQ()
 esegui(Q.cmd_reboot, jq=jq)
 cur.execute("SELECT COUNT(*) FROM miniapp_manutenzione WHERE fatta IS NULL AND tipo = 'reboot'")

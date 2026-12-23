@@ -133,6 +133,18 @@ select.dest{font-size:12px;border:1px solid #ced4da;border-radius:4px;padding:1p
 .lente-x{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;width:40px;height:40px;border-radius:50%;border:0;background:#fff2;color:#fff;font-size:20px;cursor:pointer}
 .lente-aiuto{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#fffa;font-size:12px;pointer-events:none}
 .msg img{cursor:zoom-in}
+/* v9.4.13: il lettore dei .md (lettore.js) */
+.lettore{position:fixed;inset:0;z-index:40;background:#0008;display:flex;align-items:center;justify-content:center;padding:20px}
+.lettore[hidden]{display:none}.lettore-dentro{background:#fff;border-radius:10px;width:min(900px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden}
+.lettore-testa{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid #dee2e6}
+.md{padding:6px 22px 22px;overflow:auto;line-height:1.55;font-size:14.5px;color:#2c3143}
+.md h1,.md h2,.md h3{color:#25537b;margin:18px 0 8px}.md h1{font-size:22px}.md h2{font-size:18px}.md h3{font-size:16px}
+.md code{background:#eef0f3;border-radius:4px;padding:1px 5px;font-size:13px}.md pre{background:#f6f8fa;border:1px solid #dee2e6;border-radius:6px;padding:10px;overflow:auto;white-space:pre-wrap}
+.md pre code{background:none;padding:0}.md blockquote{margin:8px 0;border-left:3px solid #bcd0e5;padding-left:12px;color:#5f6b7a}
+.md-tab{overflow-x:auto}.md table{border-collapse:collapse;margin:8px 0}.md th,.md td{border:1px solid #dee2e6;padding:5px 9px;text-align:left}.md th{background:#f3f6fa}
+.md a{color:#25537b}.md hr{border:0;border-top:1px solid #dee2e6;margin:16px 0}
+@media (max-width:900px){.lettore{padding:0}.lettore-dentro{border-radius:0;height:100%}.md{padding:4px 14px 18px}}
+.msg img{touch-action:manipulation}.lente img{touch-action:none}
 
 /* ── TEMA SCURO (generato da strumenti/tema_scuro_dashboard.py: non toccare a mano) ── */
 html.scuro{color-scheme:dark}
@@ -252,5 +264,15 @@ html.scuro .link-riga{color:#accbe6}
 html.scuro .azioni-uscita{border-top:1px dashed #313e50}
 html.scuro .azioni-uscita button{background:#1a1a1a;border:1px solid #344254;color:#accbe6}
 html.scuro .azioni-uscita button:hover{background:#13202d;border-color:#466682}
+html.scuro .lettore-dentro{background:#1a1a1a}
+html.scuro .lettore-testa{border-bottom:1px solid #373f48}
+html.scuro .md{color:#cbcfdd}
+html.scuro .md h1,html.scuro .md h2,html.scuro .md h3{color:#accbe6}
+html.scuro .md code{background:#1c2027}
+html.scuro .md pre{background:#151d26;border:1px solid #373f48}
+html.scuro .md blockquote{border-left:3px solid #2f4358;color:#b4bbc5}
+html.scuro .md th,html.scuro .md td{border:1px solid #373f48}
+html.scuro .md th{background:#121c2b}
+html.scuro .md a{color:#accbe6}
+html.scuro .md hr{border-top:1px solid #373f48}
 /* ── FINE TEMA SCURO ── */
-.msg img{touch-action:manipulation}.lente img{touch-action:none}

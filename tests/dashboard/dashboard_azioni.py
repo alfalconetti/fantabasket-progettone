@@ -184,7 +184,8 @@ g = db.giornate(s)
 c = A.giornata_calcolo({'numero': g[-1]['numero']} if g else {}, {})
 k = A.lega_classifica({}, {})
 lv = A.live_giornata({}, {})
-print('ESITO', json.dumps({'lv': lv, 'c': sorted(c), 'notti': len(c.get('notti') or []), 'giorni': ((g[-1]['al'] - g[-1]['dal']).days + 1) if g else 0,
+lp = A.live_partita({'team_id': config.squadre()[0]['id']}, {})
+print('ESITO', json.dumps({'lv': lv, 'lp': lp, 'c': sorted(c), 'notti': len(c.get('notti') or []), 'giorni': ((g[-1]['al'] - g[-1]['dal']).days + 1) if g else 0,
                            'k': len(k['squadre']), 'squadre': len(config.squadre())}, default=str))
 """,
     "fantabasket-giochi": """
@@ -222,6 +223,9 @@ for cartella, codice in PROVA.items():
         ok("in_corso" in lv and (not lv["in_corso"] or all("id" in p["casa"] and "logo" not in p["casa"] for p in lv["partite"])),
            f"loucabot live.giornata: in corso o no; le partite con l'id delle squadre, senza i file dei loghi {str(lv)[:200]}")
         ok(isinstance(lv.get("miei"), list), "v9.4.5: e i titolari della squadra (vuoto se non in corso)")
+        lp = e["lp"]
+        ok("in_corso" in lp and (not lp["in_corso"] or (lp["notti_data"] and lp["mia"] and all("foto" not in r and "gid" in r for sq in lp["squadre"] for r in sq["righe"]))),
+           f"v9.4.13: live.partita (i dati di /partita della sua partita, senza file di foto) {str(lp)[:160]}")
     if "giochi" in cartella:
         ok(e["r"]["dentro"] and "saldo" in e["r"] and {"aperto", "motivo", "aperte"} <= set(e["r"]["schedine"]) and "colonne" in e["r"]["toto"]
            and e["fuori"] == {"dentro": False}, f"QF Games giochi.riassunto: saldo, schedine e toto per chi gioca, niente per gli altri {e['r']}")

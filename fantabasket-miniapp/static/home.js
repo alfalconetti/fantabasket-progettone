@@ -100,7 +100,8 @@ async function liveHome(live) {
   if (la) h += `<div class="cd live"><div class="cdt"><b>🔴 Il tuo live · G${live.numero}</b><span class="g">agg. ${E(live.ora)}</span></div>
       <div class="vs">${lato(la.casa)}<div class="vsm">${la.avanti ? `<span class="${la.avanti === nomeTeam(mio) ? "ok" : "ko"}">${la.avanti === nomeTeam(mio) ? "avanti" : "dietro"}</span>` : ""}</div>${lato(la.tras)}</div>
       ${la.nota ? `<div class="wa" style="font-size:12px;margin-top:4px">${E(la.nota)}</div>` : ""}
-      ${(live.miei || []).length ? `<div style="margin-top:8px">${live.miei.map((x) => `<div class="riga" style="cursor:default;padding:5px 0">${avatar(fotoUrl(x.atleta), x.nome, "av")}<span style="flex:1"><b>${E(x.nome)}</b><br><span class="g">${E(x.ruolo || "")}${x.nba ? " · " + E(x.nba) : ""} · <span class="${x.stato === "in campo" ? "ok" : ""}">${E(x.stato)}</span></span></span><span class="n">${virgola(x.punti)}</span></div>`).join("")}</div>` : ""}
+      ${puo("louca", "live.partita") ? `<div id="lp"><p class="g" style="margin:8px 0 0">Chiedo il dettaglio delle notti…</p></div>`
+        : (live.miei || []).length ? `<div style="margin-top:8px">${live.miei.map((x) => `<div class="riga" style="cursor:default;padding:5px 0">${avatar(fotoUrl(x.atleta), x.nome, "av")}<span style="flex:1"><b>${E(x.nome)}</b><br><span class="g">${E(x.ruolo || "")}${x.nba ? " · " + E(x.nba) : ""} · <span class="${x.stato === "in campo" ? "ok" : ""}">${E(x.stato)}</span></span></span><span class="n">${virgola(x.punti)}</span></div>`).join("")}</div>` : ""}
       <div class="chips" style="margin-top:8px">${chip("Live completo", "louca", "/live")}${chip("La mia partita", "louca", "/partita")}</div></div>`;
   h += `<div class="cd"><div class="cdt"><b>Live della giornata ${live.numero}</b><span class="g">${E(live.notte || "")}</span></div>
       ${righeLive(live.partite.filter((p) => p !== la))}
@@ -109,6 +110,51 @@ async function liveHome(live) {
       <div class="nba">${live.nba.map((b) => `<span class="${b.stato === "live" ? "on" : ""}"><b>${E(b.casa.sigla)}</b> ${E(b.pc)}${b.pc || b.pt ? "–" : " "}${E(b.pt)} <b>${E(b.tras.sigla)}</b><br><small>${E(b.testo)}</small></span>`).join("")}</div></div>`;
   box.innerHTML = h;
   collegaChip(box);
+  if (la && puo("louca", "live.partita")) livePartita();
+}
+
+// v9.4.13 (Luca 23/12: «il tuo live deve avere il dettaglio nelle notti che compongono la giornata, analogo a partita»):
+// i dati di /partita; due bottoni (la tua squadra, l'avversario), una colonna per notte e i punti effettivi; la
+// panchina si apre da sotto. Tocco su un punteggio: /prestazione di quella notte; sul giocatore: la sua scheda.
+const LP = { lato: "mia", panca: false, d: null };
+async function livePartita() {
+  const box = $("#lp"); if (!box) return;
+  try { LP.d = await az("louca", "live.partita", { team_id: S.io.squadra_id }); } catch (e) { box.innerHTML = `<p class="g">${E(e.message)}</p>`; return; }
+  disegnaLivePartita();
+}
+function disegnaLivePartita() {
+  const box = $("#lp"), d = LP.d; if (!box || !d || !d.in_corso) { if (box) box.innerHTML = ""; return; }
+  const mia = d.squadre.find((x) => x.id === d.mia) || d.squadre[0], avv = d.squadre.find((x) => x !== mia);
+  const sq = LP.lato === "mia" ? mia : avv, n = d.notti.length;
+  const cols = `26px minmax(0,1fr) repeat(${n}, minmax(36px, 46px)) 58px`;
+  const cella = (c, r, i) => {
+    const cls = { live: "lv", dnp: "dnp", prossima: "pros", rinviata: "dnp", vuota: "vu", fp: "fp" }[c.k] || "";
+    const tocca = (c.k === "fp" || c.k === "live") && r.nome && r.nome !== "—" ? ` data-pr="${E(r.nome)}|${E(d.notti_data[i])}"` : "";
+    const sotto = c.k === "live" ? `<small>${E(c.q || "")}</small>` : c.k === "prossima" ? `<small>${E(c.o || "")}</small>` : "";
+    return `<span class="lpc ${cls}"${tocca}>${c.k === "vuota" ? "—" : E(c.t)}${sotto}</span>`;
+  };
+  const eff = (r) => `<span class="lpe ${r.tag ? "t-" + r.tag.replace(/\W/g, "") : ""}">${E(r.conta || "")}${r.tag && !["media", "vuoto"].includes(r.tag) ? `<small>${E({ esce: "esce", entra: "entra", doppio: "doppio", ceduto: "ceduto" }[r.tag] || r.tag)}</small>` : r.tag === "media" ? "<small>media</small>" : ""}</span>`;
+  const riga = (r) => `<div class="lpr ${r.titolare ? "" : "panca"}" style="grid-template-columns:${cols}"><span class="g">${E(r.posto)}</span>
+      <span class="lpn" ${r.gid ? `data-g="${r.gid}"` : ""}>${E(r.nome)}${!r.titolare && r.ruolo ? ` <span class="g">(${E(r.ruolo)})</span>` : ""}${r.inf ? ` <span class="inf ${E(r.inf_k)}">${E(r.inf)}</span>` : ""}</span>
+      ${r.celle.map((c, i) => cella(c, r, i)).join("")}${eff(r)}</div>`;
+  const tit = sq.righe.filter((r) => r.titolare), pan = sq.righe.filter((r) => !r.titolare);
+  const conta = pan.filter((r) => r.conta).length;
+  box.innerHTML = `<div class="seg" style="margin:10px 0 6px"><a data-lato="mia" class="${LP.lato === "mia" ? "on" : ""}">${E(mia.nome)} · ${E(mia.punti || mia.totale)}</a>
+      <a data-lato="avv" class="${LP.lato === "avv" ? "on" : ""}">${E(avv.nome)} · ${E(avv.punti || avv.totale)}</a></div>
+    <div class="lpr testa" style="grid-template-columns:${cols}"><span></span><span>${E(sq.nome)}</span>${d.notti.map((x) => `<span class="lpc">${E(x)}</span>`).join("")}<span class="lpe">Punti effettivi</span></div>
+    ${tit.map(riga).join("")}
+    <a class="lp-panca" id="lp-panca">${LP.panca ? "▴" : "▾"} Panchina · ${pan.length}${conta ? ` · ${conta} ${conta === 1 ? "conta" : "contano"}` : ""}</a>
+    ${LP.panca ? pan.map(riga).join("") : ""}
+    ${sq.bonus ? `<p class="g" style="margin:6px 2px 0">Bonus casa ${E(sq.bonus)}</p>` : ""}
+    ${(d.note || []).length ? `<p class="g" style="margin:6px 2px 0;font-size:11.5px">${d.note.map(E).join("<br>")}</p>` : ""}
+    <p class="g" style="margin:6px 2px 0;font-size:11px">rosso: in campo · tocca un punteggio per la sua notte, un giocatore per la scheda · agg. ${E(d.aggiornato)}</p>`;
+  box.querySelectorAll("[data-lato]").forEach((a) => a.onclick = () => { LP.lato = a.dataset.lato; disegnaLivePartita(); });
+  $("#lp-panca").onclick = () => { LP.panca = !LP.panca; disegnaLivePartita(); };
+  box.querySelectorAll("[data-pr]").forEach((x) => x.onclick = () => { const [nome, dt] = x.dataset.pr.split("|"); lancia("louca", `/prestazione ${nome} ${dt}`, `Prestazione · ${nome}`); });
+  box.querySelectorAll("[data-g]").forEach((x) => x.onclick = () => {
+    const r = sq.righe.find((y) => String(y.gid) === x.dataset.g);
+    schedaGiocatore({ id: r.gid, nome: r.nome, espn_id: r.espn, nba: r.nba, team_id: sq.id, media: r.media ? parseFloat(String(r.media).replace(",", ".")) : null });
+  });
 }
 // v9.4.0 (Luca 23/12: «vedere comodamente le partite degli altri, con il live intero»): ogni partita si tocca e si
 // apre la sua /partita, col dettaglio di tutti i giocatori, aggiornata

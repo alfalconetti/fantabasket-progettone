@@ -141,15 +141,18 @@ async def cmd_stato(update, context):
     c = await asyncio.to_thread(q, """SELECT COUNT(*) FILTER (WHERE stato IN ('attesa', 'in_corso')) AS in_coda,
                                              COUNT(*) FILTER (WHERE stato = 'errore') AS errori, COUNT(*) AS tutte
                                       FROM dashboard_coda WHERE origine = 'miniapp' AND creata > NOW() - INTERVAL '1 hour'""", None, True)
-    a = await asyncio.to_thread(q, """SELECT esito, COUNT(*) AS n FROM miniapp_accessi WHERE quando > NOW() - INTERVAL '1 hour'
-                                      GROUP BY esito""")
+    a = await asyncio.to_thread(q, """SELECT esito, COUNT(*) AS n, COUNT(DISTINCT uid) AS u, COUNT(DISTINCT ip) AS ip
+                                      FROM miniapp_accessi WHERE quando > NOW() - INTERVAL '1 hour' GROUP BY esito""")
     b = await asyncio.to_thread(q, "SELECT COUNT(*) AS n FROM miniapp_bloccati", None, True)
     v = await asyncio.to_thread(q, "SELECT versione FROM dashboard_bot WHERE bot = 'main'", None, True)
     righe = [("🟢 <b>Mini app viva</b>" if viva(s) else "🔴 <b>Mini app ferma</b> (nessun battito da " + fa(s.get("visto")) + ")"),
              f"Avviata {ora(s.get('avviata'))} · ultimo battito {fa(s.get('visto'))}" + (f" · progettone {e(v['versione'])}" if v and v.get("versione") else ""),
              f"👥 Dentro adesso: {len(s.get('dentro') or [])}",
              f"📨 Ultima ora: {c['tutte']} richieste, {c['in_coda']} in coda, {c['errori']} errori",
-             "🚪 Accessi ultima ora: " + (", ".join(f"{r['n']} {ESITI.get(r['esito'], r['esito'])}" for r in a) or "nessuno"),
+             # v2 (Luca 23/12): quanti e da quanti utenti diversi (i rifiutati: da quanti indirizzi)
+             "🚪 Accessi ultima ora: " + (", ".join(f"{r['n']} {ESITI.get(r['esito'], r['esito'])} (da {r['u']} {'persona' if r['u'] == 1 else 'persone'})"
+                                                     if r["esito"] == "ok" else f"{r['n']} {ESITI.get(r['esito'], r['esito'])} (da {r['ip']} {'indirizzo' if r['ip'] == 1 else 'indirizzi'})"
+                                                     for r in a) or "nessuno"),
              f"⛔ Indirizzi bloccati: {b['n']}"]
     await update.effective_message.reply_text("\n".join(righe), parse_mode="HTML")
 

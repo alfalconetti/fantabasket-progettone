@@ -407,7 +407,7 @@ def pagina():
 
 @app.get("/static/{nome}")
 def statico(nome: str):
-    if nome not in ("app.js", "pagine.js", "lente.js", "stile.css", "icona.svg", "icona-192.png", "icona-512.png"):
+    if nome not in ("app.js", "pagine.js", "lente.js", "lettore.js", "marked.umd.js", "purify.min.js", "stile.css", "icona.svg", "icona-192.png", "icona-512.png"):
         raise HTTPException(404)
     return FileResponse(os.path.join(QUI, "static", nome), headers={"Cache-Control": "no-store"})
 
