@@ -3,17 +3,22 @@
 // condividono le variabili globali: core.js per primo, avvio.js per ultimo)
 
 // ── Altro: tutti i comandi (l'1 a 1 coi bot) e la cronologia ─────────────────────────────────────────────────────
-const A = { vista: "comandi", filtro: "" };
+const A = { vista: "comandi", filtro: "", completo: false };
+// v9.4.9 (Luca 23/12): nelle tre barre solo My Team e «Tu e l'aspetto» (l'aiuto è il ? in alto); Playoff, Draft, Pick, Cup sono in Lega, e
+// da Lega → Altro si aprono qui tutti i comandi e la cronologia (A.completo)
 function schermataAltro() {
   const c = $("#cassetto-corpo");
   const vai2 = (f) => () => { chiudiCassetto(); f(); };
-  const scorciatoie = S.io.ruolo === "ospite" ? "" : `<div class="griglia2" style="margin-bottom:10px">${[["🏆 Playoff", () => schermataStagione("playoff")], ["🎯 Draft", () => schermataStagione("draft")],
-    ["🗂 Pick", () => schermataStagione("pick")], ["🥇 Quasi Cup", () => schermataStagione("cup")],
-    ...(S.io.squadra_id ? [["✏️ My Team", () => schermataMyTeam(S.io.squadra_id)]] : []), ["🎨 Tu e l'aspetto", sceltaVeste]]
-    .map(([n], i) => `<a class="az2" data-sc="${i}">${n}</a>`).join("")}</div>`;
-  const azioniSc = S.io.ruolo === "ospite" ? [] : [() => schermataStagione("playoff"), () => schermataStagione("draft"), () => schermataStagione("pick"), () => schermataStagione("cup"),
-    ...(S.io.squadra_id ? [() => schermataMyTeam(S.io.squadra_id)] : []), sceltaVeste];
-  const testa = scorciatoie + `<div class="seg"><a data-v="comandi" class="${A.vista === "comandi" ? "on" : ""}">Tutti i comandi</a><a data-v="cronologia" class="${A.vista === "cronologia" ? "on" : ""}">Cronologia</a></div>`;
+  const voci = [...(S.io.squadra_id && S.io.ruolo !== "ospite" ? [["✏️ My Team", "La tua squadra: nomi e palette", () => schermataMyTeam(S.io.squadra_id)]] : []),
+    ["🎨 Tu e l'aspetto", "Veste da cui agisci e colore della mini app", sceltaVeste]];
+  const azioniSc = voci.map((v) => v[2]);
+  const menu = `<div class="card">${voci.map(([n, sotto], i) => `<div class="riga" data-sc="${i}"><span><b>${n}</b><br><span class="g">${sotto}</span></span><span class="g">›</span></div>`).join("")}</div>`;
+  if (!A.completo) {
+    c.innerHTML = menu + (S.io.ruolo === "ospite" ? "" : `<p class="g" style="margin:8px 4px">Playoff, draft, pick, Cup, classifiche, tutti i comandi e la cronologia sono in 🏆 Lega.</p>`);
+    c.querySelectorAll("[data-sc]").forEach((a) => a.onclick = vai2(azioniSc[+a.dataset.sc]));
+    return;
+  }
+  const testa = `<div class="seg"><a data-v="comandi" class="${A.vista === "comandi" ? "on" : ""}">Tutti i comandi</a><a data-v="cronologia" class="${A.vista === "cronologia" ? "on" : ""}">Cronologia</a></div>`;
   if (A.vista === "cronologia") return schermataCronologia(testa, azioniSc);
   const tot = S.bot.reduce((n, b) => n + b.comandi.length, 0), f = A.filtro.toLowerCase().replace(/^\//, "");
   c.innerHTML = testa + `<input class="cerca" id="cerca" placeholder="🔍 Cerca tra ${tot} comandi…" value="${E(A.filtro)}">` + S.bot.map((b) => {

@@ -137,9 +137,9 @@ ok(cl.get("/").status_code == 200 and "telegram-web-app.js" in cl.get("/").text,
 import re as _r2
 pagina = cl.get("/").text
 script = _r2.findall(r'src="/static/([a-z]+\.js)"', pagina)
-ok(script[0] == "core.js" and script[-1] == "avvio.js" and all(cl.get(f"/static/{f}").status_code == 200 for f in script)
+ok(script[:2] == ["lente.js", "core.js"] and script[-1] == "avvio.js" and all(cl.get(f"/static/{f}").status_code == 200 for f in script)
    and set(script) == {f for f in M.STATICI if f.endswith(".js")},
-   f"v9.4.4: i file della pagina, uno per schermata, core per primo e avvio per ultimo {script}")
+   f"v9.4.4: i file della pagina, uno per schermata, lente e core per primi (v9.4.7), avvio per ultimo {script}")
 ok(M.FIRMA_ORE == 2 and M.verifica(firma(GM, auth_date=time.time() - 3600), M.chiave_da_token(TOKEN))["id"] == GM["id"],
    "v9.4.4: la firma vale 2 ore (un'ora fa sì, tre ore fa no)")
 io3 = cl.post("/api/io", headers=H(GM)).json()

@@ -23,7 +23,8 @@ function disegnaGiornata() {
   const pc = Q.ctx && Q.ctx.panchina, forza = Q.forza && admin(), chiusa = pc && !pc.aperta && !forza;
   const banda = chiusa ? `<div class="cd chiuso"><div class="cdt"><b>⏳ Panchina e quintetto chiusi</b><span class="st x">${pc.riapre ? "riaprono " + ora(pc.riapre) : "chiusi"}</span></div>
       <span class="g">${E(pc.motivo || "")}</span>${admin() ? `<button class="btn s" id="forza">🛠 Correggi da admin</button>` : ""}</div>`
-    : forza ? `<div class="cd urg"><b>🛠 Correzione da admin</b><br><span class="g">Vale per la giornata in corso, a nome tuo: il bot avvisa il GM e lo segna sul canale log.</span></div>` : "";
+    : forza ? `<div class="cd urg"><b>🛠 Correzione da admin</b><br><span class="g">Vale per la giornata in corso, a nome tuo: il bot avvisa il GM e lo segna sul canale log.</span>
+      <button class="btn s" id="chiudi-forza" style="margin-top:8px">✖ Chiudi la correzione</button></div>` : "";
   c.innerHTML = `${sceltaSquadra("sq-g", (v) => { S.team = v; schermataGiornata(); })}${Q.ctx && Q.ctx.in_corso ? `<div id="g-live"></div>` : ""}${banda}
     <div class="card"><h3>${g ? `Giornata ${g.numero} · ${ggmm(g.dal)}–${ggmm(g.al)}` : "Nessuna giornata"}</h3><span class="g">${g ? (d.aperta ? `scadenza ${ora(g.prima_partita)}` : "formazioni chiuse") : ""}${d.stati_quando ? ` · stati ESPN ${ora(d.stati_quando)}` : ""}</span></div>
     <div class="card"><h3>Quintetto</h3><div class="q5">${d.ruoli.map((r) => { const x = gi[Q.q[r]];
@@ -41,6 +42,8 @@ function disegnaGiornata() {
       ${chiusa ? "" : `<button class="btn" id="manda-p" ${Q.p.length ? "" : "disabled"}>Manda la panchina</button>`}</div>`;
   c.querySelectorAll(".q5 a[data-r]").forEach((a) => a.onclick = () => chiusa ? (tg && tg.showAlert ? tg.showAlert(pc.motivo || "Chiuso") : null) : scegliRuolo(a.dataset.r));
   const fz = $("#forza"); if (fz) fz.onclick = () => { Q.forza = true; disegnaGiornata(); };
+  // v9.4.7 (Luca 23/12): ci si ripensa: si chiude senza mandare niente e si ricarica com'era (le modifiche a metà si perdono)
+  const cf = $("#chiudi-forza"); if (cf) cf.onclick = () => { Q.forza = false; schermataGiornata(); };
   if ($("#g-live") && puo("louca", "live.giornata")) az("louca", "live.giornata").then((live) => {
     const box = $("#g-live"); if (!box || !live || !live.in_corso) return;
     box.innerHTML = `<div class="cd live"><div class="cdt"><b>🔴 Le partite della giornata ${live.numero}</b><span class="g">agg. ${E(live.ora)}</span></div>

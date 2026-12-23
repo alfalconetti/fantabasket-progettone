@@ -283,6 +283,12 @@ def pannello_admin(dati: dict, utente: dict) -> dict:
     return {"titolo": _testo_admin_home(), "voci": voci, "fase": settings.fase()}
 
 
-AZIONI = {"squadra.info": squadra_info, "pannello.admin": pannello_admin,
+def giocatore_status(dati: dict, utente: dict) -> dict:
+    """v9.4.7: la cronologia dell'injury status degli ultimi 7 giorni (shared/status_giocatore, la stessa di /status_player)."""
+    from shared import status_giocatore as SGI
+    return SGI.azione(dati)
+
+
+AZIONI = {"squadra.info": squadra_info, "giocatore.status": giocatore_status, "pannello.admin": pannello_admin,
           "lega.squadre": squadre, "lega.cap_roster": cap_roster, "squadra.asset": asset,
           "trade.anteprima": trade_anteprima, "contesto.lega": contesto, "giocatori.cerca": giocatori_cerca}

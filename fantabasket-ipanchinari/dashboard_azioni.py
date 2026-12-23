@@ -5,6 +5,8 @@ coi bottoni del bot (il quintetto coi bottoni q:s/q:ok, la panchina col messaggi
 
   giornata.quintetti   per ogni squadra della giornata: quintetto (confermato, modificato, niente), panchina
                        (mandata, quando, in ritardo), controllo dell'admin a giornata chiusa, «solo bot», problemi
+  controllo.yahoo      (v9.4.7) il giro del controllo su Yahoo per la mini app: formazioni congelate, GM, già
+                       controllate, roster per ruolo; si scrive coi bottoni cq: di /controllo_quintetto
   squadra.panchina     il costruttore di una squadra: roster con ruolo, squadra NBA, partite della giornata, stato
                        ESPN e media; quintetto attuale; panchina mandata; soprannomi salvati
 """
@@ -126,4 +128,38 @@ def contesto(dati: dict, utente: dict) -> dict:
     return out
 
 
-AZIONI = {"giornata.quintetti": giornata_quintetti, "squadra.panchina": squadra_panchina, "contesto.giornata": contesto}
+def controllo_yahoo(dati: dict, utente: dict) -> dict:
+    """v9.4.7 (Luca 23/12: «il controllo del quintetto rispetto a quello di Yahoo, una cosa fast»): il giro di
+    /controllo_quintetto in una volta, per la schermata veloce della mini app. Per ogni squadra da controllare (le
+    «solo bot» no) la formazione congelata coi nomi, il GM (confermato o no), se è già controllata, e il roster per
+    ruolo per correggere. Le scritture restano i bottoni del bot (cq:ok, cq:s, cq:fine), con le sue regole."""
+    import controllo_quintetto as CQ
+    s = config.stagione()
+    g = db.giornata(s, int(dati["numero"])) if dati.get("numero") else CQ.giornata_default(s)
+    if not g:
+        return {"giornata": None, "motivo": "Nessuna giornata chiusa da controllare (quelle chiuse sono già convalidate)."}
+    n = g["numero"]
+    if not db.stato_giornata(s, n)["chiusa"]:
+        return {"giornata": n, "motivo": f"La giornata {n} non è ancora chiusa: i quintetti non sono congelati.", "squadre": []}
+    if CQ.convalidata(s, n):
+        return {"giornata": n, "motivo": f"La giornata {n} è già convalidata.", "squadre": []}
+    squadre, ctrl = CQ.da_controllare(s, g)
+    conf = db.conferme(s, n)
+    out = []
+    for t in squadre:
+        f = db.formazione(s, n, t["id"])
+        rost = db.roster(t["id"], s)
+        nomi = db.nomi_giocatori([x for x in f.values() if x])
+        espn = {x["id"]: x.get("espn_id") for x in rost}
+        c, k = conf.get(t["id"]), ctrl.get(t["id"])
+        out.append({"id": t["id"], "nome": t["nome"], "gm_nome": t.get("gm_nome"),
+                    "gm": "confermato" if c and c["stato"] == "confermato" else "modificato" if c else "niente",
+                    "formazione": {r: ({"id": f[r], "nome": nomi.get(f[r], "?"), "espn_id": espn.get(f[r])} if f.get(r) else None)
+                                   for r in RUOLI},
+                    "controllata": ({"da_nome": k.get("da_nome")} if k else None),
+                    "roster": {r: [{"id": x["id"], "nome": x["nome_common"], "espn_id": x.get("espn_id")}
+                                   for x in rost if x.get("ruolo") == r] for r in RUOLI}})
+    return {"giornata": n, "motivo": None, "ruoli": list(RUOLI), "squadre": out}
+
+
+AZIONI = {"controllo.yahoo": controllo_yahoo, "giornata.quintetti": giornata_quintetti, "squadra.panchina": squadra_panchina, "contesto.giornata": contesto}

@@ -9,6 +9,18 @@ principale, v9.2.0.
 - Foto dei giocatori e loghi: `config/foto` e `config/loghi` montate in sola lettura (`/dati/foto`, `/dati/loghi`); `/img/{giocatore|squadra|nba}/{nome}?t=GETTONE`, col gettone firmato che dà `/api/io` (6 ore), solo nomi di file controllati.
 - Accessi: ogni apertura e ogni rifiuto in `miniapp_accessi` (la mini app la scrive soltanto); pagina **Accessi** nella dashboard; avviso al Dev in privato oltre 30 rifiuti in un'ora, riassunto di ieri ogni mattina alle 9 (dal bot principale). L'indirizzo è l'ultimo valore di X-Forwarded-For.
 
+## Lega, ricerca e aiuto (v9.4.9)
+
+In basso **Lega** al posto di Giocatori (`lega.js`): classifica di tutta la lega dall'azione `lega.classifica` di loucabot (tocchi una squadra e si apre in Squadra; agli ospiti solo da vedere), Playoff, Draft, Pick e Cup (`stagione.js`, dentro Lega), Altro (le altre classifiche, tutti i comandi e la cronologia, che si aprono nel pannello da sinistra). In alto **🔎** (la ricerca dei giocatori, anche da Mercato) e **?** (l'aiuto della scheda dove sei, poi «Tutto l'aiuto»). Le tre barre: solo My Team e «Tu e l'aspetto».
+
+## Controllo veloce su Yahoo (v9.4.8)
+
+Gestione → Yahoo (`gestione.js`, `schermataYahoo`): i dati dall'azione `controllo.yahoo` di IPanchinari; i tocchi mandano i bottoni `cq:ok` / `cq:s` / `cq:fine` di `/controllo_quintetto` con `inviaMuto` (in fila, senza aprire la conversazione: la schermata va avanti subito). Quando la fila si svuota ricarica dal bot e avvisa delle squadre non segnate.
+
+## Immagini zoomabili (v9.4.7)
+
+`static/lente.js` (lo stesso file è in `fantabasket-dashboard/static/`): ogni immagine dentro una risposta (`.msg img`) si apre a tutto schermo; due dita o doppio tocco per ingrandire, un dito per spostarsi, rotella e doppio clic col mouse. Mentre è aperta `disableVerticalSwipes` di Telegram, così trascinare in giù non chiude la mini app; il tasto Indietro chiude prima la lente (core.js), poi il foglio.
+
 ## Veste e squadre (v9.4.5)
 
 La veste (GM / Admin / Dev, in alto a destra) cambia solo cosa si vede: i bot riconoscono sempre i permessi veri. Cambiarla **ricarica la pagina** da zero (la correzione da admin e i form a metà non restano aperti); il gettone di sessione passa al ricaricamento in `sessionStorage` (solo quella finestra, mai nell'indirizzo) ed è tolto subito dopo l'uso. In Squadra tutti guardano tutte le squadre; registro e rinnovi solo della propria; quintetto e panchina solo della propria (da GM).

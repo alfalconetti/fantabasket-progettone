@@ -44,7 +44,7 @@ RICHIESTE_MINUTO = 90          # per persona
 FALLITI_MINUTO = 20            # per indirizzo
 ATTESA_AZIONE = 20
 STATICI = ("stile.css", "icona.svg") + tuple(f"{f}.js" for f in (   # v9.4.4: un file per schermata
-    "core", "home", "squadra", "stagione", "giocatori", "giornata", "mercato", "gestione", "giochi", "altro", "avvio"))
+    "lente", "core", "home", "squadra", "stagione", "lega", "giocatori", "giornata", "mercato", "gestione", "giochi", "altro", "avvio"))
 FOTO_DIR = os.environ.get("FOTO_DIR", "/dati/foto")          # v9.4.0: config/foto e config/loghi, in sola lettura
 LOGHI_DIR = os.environ.get("LOGHI_DIR", "/dati/loghi")
 DURATA_IMMAGINI = 6 * 3600     # secondi di validità del gettone delle immagini (rinnovato a ogni apertura)
@@ -58,6 +58,7 @@ AZIONI = {
     ("louca", "lega.classifica"): {"ruoli": ("gm", "admin", "dev", "ospite")},
     ("ipa", "squadra.panchina"): {"ruoli": ("gm", "admin", "dev"), "propria": True},
     ("ipa", "giornata.quintetti"): {"ruoli": ("admin", "dev")},
+    ("ipa", "controllo.yahoo"): {"ruoli": ("admin", "dev")},              # v9.4.7: il controllo veloce su Yahoo
     ("louca", "giornata.calcolo"): {"ruoli": ("admin", "dev")},
     # v9.4.0: cosa si può fare adesso, il live, la ricerca dei giocatori
     ("main", "contesto.lega"): {"ruoli": ("gm", "admin", "dev"), "propria": True},
@@ -66,6 +67,7 @@ AZIONI = {
     ("main", "giocatori.cerca"): {"ruoli": ("gm", "admin", "dev")},
     ("main", "squadra.info"): {"ruoli": ("gm", "admin", "dev"), "propria": True},
     ("main", "pannello.admin"): {"ruoli": ("admin", "dev")},
+    ("main", "giocatore.status"): {"ruoli": ("gm", "admin", "dev")},      # v9.4.7: la sezione Status della scheda
     # v9.4.5: QF Games (sempre a nome di chi è entrato: la giocata è sua)
     ("giochi", "giochi.riassunto"): {"ruoli": ("gm", "admin", "dev", "ospite")},
     ("giochi", "toto.stato"): {"ruoli": ("gm", "admin", "dev", "ospite")},

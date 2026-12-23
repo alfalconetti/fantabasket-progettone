@@ -101,6 +101,13 @@ ok(squadre[2] in db.controlli(S, 2) and config.nome(squadre[1]) in q.t, "✅ Fat
 q = premi(f"cq:ok:2:{squadre[1]}")
 ok(q.t and "tutte le squadre sono controllate" in q.t and not q.kb, f"finite (la «solo bot» non c'è): il messaggio di fine ({q.t[:120]})")
 ok("tutte le squadre sono controllate" in comando()[0][0], "il comando con tutto fatto")
+# v9.4.7: l'azione della mini app (controllo veloce su Yahoo) vede lo stesso giro
+import dashboard_azioni as DA
+cy = DA.controllo_yahoo({"numero": 2}, {})
+ok(cy["giornata"] == 2 and cy["squadre"] and all(t["controllata"] for t in cy["squadre"]) and cy["ruoli"] == list(CQ.RUOLI)
+   and all(set(t["formazione"]) == set(CQ.RUOLI) and set(t["roster"]) == set(CQ.RUOLI) for t in cy["squadre"])
+   and not any(t["id"] == squadre[-1] for t in cy["squadre"]), "azione controllo.yahoo: le squadre del giro (non la «solo bot»), formazione e roster per ruolo, già controllate")
+import json; json.dumps(cy)
 db.q("INSERT INTO lega_risultati (stagione, giornata, casa, trasferta, punti_casa, punti_trasferta, vince, convalidato) "
      "VALUES (%s, 2, 'team01', 'team02', 1, 0, 'casa', NOW())", (S,))
 ok("già convalidata" in (premi(f"cq:ok:2:{squadre[0]}").risposte[-1] or ""), "a giornata convalidata i bottoni non fanno più niente")

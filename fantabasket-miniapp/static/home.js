@@ -61,7 +61,7 @@ async function schermataHome() {
   c.innerHTML = h;
   collegaChip(c);
   c.querySelectorAll("[data-vai]").forEach((x) => x.onclick = () => vai(x.dataset.vai));
-  c.querySelectorAll("[data-st]").forEach((x) => x.onclick = () => schermataStagione(x.dataset.st));
+  c.querySelectorAll("[data-st]").forEach((x) => x.onclick = () => { LG.vista = x.dataset.st; vai("lega"); });   // v9.4.9: dentro Lega
   if (inCorso) liveHome(live);
   if (admin()) homeAdmin();
 }

@@ -10,7 +10,8 @@ async function schermataMercato() {
   if (!T.squadre.length) T.squadre = [S.io.squadra_id || S.team].filter(Boolean);
   const altre = S.squadre.filter((x) => !T.squadre.includes(x.id));
   if (T.squadre.length < 2 || !T.pronta) {
-    c.innerHTML = `<div class="card"><h3>Nuova trade · fino a ${MAX_SQUADRE_TRADE} squadre</h3>
+    // v9.4.9 (Luca 23/12): la ricerca dei giocatori anche qui
+    c.innerHTML = `<a class="cerca" id="m-cerca" style="display:block;cursor:pointer;color:var(--grigio)">🔍 Cerca un giocatore (FA, firmati, filtri)…</a><div class="card"><h3>Nuova trade · fino a ${MAX_SQUADRE_TRADE} squadre</h3>
       ${T.squadre.map((x, i) => `<div class="riga" style="cursor:default"><span class="mini">${logo(x, nomeTeam(x), "logo s")}<b>${E(nomeTeam(x))}</b></span>${i === 0 && S.io.squadra_id && veste() === "gm" ? '<span class="g">tu</span>' : `<a data-togli="${i}" class="g">✕</a>`}</div>`).join("")}
       ${T.squadre.length < MAX_SQUADRE_TRADE ? `<select class="campo" id="t-b"><option value="">＋ ${T.squadre.length ? "aggiungi una squadra" : "prima squadra"}…</option>${altre.map((x) => `<option value="${x.id}">${E(x.nome)}</option>`).join("")}</select>` : ""}
       <button class="btn" id="t-via" ${T.squadre.length >= 2 ? "" : "disabled"}>${T.squadre.length >= 2 ? `Scegli gli asset (${T.squadre.length} squadre)` : "Servono almeno 2 squadre"}</button></div>
@@ -19,6 +20,7 @@ async function schermataMercato() {
     const b = $("#t-b"); if (b) b.onchange = (ev) => { if (ev.target.value) { T.squadre.push(ev.target.value); schermataMercato(); } };
     c.querySelectorAll("[data-togli]").forEach((x) => x.onclick = () => { const t = T.squadre.splice(+x.dataset.togli, 1)[0]; T.asset = T.asset.filter((a) => a.da !== t && a.a !== t); schermataMercato(); });
     $("#t-via").onclick = () => { if (T.squadre.length >= 2) { T.pronta = true; schermataMercato(); } };
+    $("#m-cerca").onclick = () => vai("giocatori");
     return;
   }
   caricando();

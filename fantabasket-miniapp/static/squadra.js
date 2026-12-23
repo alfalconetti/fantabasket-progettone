@@ -120,7 +120,7 @@ function schedaGiocatore(g) {
   const voce = (icona, n, bot, cmd, motivo) => ({ icona, n, bot, cmd, motivo });
   const stat = [voce("🪪", "Scheda", "main", `/player ${g.nome}`), voce("🌙", "Prestazione", "main", `/prestazione ${g.nome}`),
     voce("📈", "Rendimento", "main", `/rendimento ${g.nome}`), voce("📊", "In carriera", "main", `/rendimento_carriera ${g.nome}`),
-    voce("🪑", "Per situazione", "louca", `/rendimento_situazione ${g.nome}`), voce("🗂", "Carriera", "main", `/carriera ${g.nome}`),
+    voce("🪑", "Per situazione", "louca", `/rendimento_situazione ${g.nome}`), voce("🗂", "Carriera", "main", `/carriera ${g.nome}`), voce("🩹", "Status 7 giorni", "main", `/status_player ${g.nome}`),
     voce("↔️", "Confronto", "main", "confronto"), voce("⚖️", "Confr. carriera", "main", "confronto_carriera")];
   const altro = [voce("🔁", "In una trade", "", "trade", g.team_id && !g.diritti && g.scambiabile !== false ? chiuso("build_trade") : "Solo i giocatori sotto contratto"),
     voce("🔎", "Sue trade", "main", `/trova_trade ${g.nome}`), voce("👁", "Segui", "main", `/watch ${g.nome}`), voce("🙈", "Non seguire", "main", `/unwatch ${g.nome}`)];
@@ -133,9 +133,11 @@ function schedaGiocatore(g) {
   apriFoglio(g.nome, `<div class="card"><div style="display:flex;gap:12px;align-items:center">${foto(g, "av l")}<div><b style="font-size:16px">${E(g.nome)}</b>${statoTag(g.stato)}<br>
       <span class="g">${E(g.ruolo || (g.pos || []).join("/") || "")} · ${E(g.nba || "—")} · ${g.team_id ? E(nomeTeam(g.team_id)) : "free agent"}</span><br>
       <span class="g">${E(g.contratto || g.situazione || "")}${g.media ? ` · FM ${virgola(g.media)}` : ""}</span></div></div></div>
+    <div class="card" id="st-g"><b>Status</b> <span class="g">· chiedo al bot…</span></div>
     <div class="sez">Statistiche</div><div class="griglia2">${stat.map(bott).join("")}</div>
     <div class="sez">Mercato e altro</div><div class="griglia2">${altro.map(bott).join("")}</div>
     <p class="g" style="margin:8px 4px">Ogni azione la fa il bot, con le sue regole e conferme.</p>`);
+  statoGiocatore(g);
   $("#foglio-corpo").querySelectorAll(".az2").forEach((el) => el.onclick = () => {
     const v = tutte[+el.dataset.i];
     if (v.motivo) { if (tg && tg.showAlert) tg.showAlert(v.motivo); return; }
@@ -143,6 +145,26 @@ function schedaGiocatore(g) {
     if (v.cmd.startsWith("confronto")) return scegliGiocatore(`${v.n}: ${g.nome} con…`, (h) => lancia("main", `/${v.cmd} ${g.nome} vs ${h.nome}`, v.n));
     lancia(v.bot, v.cmd, `${v.n} · ${g.nome}`);
   });
+}
+
+// v9.4.7 (Luca 23/12): nella scheda gli injury status degli ultimi 7 giorni, come /status_player
+const COL_ST = { rosso: "var(--rosso,#B91C1C)", giallo: "#B45309", verde: "#15803D" };
+async function statoGiocatore(g) {
+  const box = $("#st-g"); if (!box) return;
+  if (!puo("main", "giocatore.status")) { box.remove(); return; }
+  let d; try { d = await az("main", "giocatore.status", { giocatore_id: g.id }); } catch (e) { box.innerHTML = `<b>Status</b> <span class="g">· ${E(e.message)}</span>`; return; }
+  if (!$("#st-g")) return;                                     // scheda già chiusa
+  const o = d.ora;
+  const pill = !d.espn ? `<span class="stpill">sconosciuto</span>` : o
+    ? `<span class="stpill" style="color:${COL_ST[o.colore]}">${E(o.stato)}${o.rientro ? ` · rientro ${o.rientro}` : ` dal ${o.dal}`}</span>`
+    : `<span class="stpill" style="color:${COL_ST.verde}">Disponibile</span>`;
+  const cosa = (c) => c.tipo === "esce" ? `<b style="color:${COL_ST.verde}">Disponibile</b> · esce dalla lista`
+    : `<b style="color:${COL_ST[c.colore]}">${E(c.a)}</b>${c.tipo === "entra" ? " · entra nella lista" : c.tipo === "nota" ? " · aggiornato" : ` · era ${E(c.da)}`}${c.rientro ? ` · rientro ${c.rientro}` : ""}`
+      + (c.dettaglio ? `<br><span class="g">${E(c.dettaglio.slice(0, 160))}</span>` : "");
+  box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Status</b>${pill}</div>
+    ${d.cambi.length ? `<div class="crono">${d.cambi.slice(0, 12).map((c) => `<span class="g">${E(c.quando)}</span><span>${cosa(c)}</span>`).join("")}</div>`
+      : `<p class="g" style="margin:6px 0 0">${d.espn ? (o ? "Nessun aggiornamento" : "Disponibile, nessuna voce") + ` negli ultimi ${d.giorni} giorni.` : "Non abbinato a ESPN."}</p>`}
+    ${d.cambi.length > 12 ? `<p class="g" style="margin:6px 0 0">… e altri ${d.cambi.length - 12}: /status_player</p>` : ""}`;
 }
 
 // un giocatore da scegliere (per i confronti): cerca per nome tra tutti

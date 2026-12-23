@@ -8,10 +8,9 @@ const ST = { vista: "playoff" };
 async function schermataStagione(vista) {
   if (vista) ST.vista = vista;
   const c = $("#corpo"), l = (await contesto(true).catch(() => null) || {}).lega || {};
-  const viste = [["playoff", "🏆 Playoff"], ["draft", "🎯 Draft"], ["pick", "🗂 Pick"], ["cup", "🥇 Cup"]];
   const anno = new Date().getMonth() >= 6 ? new Date().getFullYear() + 1 : new Date().getFullYear();
   const pezzi = {
-    playoff: { cmd: ["louca", "/playoff"], chips: [["Scenari", "louca", "/scenari"], ["Conference", "louca", "/classifica_conference"], ["Classifica", "louca", "/classifica"],
+    playoff: { cmd: ["louca", "/playoff"], chips: [["Scenari", "louca", "/scenari"], ["Conference", "louca", "/classifica_conference"],
                ...(admin() ? [["Calendario playoff", "louca", "/calendario_playoff"]] : [])], nota: "Prima dei playoff: il tabellone se la stagione finisse oggi." },
     draft: { cmd: ["main", "/draft"], chips: [["2° giro", "main", `/draft ${anno} 2`], ["Tutte le pick", "main", `/pick_lega ${anno}`], ["Le mie pick", "main", "/pick"],
              ...(admin() ? [["Lottery", "main", "/lottery_stato"], ["Controllo cap", "main", "/draft_controllo"]] : [])],
@@ -19,7 +18,8 @@ async function schermataStagione(vista) {
     pick: { cmd: ["main", "/pick_lega"], chips: [["1° giro " + anno, "main", `/pick_lega ${anno} 1`], ["2° giro " + anno, "main", `/pick_lega ${anno} 2`], ["Le mie", "main", "/pick"]], nota: "" },
     cup: { cmd: ["main", "/quasi_cup"], chips: [["Giornata Q1", "louca", "/giornata Q1"], ["Giornata Q2", "louca", "/giornata Q2"]], nota: "" },
   }[ST.vista];
-  c.innerHTML = `<a class="g" id="st-home" style="cursor:pointer;display:block;margin:0 2px 6px">← Home</a><div class="seg">${viste.map(([k, n]) => `<a data-v="${k}" class="${ST.vista === k ? "on" : ""}">${n}</a>`).join("")}</div>
+  LG.vista = ST.vista;                                // v9.4.9: dentro Lega, con le sue schede in alto
+  c.innerHTML = `${testaLega()}
     ${ST.vista === "draft" && l.draft ? `<div class="cd ${l.draft.tocca_a_te ? "urg" : ""}"><div class="cdt"><b>🎯 ${l.draft.tocca_a_te ? "Tocca a te" : "Sceglie " + E(l.draft.nome_chi)}</b><span class="g">${E(l.draft.scelta)}</span></div>
       ${l.draft.tocca_a_te ? (l.draft.stato === "proposta" ? `<span class="g">Hai proposto «${E(l.draft.proposto)}»: aspetta gli admin.</span>`
         : `<span class="g">Il nome com'è, anche se non è ancora nel database: lo approvano gli admin (/scelgo).</span>
@@ -27,8 +27,7 @@ async function schermataStagione(vista) {
     ${pezzi.nota ? `<p class="g" style="margin:0 2px 6px">${E(pezzi.nota)}</p>` : ""}
     <div class="chips" style="margin-bottom:8px">${pezzi.chips.map(([n, b, cmd]) => chip(n, b, cmd)).join("")}</div>
     <div id="st-img"><p class="g">Chiedo l'immagine al bot…</p></div>`;
-  c.querySelectorAll(".seg a").forEach((a) => a.onclick = () => schermataStagione(a.dataset.v));
-  $("#st-home").onclick = () => vai("home");
+  collegaTestaLega(c);
   collegaChip(c);
   const sc = $("#scelgo"); if (sc) sc.onclick = () => { const n = $("#sc-nome").value.trim(); if (n) lancia("main", `/scelgo ${n}`, "Draft"); };
   incorpora($("#st-img"), ...pezzi.cmd);

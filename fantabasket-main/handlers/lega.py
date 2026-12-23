@@ -63,6 +63,8 @@ for _f in (cmd_player, cmd_prestazione, PRR.cmd_prospetto_rinnovi, cmd_status, c
 _gb_cmd, _gb_cb = GB.gestori(solo_privato=True)
 
 
+from shared import status_giocatore as SGI      # v9.4.7
+
 def get_handlers() -> list:
     privato = filters.ChatType.PRIVATE
     return [CommandHandler("player", cmd_player, filters=privato),
@@ -72,6 +74,8 @@ def get_handlers() -> list:
             CommandHandler("prospetto_rinnovi", PRR.cmd_prospetto_rinnovi, filters=privato, block=False),   # v7.33.0
             CallbackQueryHandler(PRR.cb_prospetto_rinnovi, pattern=r"^prr:mio$", block=False),
             CommandHandler("status", cmd_status, filters=privato),
+            CommandHandler("status_player", SGI.cmd_status_player, filters=privato),     # v9.4.7
+            CallbackQueryHandler(SGI.cb_status_player, pattern=SGI.PATTERN),
             CommandHandler("top_quintetto", cmd_top_quintetto, filters=privato, block=False),   # v7.48.0
             CommandHandler("calendario", cmd_calendario, filters=privato),
             CommandHandler("rendimento", R.cmd_rendimento, filters=privato),             # v7.4.0

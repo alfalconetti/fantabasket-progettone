@@ -61,8 +61,9 @@ function schede() {
   intestazione();
   const v = veste();
   // v9.4.5 (Luca 23/12): Giochi in basso; «Altro» è il pannello che si apre da sinistra (☰ in alto)
-  const lista = S.io.ruolo === "ospite" ? [["home", "🏠", "Home"], ["giochi", "🎲", "Giochi"]]
-    : [["home", "🏠", "Home"], ["squadra", "👕", "Squadra"], ["giornata", "🏀", "Giornata"], ["giocatori", "🔎", "Giocatori"], ["mercato", "🔁", "Mercato"],
+  // v9.4.9 (Luca 23/12): «Lega» al posto di «Giocatori» (la ricerca è la 🔎 in alto)
+  const lista = S.io.ruolo === "ospite" ? [["home", "🏠", "Home"], ["lega", "🏆", "Lega"], ["giochi", "🎲", "Giochi"]]
+    : [["home", "🏠", "Home"], ["squadra", "👕", "Squadra"], ["giornata", "🏀", "Giornata"], ["lega", "🏆", "Lega"], ["mercato", "🔁", "Mercato"],
        ["giochi", "🎲", "Giochi"], ...(admin() ? [["gestione", v === "dev" ? "⚙️" : "🛠", v === "dev" ? "Dev" : "Gestione"]] : [])];
   $("#tab").innerHTML = lista.map(([k, i, n]) => `<a data-t="${k}"><span>${i}</span>${n}</a>`).join("");
   document.querySelectorAll(".tab a").forEach((a) => a.onclick = () => vai(a.dataset.t));
@@ -130,10 +131,10 @@ async function avvia() {
   const vr = ricordato("fb_veste"); if (vr && vestiPossibili().includes(vr)) S.veste = vr;
   tema(ricordato("fb_tema") || "viola");
   $("#chi").onclick = sceltaVeste; $("#chi").style.cursor = "pointer";
-  $("#menu").onclick = apriCassetto; $("#cassetto-chiudi").onclick = chiudiCassetto;
+  $("#menu").onclick = () => apriCassetto(); $("#cerca-top").onclick = () => vai("giocatori"); $("#aiuto-top").onclick = () => apriAiuto(S.tab); $("#cassetto-chiudi").onclick = chiudiCassetto;
   $("#cassetto").onclick = (ev) => { if (ev.target.id === "cassetto") chiudiCassetto(); };
   $("#foglio-chiudi").onclick = chiudiFoglio;
-  if (tg.BackButton) tg.BackButton.onClick(chiudiFoglio);
+  if (tg.BackButton) tg.BackButton.onClick(() => (window.lenteAperta && lenteAperta() ? chiudiLente() : chiudiFoglio()));   // v9.4.7: prima la lente
   if (S.io.ruolo !== "ospite") S.squadre = await az("main", "lega.squadre").catch(() => []);
   S.team = S.io.squadra_id || (S.squadre[0] || {}).id;
   S.tab = "home"; schede();
@@ -143,7 +144,7 @@ function vai(t) {
   S.tab = t;
   document.querySelectorAll(".tab a").forEach((a) => a.classList.toggle("on", a.dataset.t === t));
   window.scrollTo(0, 0);
-  ({ home: schermataHome, squadra: schermataSquadra, giornata: schermataGiornata, giocatori: schermataGiocatori, mercato: schermataMercato,
+  ({ home: schermataHome, squadra: schermataSquadra, giornata: schermataGiornata, giocatori: schermataGiocatori, lega: () => schermataLega(), mercato: schermataMercato,
      gestione: schermataGestione, giochi: () => schermataGiochi(), altro: apriCassetto })[t]();
 }
 const nomeTeam = (id) => (S.squadre.find((t) => t.id === id) || {}).nome || id;
@@ -263,7 +264,7 @@ function disegna() {
 }
 
 // il pannello da sinistra (v9.4.5): scorciatoie, tutti i comandi e la cronologia
-function apriCassetto() { $("#cassetto").hidden = false; schermataAltro(); }
+function apriCassetto(completo) { A.completo = completo === true; $("#cassetto").hidden = false; schermataAltro(); }
 function chiudiCassetto() { $("#cassetto").hidden = true; }
 
 function apriFoglio(titolo, html) {

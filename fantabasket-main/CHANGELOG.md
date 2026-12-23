@@ -3061,3 +3061,23 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 - **Dashboard su telefono** (Luca 23/12: «su mobile si bugga e ai lati esce trasparente»): la barra in alto andava a capo fuori dal suo sfondo e allargava la pagina. Sotto i 900 px ora nome e stato dei bot sopra, le voci in una striscia che scorre di lato, tutte le pagine (anche Lega e Accessi) in una colonna, le tabelle larghe scorrono dentro di sé; la pagina non si sposta più di lato.
 - **MIGRATION: dashboard e mini app in una sezione sola** in 11b (come eseguono, canale log, sicurezza di tutte e due, veste, deploy, storia dalla v9.0.0, limiti, da fare), al posto di due voci lunghissime in «Futuro lontano».
 - Contiene anche la v9.4.5 (lo zip parte dalla v9.4.4 di GitHub).
+
+## v9.4.7 (2026-12-23)
+
+- **`/status_player GIOCATORE`** (Luca 23/12: «gli ultimi status injuries, ultima settimana, che poi appare anche quando clicchi sul giocatore»): un rigo per ogni aggiornamento di ESPN negli ultimi 7 giorni (entra nella lista, cambia stato, cambia solo il dettaglio o il rientro, esce = disponibile), con lo stato di adesso, da quando e il rientro previsto. Tutti i giocatori NBA, anche i free agent. Qui in privato, su loucabot (v199) anche nei gruppi; snapshot incompleti di ESPN scartati. Codice in `shared/status_giocatore.py`.
+- **Mini app, scheda del giocatore: sezione «Status»** con la stessa cronologia (azione `giocatore.status`), sempre: senza voci «Disponibile, nessuna voce negli ultimi 7 giorni»; più il bottone «🩹 Status 7 giorni».
+- **Immagini zoomabili** (mini app e dashboard): tocchi un'immagine di una risposta e si apre a tutto schermo; due dita per ingrandire fino a 6×, doppio tocco per 2,5× (o di nuovo intera), un dito per spostarsi; col mouse rotella e doppio clic. Si chiude con ✕, Indietro di Telegram o Esc; mentre è aperta lo scorrimento in giù non chiude la mini app.
+- **Correzione da admin chiudibile** (Luca 23/12): in Giornata, dopo «🛠 Correggi da admin» c'è «✖ Chiudi la correzione», che non manda niente e ricarica quintetto e panchina com'erano.
+- 📣 Per i GM: `/status_player NOME` (anche su loucabot) mostra la settimana di infortuni di un giocatore, e nella mini app la trovi toccando il giocatore; le immagini nella mini app si ingrandiscono con due dita.
+
+## v9.4.8 (2026-12-23)
+
+- **Controllo veloce su Yahoo nella mini app** (Luca 23/12: «una cosa fast»): Gestione → Yahoo. Una squadra alla volta coi 5 titolari congelati e le foto; «✅ Uguale a Yahoo» la segna e passa subito alla prossima (il bottone del bot parte dietro, in fila, senza aspettare); «✏️ Correggi» tocchi il ruolo e scegli il giocatore o vuoto, poi «✅ Fatto»; pastiglie di tutte le squadre per saltare. Stessi bottoni di `/controllo_quintetto` (IPanchinari v58, azione `controllo.yahoo`): registro, canale log e avviso al GM come sempre; a fila finita si ricarica dal bot e avvisa se qualcosa non è stato segnato.
+
+## v9.4.9 (2026-12-23)
+
+- **Mini app: scheda «Lega» in basso** (Luca 23/12: «una sezione lega sotto con tutte queste cose»), al posto di «Giocatori»: la **classifica di tutta la lega** dove tocchi una squadra e si apre in Squadra (la tua evidenziata; agli ospiti solo da vedere), poi Playoff, Draft, Pick, Cup e «Altro» (top, top quintetto, fortuna del calendario, calendario, genealogia, top di sempre, tutti i comandi e la cronologia).
+- **In alto 🔎 e ?**: la ricerca dei giocatori sempre a un tocco (anche dentro Mercato); il **?** apre l'aiuto della scheda dove sei (Home, Squadra, Giornata, Lega, Mercato, Giochi, Cerca, Gestione e Controllo Yahoo per gli admin), poi «Tutto l'aiuto».
+- **Tre barre più leggere**: solo My Team e «Tu e l'aspetto»; il resto è in Lega.
+- Guida GM: una sezione sulla mini app.
+- 📣 Per i GM: nella mini app c'è la scheda 🏆 Lega con la classifica (tocca una squadra per aprirla), playoff, draft e Cup; la ricerca dei giocatori è la 🔎 in alto e il ? spiega ogni schermata.

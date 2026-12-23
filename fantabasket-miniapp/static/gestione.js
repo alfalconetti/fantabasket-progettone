@@ -6,11 +6,12 @@
 const G = { vista: "pannello" };
 async function schermataGestione() {
   const c = $("#corpo");
-  const viste = [["pannello", "Pannello"], ["quintetti", "Quintetti"], ["calcolo", "Calcolo"], ...(veste() === "dev" ? [["dev", "Dev"]] : [])];
+  const viste = [["pannello", "Pannello"], ["quintetti", "Quintetti"], ["yahoo", "Yahoo"], ["calcolo", "Calcolo"], ...(veste() === "dev" ? [["dev", "Dev"]] : [])];
   const testa = `<div class="seg">${viste.map(([k, n]) => `<a data-v="${k}" class="${G.vista === k ? "on" : ""}">${n}</a>`).join("")}</div>
     ${G.vista === "quintetti" || G.vista === "calcolo" ? `<div class="chips" style="margin-bottom:10px">${chip("🔄 Aggiorna punteggi", "louca", "/update")}${chip("📋 Stato", "ipa", "/stato")}${chip("📥 Tabellini", "louca", "/tabellini")}</div>` : ""}`;
   const collega = () => { c.querySelectorAll(".seg a").forEach((a) => a.onclick = () => { G.vista = a.dataset.v; schermataGestione(); }); collegaChip(c); };
   if (G.vista === "dev") return schermataDev(testa, collega);
+  if (G.vista === "yahoo") return schermataYahoo(testa, collega);
   if (G.vista === "pannello") {
     // v9.4.0: le voci del pannello admin le dà il bot (quelle di /admin_menu per la fase): ognuna apre il suo flusso
     c.innerHTML = testa + `<p class="g">Chiedo al bot…</p>`; collega();
@@ -18,7 +19,7 @@ async function schermataGestione() {
     c.innerHTML = testa + `<div class="g" style="margin:0 2px 6px">${telegramHtml(d.titolo).replace(/\n/g, " · ")}</div>
       <div class="griglia2">${d.voci.map((v, i) => `<a class="az2" data-p="${i}">${E(v.testo)}</a>`).join("")}</div>
       <div class="sez">Giornata</div><div class="griglia2">
-        <a class="az2" data-vv="quintetti">🏀 Quintetti e panchine</a><a class="az2" data-vv="calcolo">🧮 Calcolo e convalida</a>
+        <a class="az2" data-vv="yahoo">🔍 Controllo Yahoo</a><a class="az2" data-vv="quintetti">🏀 Quintetti e panchine</a><a class="az2" data-vv="calcolo">🧮 Calcolo e convalida</a>
         ${[["📋 Stato della giornata", "ipa", "/stato"], ["🔄 Aggiorna punteggi", "louca", "/update"], ["📥 Tabellini", "louca", "/tabellini"]]
           .map(([n, b, cmd]) => `<a class="az2" data-bot="${b}" data-c="${cmd}">${n}</a>`).join("")}</div>
       <p class="g" style="margin:8px 4px">Ogni voce apre il flusso del bot qui, coi suoi bottoni e le sue conferme.</p>`;
@@ -116,4 +117,96 @@ async function schermataDev(testa, collega) {
   $("#ri-vai").onclick = async () => { const t = $("#ri-t").value, id = $("#ri-id").value.trim(), n = $("#ri-nome").value.trim();
     if (!/^-?\d{4,}$/.test(id) || !n) { if (tg && tg.showAlert) tg.showAlert("Servono l'id Telegram (un numero) e il nome."); return; }
     apriRisposta("Riassegna", "main"); await invia({ tipo: "comando", testo: `/riassegna ${t} ${id} ${n}` }); };
+}
+
+// ── Controllo Yahoo veloce (v9.4.7, Luca 23/12: «il controllo del quintetto rispetto a quello di Yahoo, una cosa fast») ──
+// Una squadra alla volta, grande: «✅ Uguale a Yahoo» la segna e passa subito alla prossima da fare, mentre il bottone
+// del bot (cq:ok, lo stesso di /controllo_quintetto) parte dietro, in fila. «✏️ Correggi»: tocchi un ruolo, scegli il
+// giocatore (o vuoto, 0 punti) → cq:s; poi «✅ Fatto» → cq:fine. Le pastiglie in alto: tutte le squadre, ☑️ fatte, tocchi
+// per saltare lì. Finita la fila, ricarica dal bot e avvisa se qualcosa non è stato segnato.
+const Y = { d: null, i: 0, modifica: false, fila: Promise.resolve(), in_fila: 0, mie: new Set() };
+function inviaMuto(bot, richiesta) {           // una richiesta alla coda senza aprire la conversazione; in fila
+  Y.in_fila++; aggiornaFila();
+  const p = Y.fila.then(async () => {
+    try {
+      const { id } = await api("/api/esegui", { bot, ...richiesta });
+      const t0 = Date.now();
+      while (Date.now() - t0 < 120000) {
+        const r = await api(`/api/richiesta/${id}`);
+        if (["fatta", "errore", "scaduta"].includes(r.stato)) return r;
+        await new Promise((ok) => setTimeout(ok, 400));
+      }
+      return { stato: "scaduta" };
+    } catch (e) { return { stato: "errore", errore: e.message }; }
+    finally { Y.in_fila--; aggiornaFila(); if (!Y.in_fila) riconcilia(); }
+  });
+  Y.fila = p.catch(() => {});
+  return p;
+}
+function aggiornaFila() { const f = $("#y-fila"); if (f) f.textContent = Y.in_fila ? `⏳ ${Y.in_fila} in invio al bot…` : "✓ tutto mandato"; }
+async function riconcilia() {
+  if (!Y.d || G.vista !== "yahoo") return;
+  let d; try { d = await az("ipa", "controllo.yahoo", { numero: Y.d.giornata }); } catch (e) { return; }
+  const mancano = [...Y.mie].filter((id) => !(d.squadre.find((t) => t.id === id) || {}).controllata);
+  Y.mie.clear(); const cur = (Y.d.squadre[Y.i] || {}).id;
+  Y.d = d; Y.i = Math.max(0, d.squadre.findIndex((t) => t.id === cur));
+  if (mancano.length && tg && tg.showAlert) tg.showAlert("Il bot non ha segnato: " + mancano.map((id) => nomeTeam(id)).join(", ") + ". Riprova.");
+  disegnaYahoo();
+}
+async function schermataYahoo(testa, collega) {
+  const c = $("#corpo"); c.innerHTML = testa + `<p class="g">Chiedo al bot…</p>`; collega();
+  try { Y.d = await az("ipa", "controllo.yahoo"); } catch (e) { return errore(e); }
+  Y.testa = testa; Y.collega = collega; Y.modifica = false;
+  const prima = Y.d.squadre ? Y.d.squadre.findIndex((t) => !t.controllata) : -1; Y.i = prima < 0 ? 0 : prima;
+  disegnaYahoo();
+}
+function prossimaYahoo(dopo) {
+  const sq = Y.d.squadre, n = sq.length;
+  for (let k = 1; k <= n; k++) { const j = (dopo + k) % n; if (!sq[j].controllata) return j; }
+  return -1;
+}
+function disegnaYahoo() {
+  const c = $("#corpo"), d = Y.d;
+  if (!d.squadre || !d.squadre.length) { c.innerHTML = Y.testa + `<div class="card">${E(d.motivo || "Niente da controllare.")}</div>`; return Y.collega(); }
+  const sq = d.squadre, fatte = sq.filter((t) => t.controllata).length, t = sq[Y.i];
+  if (fatte === sq.length && !Y.modifica) {
+    c.innerHTML = Y.testa + `<div class="card" style="text-align:center"><div style="font-size:40px">🎉</div><h3>G${d.giornata}: tutte controllate</h3>
+      <span class="g">${sq.length} squadre · <span id="y-fila"></span></span><div class="chips" style="justify-content:center;margin-top:10px"><a data-vv="calcolo">🧮 Calcolo e convalida</a>${chip("☑️ /controlli", "ipa", `/controlli ${d.giornata}`)}</div></div>`;
+    Y.collega(); aggiornaFila();
+    c.querySelectorAll("[data-vv]").forEach((a) => a.onclick = () => { G.vista = a.dataset.vv; schermataGestione(); });
+    return;
+  }
+  const gm = { confermato: "✅ confermato dal GM", modificato: "✏️ modificato dal GM", niente: "— il GM non ha confermato" }[t.gm];
+  c.innerHTML = Y.testa + `<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center"><b>🔍 G${d.giornata} · ${fatte}/${sq.length} controllate</b><span class="g" id="y-fila"></span></div>
+      <div class="barra"><i style="width:${(fatte / sq.length * 100).toFixed(0)}%"></i></div>
+      <div class="ypast">${sq.map((x, j) => `<a data-j="${j}" class="${j === Y.i ? "on" : ""} ${x.controllata ? "ok" : ""}">${x.controllata ? "☑️" : "⬜"} ${E(x.nome)}</a>`).join("")}</div></div>
+    <div class="card"><div style="display:flex;gap:10px;align-items:center">${logo(t.id, t.nome, "logo")}<div style="flex:1"><b style="font-size:17px">${E(t.nome)}</b><br><span class="g">${gm}${t.controllata ? ` · ☑️ ${E(t.controllata.da_nome || "")}` : ""}</span></div></div>
+      <div class="yform">${d.ruoli.map((r) => { const g = t.formazione[r];
+        return `<a class="yslot ${Y.modifica ? "mod" : ""}" data-r="${r}"><small>${r}</small>${g ? foto(g, "av") : `<span class="av vuoto">0</span>`}<span>${g ? E(g.nome) : "vuoto"}</span></a>`; }).join("")}</div>
+      ${Y.modifica ? `<p class="g" style="margin:8px 2px 0">Tocca il ruolo da cambiare, come su Yahoo. Il GM lo sa e va sul canale log.</p>
+        <button class="btn" id="y-fatto" style="margin-top:10px">✅ Fatto, controllata</button><button class="btn s" id="y-annulla" style="margin-top:6px">Indietro</button>`
+      : `<button class="btn" id="y-ok" style="margin-top:12px;font-size:17px;padding:14px">✅ Uguale a Yahoo</button>
+        <div class="due" style="margin-top:6px"><button class="btn s" id="y-mod">✏️ Correggi</button><button class="btn s" id="y-salta">⏭ Salta</button></div>`}
+    </div>`;
+  Y.collega(); aggiornaFila();
+  const n = d.giornata, haptic = () => { try { tg.HapticFeedback.impactOccurred("light"); } catch (e) { /* fuori da Telegram */ } };
+  c.querySelectorAll(".ypast a").forEach((a) => a.onclick = () => { Y.i = +a.dataset.j; Y.modifica = false; disegnaYahoo(); });
+  const avanti = () => { const j = prossimaYahoo(Y.i); if (j >= 0) Y.i = j; Y.modifica = false; disegnaYahoo(); };
+  const segna = (cb) => { t.controllata = { da_nome: S.io.nome_telegram }; Y.mie.add(t.id); haptic(); inviaMuto("ipa", { tipo: "bottone", data: `${cb}:${n}:${t.id}`, messaggio: null }); avanti(); };
+  const ok = $("#y-ok"); if (ok) ok.onclick = () => segna("cq:ok");
+  const fa = $("#y-fatto"); if (fa) fa.onclick = () => segna("cq:fine");
+  const mo = $("#y-mod"); if (mo) mo.onclick = () => { Y.modifica = true; disegnaYahoo(); };
+  const an = $("#y-annulla"); if (an) an.onclick = () => { Y.modifica = false; disegnaYahoo(); };
+  const sa = $("#y-salta"); if (sa) sa.onclick = () => { const j = prossimaYahoo(Y.i); Y.i = j >= 0 && j !== Y.i ? j : (Y.i + 1) % sq.length; disegnaYahoo(); };
+  if (Y.modifica) c.querySelectorAll(".yslot").forEach((a) => a.onclick = () => {
+    const r = a.dataset.r, voci = [...(t.roster[r] || []), { id: 0, nome: "🚫 Vuoto (0 punti)" }];
+    apriFoglio(`${t.nome} · ${r}`, `<div class="card">${voci.map((g, k) => `<div class="riga" data-k="${k}"><span style="display:flex;gap:8px;align-items:center">${g.id ? foto(g, "av") : ""}${E(g.nome)}</span><span>${(t.formazione[r] || {}).id === g.id || (!t.formazione[r] && !g.id) ? "✓" : ""}</span></div>`).join("")}</div>`);
+    $("#foglio-corpo").querySelectorAll("[data-k]").forEach((el) => el.onclick = () => {
+      const g = voci[+el.dataset.k]; chiudiFoglio();
+      t.formazione[r] = g.id ? { id: g.id, nome: g.nome, espn_id: g.espn_id } : null; haptic();
+      inviaMuto("ipa", { tipo: "bottone", data: `cq:s:${n}:${t.id}:${r}:${g.id}`, messaggio: null });
+      disegnaYahoo();
+    });
+  });
 }
