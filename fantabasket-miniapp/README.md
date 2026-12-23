@@ -9,6 +9,10 @@ principale, v9.2.0.
 - Foto dei giocatori e loghi: `config/foto` e `config/loghi` montate in sola lettura (`/dati/foto`, `/dati/loghi`); `/img/{giocatore|squadra|nba}/{nome}?t=GETTONE`, col gettone firmato che dà `/api/io` (6 ore), solo nomi di file controllati.
 - Accessi: ogni apertura e ogni rifiuto in `miniapp_accessi` (la mini app la scrive soltanto); pagina **Accessi** nella dashboard; avviso al Dev in privato oltre 30 rifiuti in un'ora, riassunto di ieri ogni mattina alle 9 (dal bot principale). L'indirizzo è l'ultimo valore di X-Forwarded-For.
 
+## Avviso di riavvio (v9.4.3)
+
+A ogni deploy che riavvia la mini app, `deploy.sh` fa scrivere al bot «Quasi Fanta» un messaggio al Dev in privato (avviata, o `/salute` che non risponde). Il Dev deve aver premuto Avvia in chat con quel bot. Un riavvio fuori dal deploy (il server che riparte) non lo avvisa: il token non entra in nessun container.
+
 ## Isolamento (v9.3.2)
 
 - Niente `config/` montata: chi è della lega (Dev, admin, GM, ospiti) lo scrive il bot principale in `dashboard_bot.persone` ogni minuto; la mini app lo rilegge ogni 20 secondi. Un GM aggiunto entra entro un minuto.

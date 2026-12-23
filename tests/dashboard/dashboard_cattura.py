@@ -278,4 +278,22 @@ regole.SETTINGS_PATH = os.environ["SETTINGS_PATH"]; regole._cache["mtime"] = Non
 P.pulisci(c1)
 cur.execute("SELECT file_tolti FROM dashboard_coda WHERE id = %s", (f2,))
 ok(cur.fetchone()[0], "oltre il tetto in MB i file si tolgono anche prima dei 7 giorni")
+# v9.4.1: un'immagine di una risposta, mandata nella chat vera di chi la chiede (inoltra)
+import base64
+cur.execute("""INSERT INTO dashboard_coda (bot, da_id, utente, tipo, testo, stato, uscite, origine)
+               VALUES ('main', 101, '{"id": 101}', 'comando', '/player x', 'fatta', %s, 'miniapp') RETURNING id""",
+            (json.dumps([{"tipo": "messaggio", "testo": "ciao"}, {"tipo": "foto", "dati": base64.b64encode(PNG).decode(), "mime": "image/png",
+                          "testo": "<b>la scheda</b>", "html": True}]),))
+rid = cur.fetchone()[0]
+partite.clear()
+r = asyncio.run(P.inoltra(app, c1, {"utente": {"id": 101}, "origine": "miniapp", "messaggio": {"rid": rid, "indice": 1}}))
+ok(r["errore"] is None and partite and partite[-1][0] == "sendPhoto" and partite[-1][1] == 101,
+   f"inoltra: la foto della sua risposta nella sua chat col bot {r} {partite}")
+r = asyncio.run(P.inoltra(app, c1, {"utente": {"id": 102}, "origine": "miniapp", "messaggio": {"rid": rid, "indice": 1}}))
+ok(r["errore"] == "risposta non trovata", "la risposta di un altro (dalla mini app): no")
+r = asyncio.run(P.inoltra(app, c1, {"utente": {"id": 101}, "origine": "miniapp", "messaggio": {"rid": rid, "indice": 0}}))
+ok(r["errore"] and "immagine" in r["errore"], "un'uscita senza file: no")
+partite.clear()
+r = asyncio.run(P.inoltra(app, c1, {"utente": {"id": 900}, "origine": "dashboard", "messaggio": {"rid": rid, "indice": 1}}))
+ok(r["errore"] is None and partite[-1][1] == 900, "dalla dashboard: a Luca, anche se la risposta era di un altro")
 cur.execute("DROP TABLE dashboard_coda, dashboard_bot")

@@ -338,6 +338,53 @@ async def scrivi_log(app, nome: str, richiesta: dict, risultato: dict, righe: li
         logger.warning("Ponte dashboard, riga sul canale log: %s", err)
 
 
+# ── v9.4.1 (Luca 23/12: «quando si genera un'immagine bisogna poterla inoltrare su Telegram nella propria chat, tipo
+#    una /player»): un'immagine o un file di una risposta già arrivata, mandato dal bot nella chat vera ──────────────
+def _uscita(c, rid: int, indice: int) -> tuple[dict | None, dict | None]:
+    with c.cursor() as cur:
+        cur.execute("SELECT utente, origine, uscite FROM dashboard_coda WHERE id = %s", (rid,))
+        r = cur.fetchone()
+    if not r:
+        return None, None
+    utente, origine, uscite = r
+    u = (uscite or [])[indice] if isinstance(uscite, list) and 0 <= indice < len(uscite or []) else None
+    return {"utente": utente or {}, "origine": origine}, u
+
+
+async def inoltra(app, c, richiesta: dict) -> dict:
+    """Il file dell'uscita `indice` della richiesta `rid` (messaggio della richiesta), nella chat privata di chi chiede:
+    dalla mini app solo le sue richieste; dalla dashboard (il Dev) tutte, e sempre nella chat del Dev."""
+    import base64
+    m = richiesta.get("messaggio") or {}
+    chi = int((richiesta.get("utente") or {}).get("id") or 0)
+    try:
+        riga, u = await asyncio.to_thread(_uscita, c, int(m.get("rid") or 0), int(m.get("indice") or 0))
+    except (TypeError, ValueError):
+        riga, u = None, None
+    if not riga or (richiesta.get("origine") == "miniapp"
+                    and (riga["origine"] != "miniapp" or int(riga["utente"].get("id") or 0) != chi)):
+        return {"uscite": [], "errore": "risposta non trovata"}
+    if not u or u.get("tipo") not in ("foto", "documento"):
+        return {"uscite": [], "errore": "lì non c'è un'immagine o un file"}
+    if not u.get("dati"):
+        return {"uscite": [], "errore": "il file è stato tolto dalla pulizia: rifai il comando"}
+    contenuto = base64.b64decode(u["dati"])
+    didascalia = (u.get("testo") or "")[:1024] or None
+    modo = "HTML" if u.get("html") and didascalia else None
+    try:
+        if u["tipo"] == "foto":
+            await app.bot.send_photo(chat_id=chi, photo=contenuto, caption=didascalia, parse_mode=modo)
+        else:
+            await app.bot.send_document(chat_id=chi, document=contenuto, filename=u.get("nome") or "file",
+                                        caption=didascalia, parse_mode=modo)
+    except Exception as e:
+        testo = str(e)
+        if "chat not found" in testo.lower() or "forbidden" in testo.lower() or "blocked" in testo.lower():
+            return {"uscite": [], "errore": "il bot non può scriverti: aprilo su Telegram e premi Avvia, poi riprova"}
+        return {"uscite": [], "errore": f"non mandata: {testo[:200]}"}
+    return {"uscite": [{"tipo": "messaggio", "testo": "📲 Mandata nella tua chat col bot", "html": False}], "errore": None}
+
+
 def all_avvio(c, nome: str, versione: str) -> None:
     """Le richieste rimaste a metà (il bot è caduto mentre le eseguiva): errore. Poi i comandi del bot."""
     with c.cursor() as cur:
@@ -395,7 +442,7 @@ def pulisci(c) -> dict:
         cur.execute("DELETE FROM dashboard_coda WHERE creata < NOW() - make_interval(days => %s)", (giorni_righe,))
         cancellate = cur.rowcount
         # le azioni (letture delle pagine) la dashboard le cancella da sola; quelle rimaste a metà dopo un'ora
-        cur.execute("DELETE FROM dashboard_coda WHERE tipo = 'azione' AND creata < NOW() - INTERVAL '1 hour'")
+        cur.execute("DELETE FROM dashboard_coda WHERE tipo IN ('azione', 'inoltra') AND creata < NOW() - INTERVAL '1 hour'")
         cancellate += cur.rowcount
         cur.execute(togli + " AND creata < NOW() - make_interval(days => %s)", (giorni_file,))
         tolti = cur.rowcount
@@ -506,6 +553,10 @@ async def _ciclo(app, nome: str, versione: str) -> None:
                     logger.info("Ponte dashboard, pulizia: %s", r)
                 await controlla_accessi(app, c, _dev.get(nome))
             richiesta = await asyncio.to_thread(scadi_e_prendi, c, nome)
+            if richiesta and richiesta.get("tipo") == "inoltra":
+                risultato = await inoltra(app, c, richiesta)
+                await asyncio.to_thread(chiudi, c, richiesta["id"], risultato)
+                continue
             if richiesta:
                 azione = richiesta.get("tipo") == "azione"
                 prima = None if azione else await asyncio.to_thread(ultimo_registro, c)

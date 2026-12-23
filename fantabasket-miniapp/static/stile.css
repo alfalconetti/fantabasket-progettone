@@ -68,3 +68,5 @@ span.av.l{width:64px;height:64px;font-size:18px}span.logo.l{width:56px;height:56
 .tag.b{background:#E0E7FF;color:#3730A3}
 span.av i,span.logo i{font-style:normal}
 .nm input::placeholder{color:#0003}
+.tg-in{display:block;width:100%;margin-top:8px;border:0;border-radius:10px;padding:9px;background:#E0F2FE;color:#075985;font:inherit;font-weight:700;cursor:pointer}
+.due{display:grid;grid-template-columns:1fr 1fr;gap:8px}.due .btn{margin-top:8px}

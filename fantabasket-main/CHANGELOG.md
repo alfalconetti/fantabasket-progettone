@@ -3007,3 +3007,22 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 - `/broadcast` tiene gli a capo del messaggio (prima arrivava tutto su una riga).
 - Il ponte della dashboard, se all'avvio non trova la coda, la riprova da capo (prima restava senza elenco dei comandi fino al riavvio).
 - 📣 Per i GM: la mini app «Quasi Fanta» ti dice cosa fare adesso (panchina, quintetto, trade da votare), a giornata in corso ti mostra il tuo live; la squadra con le foto, la scheda di ogni giocatore con tutti i comandi, la ricerca dei giocatori coi filtri, My Team con nome e colori.
+
+## v9.4.1 (2026-12-23)
+
+- **📲 Manda nella mia chat di Telegram** (Luca 23/12: «quando si genera un'immagine bisogna poterla inoltrare su Telegram nella propria chat, tipo una /player»): sotto ogni immagine e ogni file, nella mini app e nella dashboard («📲 Su Telegram»), il bot che l'ha prodotta la manda nella tua chat con lui; da lì la inoltri dove vuoi. Nuovo tipo `inoltra` della coda: dalla mini app solo le proprie risposte, dalla dashboard sempre nella chat del Dev (anche impersonando).
+- **Pick cliccabili**: dalla Squadra, la scheda della pick (storia, mettila in una trade, tutte le pick di quel giro, il tabellone del draft).
+- **Stagione: Playoff, Draft, Pick, Quasi Cup** (dalla Home): l'immagine del bot direttamente nella pagina (tabellone dei playoff, del draft, le pick della lega, la Cup) con le scorciatoie (scenari, conference, 2° giro, lottery e controllo per gli admin); a draft in corso «Scegli il tuo giocatore» (cerchi il nome, poi /scelgo).
+- 📣 Per i GM: nella mini app ogni immagine si manda con un tocco nella tua chat di Telegram, per inoltrarla; le pick si toccano; c'è la pagina dei playoff e del draft.
+
+- **Deploy senza password a ogni giro** (Luca 23/12): se il firewall della mini app è già installato e la prova da dentro la mini app dice che funziona, niente sudo; lo chiede solo se le regole mancano o lo script è nuovo.
+- **Deploy senza i NOTICE di PostgreSQL** («already exists, skipping»): le istruzioni SQL girano con `client_min_messages=warning`, restano avvisi ed errori.
+
+## v9.4.2 (2026-12-23)
+
+- **Mini app: «Chiudi» accanto a «Invia»** (Luca 23/12) sotto ogni risposta del bot (un'immagine, una scheda), oltre alla ✕ in alto.
+
+## v9.4.3 (2026-12-23)
+
+- **Il riavvio della mini app lo dice il suo bot** (Luca 23/12): a ogni deploy che riavvia la mini app, il bot «Quasi Fanta» scrive al Dev in privato «📱 Mini app vX avviata» (o che `/salute` non risponde). Il bot non ha un processo: il messaggio lo manda `deploy.sh`, col token da `secrets/bot_token_miniapp.txt` passato a curl da stdin. Serve aver premuto Avvia in chat con quel bot.
+

@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS dashboard_coda (
 );
 -- v9.1.0: «azione» = dati pronti per una funzione del bot (shared/ponte_dashboard.py, elenco chiuso per bot)
 ALTER TABLE dashboard_coda DROP CONSTRAINT IF EXISTS dashboard_coda_tipo_check;
-ALTER TABLE dashboard_coda ADD CONSTRAINT dashboard_coda_tipo_check CHECK (tipo IN ('comando', 'testo', 'bottone', 'azione'));
+ALTER TABLE dashboard_coda ADD CONSTRAINT dashboard_coda_tipo_check CHECK (tipo IN ('comando', 'testo', 'bottone', 'azione', 'inoltra'));
+-- v9.4.1: inoltra = un'immagine o un file già arrivato in una risposta, mandato dal bot nella chat vera di chi la chiede
 CREATE INDEX IF NOT EXISTS idx_dashboard_coda_attesa ON dashboard_coda (bot, id) WHERE stato = 'attesa';
 CREATE INDEX IF NOT EXISTS idx_dashboard_coda_creata ON dashboard_coda (creata DESC);
 

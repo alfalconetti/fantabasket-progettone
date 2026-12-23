@@ -204,6 +204,25 @@ async def api_esegui(request: Request):
     return {"id": r["id"]}
 
 
+@app.post("/api/inoltra")
+async def api_inoltra(request: Request):
+    """v9.4.1: un'immagine o un file di una risposta, nella chat del Dev col bot che l'ha prodotta (anche impersonando:
+    va sempre a te)."""
+    sessione(request)
+    d = await request.json()
+    try:
+        rid, indice = int(d.get("rid")), int(d.get("indice"))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "rid e indice")
+    r = q("SELECT bot FROM dashboard_coda WHERE id = %s", (rid,), one=True)
+    if not r:
+        raise HTTPException(404, "richiesta non trovata")
+    io = dev_id()
+    n = q("""INSERT INTO dashboard_coda (bot, da_id, utente, tipo, messaggio) VALUES (%s, %s, %s, 'inoltra', %s) RETURNING id""",
+          (r["bot"], io, json.dumps({"id": io, "nome": "Luca"}), json.dumps({"rid": rid, "indice": indice})), one=True)
+    return {"id": n["id"]}
+
+
 COLONNE_CODA = "id, creata, bot, utente, tipo, testo, data, stato, iniziata, finita, errore, file_tolti"
 ATTESA_AZIONE = 20            # secondi: oltre, l'azione si dà per persa (bot spento o occupato)
 
@@ -248,7 +267,7 @@ def api_richiesta(request: Request, rid: int):
 def api_cronologia(request: Request, prima: int | None = None, tutto: bool = False):
     s = sessione(request)
     a = chi_agisce(s)
-    filtri, params = ["tipo <> 'azione'"], []
+    filtri, params = ["tipo NOT IN ('azione', 'inoltra')"], []
     if s.get("impersona") and not tutto:
         filtri.append("(utente->>'id')::bigint = %s")
         params.append(a["id"])

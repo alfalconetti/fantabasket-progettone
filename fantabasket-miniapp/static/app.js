@@ -138,11 +138,14 @@ async function schermataHome() {
       ${[["⚔️ La partita", "louca", `/partita${arg}`, "punteggi e dettaglio"], ["🔮 Partita attesa", "louca", `/xpartita${arg}`, "xFP e probabilità"],
          ["🔴 Live", "louca", "/live", "la giornata in corso"], ["📊 Classifica", "louca", "/classifica", ""],
          ["📅 Calendario", "louca", `/calendario${arg}`, "le tue giornate"], ["🌙 La notte", "louca", "/notte", "le prestazioni"],
-         ["🏆 Quasi Cup", "main", "/quasi_cup", ""], ["🎲 Giochi", "giochi", "/giochi", "QF Games"]]
-        .map(([n, b, cmd, d]) => `<a data-bot="${b}" data-c="${E(cmd)}">${n}<small>${d}</small></a>`).join("")}</div>`;
+         ["🎲 Giochi", "giochi", "/giochi", "QF Games"]]
+        .map(([n, b, cmd, d]) => `<a data-bot="${b}" data-c="${E(cmd)}">${n}<small>${d}</small></a>`).join("")}
+      ${[["playoff", "🏆 Playoff", "tabellone e scenari"], ["draft", "🎯 Draft", l && l.fase === "offseason-draft" ? "in corso: scegli da qui" : "tabellone e lottery"],
+         ["pick", "🗂 Pick", "di tutta la lega"], ["cup", "🥇 Quasi Cup", "qualificazione e tabellone"]].map(([v, n, d]) => `<a data-st="${v}">${n}<small>${d}</small></a>`).join("")}</div>`;
   c.innerHTML = h;
   collegaChip(c);
   c.querySelectorAll("[data-vai]").forEach((x) => x.onclick = () => vai(x.dataset.vai));
+  c.querySelectorAll("[data-st]").forEach((x) => x.onclick = () => schermataStagione(x.dataset.st));
   if (inCorso) liveHome(live);
   if (admin()) homeAdmin();
 }
@@ -221,12 +224,13 @@ async function schermataSquadra() {
         ${S.io.squadra_id === S.team || admin() ? `<a id="my-team">⚙️ ${S.io.squadra_id === S.team ? "My Team" : "Nomi della squadra"}</a>` : ""}</div></div>
     ${["Guardie", "Ali", "Centri", "Senza ruolo"].filter((k) => gruppi[k]).map((k) => `<div class="sez">${k} · ${gruppi[k].length}</div><div class="card">${gruppi[k].map(riga).join("")}</div>`).join("")}
     ${a.diritti.length ? `<div class="sez">Diritti · ${a.diritti.length}</div><div class="card">${a.diritti.map((d) => `<div class="riga" data-d="${d.giocatore_id}">${foto(d)}<span style="flex:1"><b>${E(d.nome)}</b><br><span class="g">${d.anno_draft ? "draft " + d.anno_draft : ""}</span></span></div>`).join("")}</div>` : ""}
-    <div class="sez">Pick · ${a.pick.length}</div><div class="card">${a.pick.map((p) => `<div class="riga" style="cursor:default"><span>${p.anno} · ${p.round === 1 ? "1°" : "2°"} giro</span><span class="g">${p.orig === S.team ? "propria" : "da " + E(p.orig_nome)}${p.protezioni ? " · protetta" : ""}</span></div>`).join("") || '<span class="g">—</span>'}</div>`;
+    <div class="sez">Pick · ${a.pick.length}</div><div class="card">${a.pick.map((p) => `<div class="riga" data-pk="${p.pick_id}">${logo(p.orig, p.orig_nome, "logo s")}<span style="flex:1">${p.anno} · ${p.round === 1 ? "1°" : "2°"} giro</span><span class="g">${p.orig === S.team ? "propria" : "da " + E(p.orig_nome)}${p.protezioni ? " · protetta" : ""} ›</span></div>`).join("") || '<span class="g">—</span>'}</div>`;
   collegaChip(c);
   const mt = $("#my-team"); if (mt) mt.onclick = () => schermataMyTeam(S.team);
   c.querySelectorAll("[data-g]").forEach((el) => el.onclick = () => { const g = a.giocatori.find((x) => x.giocatore_id === +el.dataset.g);
     schedaGiocatore({ id: g.giocatore_id, nome: g.nome, espn_id: g.espn_id, nba: g.nba, ruolo: g.ruolo, media: g.fm, stato: g.stato, team_id: a.team_id,
                       contratto: `${g.importo}M × ${Math.max(0, g.anni_residui)}`, scambiabile: g.scambiabile }); });
+  c.querySelectorAll("[data-pk]").forEach((el) => el.onclick = () => schedaPick(a.pick.find((x) => x.pick_id === +el.dataset.pk), a.team_id));
   c.querySelectorAll("[data-d]").forEach((el) => el.onclick = () => { const d = a.diritti.find((x) => x.giocatore_id === +el.dataset.d);
     schedaGiocatore({ id: d.giocatore_id, nome: d.nome, espn_id: d.espn_id, nba: d.nba, team_id: a.team_id, diritti: true }); });
 }
@@ -284,6 +288,75 @@ function disegnaMyTeam() {
   const v = $("#mt-vera"); if (v) v.onclick = async () => { apriRisposta("Anteprima della palette", "main"); await sequenza("main", [...passiPalette(), { tipo: "bottone", data: "pal_anteprima" }]); };
   const sv = $("#mt-salva"); if (sv) sv.onclick = async () => { apriRisposta("Palette", "main"); const r = await sequenza("main", [...passiPalette(), { tipo: "bottone", data: "pal_salva" }]);
     if (r && r.stato === "fatta") { P.d = await az("main", "squadra.info", { team_id: P.team }).catch(() => P.d); P.colori = Object.fromEntries(P.d.colori.map((x) => [x.campo, x.scelto || ""])); } };
+}
+
+// ── la scheda di una pick (v9.4.1, Luca 23/12: «pick cliccabili») ────────────────────────────────────────────────
+function schedaPick(p, team) {
+  const giro = p.round === 1 ? "1°" : "2°", orig = p.orig_nome || nomeTeam(p.orig);
+  const voci = [["📜", "La sua storia", "main", `/pick ${orig} ${p.anno} ${p.round}`, null],
+    ["🔁", "In una trade", "", "trade", chiuso("build_trade")],
+    ["🗂", `Tutte le ${giro} giro ${p.anno}`, "main", `/pick_lega ${p.anno} ${p.round}`, null],
+    ["🎯", `Tabellone del draft ${p.anno}`, "main", `/draft ${p.anno} ${p.round}`, null],
+    ["👕", `Le pick di ${nomeTeam(team)}`, "main", `/pick ${nomeTeam(team)}`, null]];
+  apriFoglio(`Pick ${p.anno} · ${giro} giro`, `<div class="card"><div style="display:flex;gap:12px;align-items:center">${logo(p.orig, orig, "logo l")}<div>
+      <b style="font-size:16px">${p.anno} · ${giro} giro</b><br><span class="g">originaria di ${E(orig)} · ora di ${E(nomeTeam(team))}</span>
+      ${p.protezioni ? `<br><span class="wa" style="font-size:12.5px">🛡 ${E(typeof p.protezioni === "string" ? p.protezioni : JSON.stringify(p.protezioni))}</span>` : ""}</div></div></div>
+    <div class="griglia2">${voci.map(([i, n, , , m], k) => `<a class="az2 ${m ? "chiuso" : ""}" data-k="${k}">${i} ${E(n)}${m ? `<small>${E(m)}</small>` : ""}</a>`).join("")}</div>`);
+  $("#foglio-corpo").querySelectorAll("[data-k]").forEach((el) => el.onclick = () => { const [, n, b, cmd, m] = voci[+el.dataset.k];
+    if (m) { if (tg && tg.showAlert) tg.showAlert(m); return; }
+    if (cmd === "trade") { chiudiFoglio(); T.squadre = [...new Set([S.io.squadra_id || S.team, team])].filter(Boolean); T.asset = [{ tipo: "pick", pick_id: p.pick_id, da: team }]; T.dati = {}; return vai("mercato"); }
+    lancia(b, cmd, n); });
+}
+
+// ── Stagione: playoff, draft, pick, Quasi Cup (v9.4.1, Luca 23/12: «pannello playoff e draft»). L'immagine del bot
+//    direttamente nella pagina, sotto le cose da fare in quel momento ─────────────────────────────────────────────
+const ST = { vista: "playoff" };
+async function schermataStagione(vista) {
+  if (vista) ST.vista = vista;
+  const c = $("#corpo"), l = (await contesto().catch(() => null) || {}).lega || {}, draft = l.fase === "offseason-draft";
+  const viste = [["playoff", "🏆 Playoff"], ["draft", "🎯 Draft"], ["pick", "🗂 Pick"], ["cup", "🥇 Cup"]];
+  const anno = new Date().getMonth() >= 6 ? new Date().getFullYear() + 1 : new Date().getFullYear();
+  const pezzi = {
+    playoff: { cmd: ["louca", "/playoff"], chips: [["Scenari", "louca", "/scenari"], ["Conference", "louca", "/classifica_conference"], ["Classifica", "louca", "/classifica"],
+               ...(admin() ? [["Calendario playoff", "louca", "/calendario_playoff"]] : [])], nota: "Prima dei playoff: il tabellone se la stagione finisse oggi." },
+    draft: { cmd: ["main", "/draft"], chips: [["2° giro", "main", `/draft ${anno} 2`], ["Tutte le pick", "main", `/pick_lega ${anno}`], ["Le mie pick", "main", "/pick"],
+             ...(admin() ? [["Lottery", "main", "/lottery_stato"], ["Controllo cap", "main", "/draft_controllo"]] : [])],
+             nota: draft ? "Draft in corso: quando tocca a te, scegli da qui." : `Il tabellone del draft ${anno}.` },
+    pick: { cmd: ["main", "/pick_lega"], chips: [["1° giro " + anno, "main", `/pick_lega ${anno} 1`], ["2° giro " + anno, "main", `/pick_lega ${anno} 2`], ["Le mie", "main", "/pick"]], nota: "" },
+    cup: { cmd: ["main", "/quasi_cup"], chips: [["Giornata Q1", "louca", "/giornata Q1"], ["Giornata Q2", "louca", "/giornata Q2"]], nota: "" },
+  }[ST.vista];
+  c.innerHTML = `<a class="g" id="st-home" style="cursor:pointer;display:block;margin:0 2px 6px">← Home</a><div class="seg">${viste.map(([k, n]) => `<a data-v="${k}" class="${ST.vista === k ? "on" : ""}">${n}</a>`).join("")}</div>
+    ${ST.vista === "draft" && draft && S.io.squadra_id ? `<div class="cd urg"><div class="cdt"><b>🎯 Il draft è in corso</b></div><span class="g">Quando tocca a te scegli il giocatore: lo manda il bot con /scelgo.</span>
+      <button class="btn" id="scelgo">Scegli il tuo giocatore</button></div>` : ""}
+    ${pezzi.nota ? `<p class="g" style="margin:0 2px 6px">${E(pezzi.nota)}</p>` : ""}
+    <div class="chips" style="margin-bottom:8px">${pezzi.chips.map(([n, b, cmd]) => chip(n, b, cmd)).join("")}</div>
+    <div id="st-img"><p class="g">Chiedo l'immagine al bot…</p></div>`;
+  c.querySelectorAll(".seg a").forEach((a) => a.onclick = () => schermataStagione(a.dataset.v));
+  $("#st-home").onclick = () => vai("home");
+  collegaChip(c);
+  const sc = $("#scelgo"); if (sc) sc.onclick = () => scegliGiocatore("Chi scegli al draft?", (h) => lancia("main", `/scelgo ${h.nome}`, "Draft"));
+  incorpora($("#st-img"), ...pezzi.cmd);
+}
+
+// un comando del bot direttamente nella pagina (immagini e testo), col bottone per mandarlo nella chat di Telegram
+async function incorpora(box, bot, cmd) {
+  const vista = ST.vista;
+  try {
+    const { id } = await api("/api/esegui", { bot, tipo: "comando", testo: cmd });
+    for (let k = 0; k < 200; k++) {
+      const r = await api(`/api/richiesta/${id}`);
+      if (["fatta", "errore", "scaduta"].includes(r.stato)) {
+        if (!box.isConnected || vista !== ST.vista) return;
+        const salva = S.conv; S.conv = []; applica(r.uscite || [], id); const uscite = S.conv; S.conv = salva;
+        box.innerHTML = uscite.map((m, i) => `<div class="msg">${m.tipo === "foto" && m.dati ? `<img src="data:${m.mime || "image/png"};base64,${m.dati}" alt="">` : ""}${m.testo ? (m.html ? telegramHtml(m.testo) : E(m.testo)) : ""}
+          ${(m.tipo === "foto" || m.tipo === "documento") && m.dati ? `<button class="tg-in" data-in="${i}">📲 Manda nella mia chat di Telegram</button>` : ""}</div>`).join("")
+          + (r.errore ? `<div class="msg erroremsg">${E(r.errore)}</div>` : "") || '<p class="g">Niente da mostrare.</p>';
+        box.querySelectorAll("[data-in]").forEach((b) => b.onclick = () => suTelegram(uscite[+b.dataset.in], b));
+        return;
+      }
+      await new Promise((ok) => setTimeout(ok, 600));
+    }
+  } catch (e) { box.innerHTML = `<div class="msg erroremsg">${E(e.message)}</div>`; }
 }
 
 // ── la scheda di un giocatore: tutti i suoi comandi (v9.4.0); quelli da admin stanno in Gestione ──────────────────
@@ -691,7 +764,7 @@ async function schermataCronologia(testa) {
   c.querySelectorAll(".seg a").forEach((a) => a.onclick = () => { A.vista = a.dataset.v; schermataAltro(); });
   c.querySelectorAll("[data-id]").forEach((el) => el.onclick = async () => {
     const r = await api(`/api/richiesta/${el.dataset.id}`);
-    S.conv = []; S.bot_conv = r.bot; applica(r.uscite || []); if (r.errore) S.conv.push({ tipo: "erroremsg", testo: r.errore });
+    S.conv = []; S.bot_conv = r.bot; applica(r.uscite || [], r.id); if (r.errore) S.conv.push({ tipo: "erroremsg", testo: r.errore });
     apriFoglio(r.testo || "Risposta", `<div id="uscite"></div>`); disegna();
   });
 }
@@ -725,7 +798,7 @@ async function invia(richiesta) {
       const s = $("#stato");
       if (s) s.textContent = { attesa: "⏳ in coda…", in_corso: "⚙️ il bot sta lavorando…", fatta: "", errore: "", scaduta: "⌛ il bot non ha risposto" }[r.stato];
       if (["fatta", "errore", "scaduta"].includes(r.stato)) {
-        applica(r.uscite || []); if (r.errore) S.conv.push({ tipo: "erroremsg", testo: "Errore: " + r.errore });
+        applica(r.uscite || [], id); if (r.errore) S.conv.push({ tipo: "erroremsg", testo: "Errore: " + r.errore });
         disegna(); if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred(r.stato === "fatta" ? "success" : "error");
         return r;
       }
@@ -735,15 +808,35 @@ async function invia(richiesta) {
   return null;
 }
 
-function applica(uscite) {
-  for (const u of uscite) {
+function applica(uscite, rid) {
+  uscite.forEach((u, i) => {
+    const dove = rid ? { _rid: rid, _i: i } : {};          // v9.4.1: per mandarla nella chat di Telegram
     if (u.tipo === "modifica") {
       const m = S.conv.find((x) => x.id === u.id);
-      if (m) { if ("testo" in u) { m.testo = u.testo; m.html = u.html; } if (u.dati) { m.dati = u.dati; m.mime = u.mime; } m.tastiera = u.tastiera; }
-      else S.conv.push({ ...u, tipo: u.dati ? "foto" : "messaggio" });
+      if (m) { if ("testo" in u) { m.testo = u.testo; m.html = u.html; } if (u.dati) { m.dati = u.dati; m.mime = u.mime; Object.assign(m, dove); } m.tastiera = u.tastiera; }
+      else S.conv.push({ ...u, ...dove, tipo: u.dati ? "foto" : "messaggio" });
     } else if (u.tipo === "cancella") S.conv = S.conv.filter((x) => x.id !== u.id);
-    else if (u.tipo !== "altro") S.conv.push({ ...u });
-  }
+    else if (u.tipo !== "altro") S.conv.push({ ...u, ...dove });
+  });
+}
+// v9.4.1 (Luca 23/12: «poterla inoltrare su Telegram nella propria chat, tipo una /player»): il bot che l'ha fatta la
+// manda nella tua chat con lui; da lì la inoltri dove vuoi
+async function suTelegram(m, bottone) {
+  bottone.disabled = true; bottone.textContent = "⏳ La mando…";
+  try {
+    const { id } = await api("/api/inoltra", { rid: m._rid, indice: m._i });
+    for (let k = 0; k < 60; k++) {
+      const r = await api(`/api/richiesta/${id}`);
+      if (["fatta", "errore", "scaduta"].includes(r.stato)) {
+        bottone.textContent = r.stato === "fatta" ? "✅ Nella tua chat col bot" : "❌ " + (r.errore || r.stato);
+        if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred(r.stato === "fatta" ? "success" : "error");
+        if (r.stato !== "fatta") bottone.disabled = false;
+        return;
+      }
+      await new Promise((ok) => setTimeout(ok, 600));
+    }
+    bottone.textContent = "⌛ il bot non ha risposto"; bottone.disabled = false;
+  } catch (e) { bottone.textContent = "❌ " + e.message; bottone.disabled = false; }
 }
 
 function telegramHtml(testo) {
@@ -767,12 +860,16 @@ function disegna() {
     const testo = m.testo ? (m.html ? telegramHtml(m.testo) : E(m.testo)) : "";
     const tast = m.tastiera ? `<div class="tast">${m.tastiera.map((r) => `<div>${r.map((b) => b.url
       ? `<a href="${E(b.url)}" target="_blank" rel="noopener">${E(b.testo)} ↗</a>` : `<button data-i="${i}" data-d="${E(b.data || "")}">${E(b.testo)}</button>`).join("")}</div>`).join("")}</div>` : "";
-    return `<div class="msg ${m.tipo === "avviso" ? "avviso" : m.tipo === "erroremsg" ? "erroremsg" : ""}">${m.tipo === "avviso" ? "🔔 " : ""}${corpo}${testo}${tast}</div>`;
-  }).join("") + (S.conv.length ? `<input class="campo" id="risposta" placeholder="Rispondi al bot (quando lo chiede)"><button class="btn s" id="manda">Invia</button>` : "");
+    const inoltra = (m.tipo === "foto" || m.tipo === "documento") && m.dati && m._rid ? `<button class="tg-in" data-in="${i}">📲 Manda nella mia chat di Telegram</button>` : "";
+    return `<div class="msg ${m.tipo === "avviso" ? "avviso" : m.tipo === "erroremsg" ? "erroremsg" : ""}">${m.tipo === "avviso" ? "🔔 " : ""}${corpo}${testo}${tast}${inoltra}</div>`;
+  }).join("") + (S.conv.length ? `<input class="campo" id="risposta" placeholder="Rispondi al bot (quando lo chiede)">
+    <div class="due"><button class="btn s" id="manda">Invia</button><button class="btn s" id="chiudi-r">Chiudi</button></div>` : "");
   box.querySelectorAll(".tast button").forEach((b) => b.onclick = () => {
     const m = S.conv[+b.dataset.i];
     invia({ tipo: "bottone", data: b.dataset.d, messaggio: { id: m.id, testo: m.testo || "", tastiera: m.tastiera } });
   });
+  box.querySelectorAll("[data-in]").forEach((b) => b.onclick = () => suTelegram(S.conv[+b.dataset.in], b));
+  const cr = $("#chiudi-r"); if (cr) cr.onclick = chiudiFoglio;     // v9.4.2 (Luca 23/12): Chiudi accanto a Invia
   const manda = $("#manda");
   if (manda) manda.onclick = () => { const v = $("#risposta").value.trim(); if (v) invia({ tipo: "testo", testo: v }); };
 }

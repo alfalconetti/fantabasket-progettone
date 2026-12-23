@@ -160,7 +160,7 @@ async function segui(id) {
     if (r) {
       statoTool({ attesa: "⏳ in coda…", in_corso: "⚙️ il bot sta lavorando…", fatta: "✅ fatto", errore: "❌ errore", scaduta: "⌛ scaduta" }[r.stato]);
       if (["fatta", "errore", "scaduta"].includes(r.stato)) {
-        applica(r.uscite || []);
+        applica(r.uscite || [], id);
         if (r.errore) S.conv.push({ tipo: "erroremsg", testo: r.errore });
         disegnaConv(); cronologia();
         const btn = $("#esegui"); if (btn) btn.disabled = false;
@@ -172,17 +172,19 @@ async function segui(id) {
   }
 }
 
-function applica(uscite) {
-  for (const u of uscite) {
+// rid e indice di ogni uscita (v9.4.1): per mandarla su Telegram (/api/inoltra) serve sapere da quale risposta viene
+function applica(uscite, rid) {
+  uscite.forEach((u, i) => {
+    const dove = rid ? { _rid: rid, _i: i } : {};
     if (u.tipo === "modifica") {
       const m = S.conv.find((x) => x.id === u.id);
-      if (m) { if ("testo" in u) { m.testo = u.testo; m.html = u.html; } if (u.dati) { m.dati = u.dati; m.mime = u.mime; }
+      if (m) { if ("testo" in u) { m.testo = u.testo; m.html = u.html; } if (u.dati) { m.dati = u.dati; m.mime = u.mime; Object.assign(m, dove); }
                m.tastiera = u.tastiera; m.modificato = true; }
-      else S.conv.push({ ...u, tipo: u.dati ? "foto" : "messaggio", modificato: true });
+      else S.conv.push({ ...u, ...dove, tipo: u.dati ? "foto" : "messaggio", modificato: true });
     } else if (u.tipo === "cancella") {
       S.conv = S.conv.filter((x) => x.id !== u.id);
-    } else S.conv.push({ ...u });
-  }
+    } else S.conv.push({ ...u, ...dove });
+  });
 }
 
 function telegramHtml(testo) {
@@ -229,7 +231,20 @@ function avvisa(t) {
   setTimeout(() => n.remove(), 1800);
 }
 const conFile = (m) => (m.tipo === "foto" || m.tipo === "documento") && m.dati && !m.rimosso;
+// v9.4.1: il file nella tua chat col bot che l'ha prodotto, come se l'avessi chiesto su Telegram (anche impersonando)
+async function suTelegram(m) {
+  try {
+    const { id } = await api("/api/inoltra", { method: "POST", body: { rid: m._rid, indice: m._i } });
+    for (let k = 0; k < 60; k++) {
+      const r = await api(`/api/richiesta/${id}`);
+      if (["fatta", "errore", "scaduta"].includes(r.stato)) { avvisa(r.stato === "fatta" ? "📲 Mandata nella tua chat" : "❌ " + (r.errore || r.stato)); return; }
+      await new Promise((ok) => setTimeout(ok, 700));
+    }
+    avvisa("⌛ il bot non ha risposto");
+  } catch (e) { avvisa("❌ " + e.message); }
+}
 window.AZIONI_USCITA = [
+  { id: "telegram", etichetta: "📲 Su Telegram", quando: (m) => conFile(m) && !!m._rid, fa: suTelegram },
   { id: "scarica", etichetta: "⬇ Scarica", quando: conFile, fa: scarica },
   { id: "apri", etichetta: "↗ Apri", quando: (m) => conFile(m) && /^image\/|pdf$/.test(m.mime || (m.tipo === "foto" ? "image/png" : "")),
     fa: (m) => { const u = URL.createObjectURL(blobDi(m)); window.open(u, "_blank", "noopener"); setTimeout(() => URL.revokeObjectURL(u), 60000); } },
@@ -315,7 +330,7 @@ async function riapri(id) {
   if (S.pagina !== "strumenti") { S.pagina = "strumenti"; document.querySelectorAll(".mast a[data-pagina]").forEach((a) => a.classList.toggle("on", a.dataset.pagina === "strumenti")); }
   pannelloStrumenti(); formStrumento();
   if (r.tipo === "comando") $("#argomenti").value = (r.testo || "").split(/\s+/).slice(1).join(" ");
-  applica(r.uscite || []); if (r.errore) S.conv.push({ tipo: "erroremsg", testo: r.errore });
+  applica(r.uscite || [], id); if (r.errore) S.conv.push({ tipo: "erroremsg", testo: r.errore });
   disegnaConv(); cronologia();
   if (["attesa", "in_corso"].includes(r.stato)) segui(id);
 }

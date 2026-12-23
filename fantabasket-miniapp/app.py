@@ -246,6 +246,22 @@ async def api_esegui(request: Request):
     return {"id": _accoda(p, d["bot"], d.get("tipo", "comando"), d.get("testo"), d.get("data") or None, d.get("messaggio"))}
 
 
+@app.post("/api/inoltra")
+async def api_inoltra(request: Request):
+    """v9.4.1: un'immagine o un file di una sua risposta, nella sua chat col bot (lo fa il bot che l'ha prodotta)."""
+    p = persona(request)
+    d = await request.json()
+    try:
+        rid, indice = int(d.get("rid")), int(d.get("indice"))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "rid e indice")
+    r = q("""SELECT bot FROM dashboard_coda WHERE id = %s AND origine = 'miniapp' AND (utente->>'id')::bigint = %s""",
+          (rid, p["id"]), one=True)
+    if not r:
+        raise HTTPException(404, "richiesta non trovata")
+    return {"id": _accoda(p, r["bot"], "inoltra", messaggio={"rid": rid, "indice": indice})}
+
+
 @app.post("/api/richiesta/{rid}")
 def api_richiesta(request: Request, rid: int):
     p = persona(request)
@@ -260,7 +276,7 @@ def api_richiesta(request: Request, rid: int):
 def api_cronologia(request: Request):
     p = persona(request)
     return q("""SELECT id, creata, bot, tipo, testo, data, stato, errore FROM dashboard_coda
-                WHERE origine = 'miniapp' AND tipo <> 'azione' AND (utente->>'id')::bigint = %s
+                WHERE origine = 'miniapp' AND tipo NOT IN ('azione', 'inoltra') AND (utente->>'id')::bigint = %s
                 ORDER BY id DESC LIMIT 30""", (p["id"],))
 
 
