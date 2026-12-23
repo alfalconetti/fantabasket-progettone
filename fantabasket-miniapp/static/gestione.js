@@ -7,7 +7,7 @@ const G = { vista: "pannello" };
 async function schermataGestione() {
   const c = $("#corpo");
   const viste = [["pannello", "Pannello"], ["quintetti", "Quintetti"], ["yahoo", "Yahoo"], ["calcolo", "Calcolo"], ...(veste() === "dev" ? [["dev", "Dev"]] : [])];
-  const testa = `<div class="seg">${viste.map(([k, n]) => `<a data-v="${k}" class="${G.vista === k ? "on" : ""}">${n}</a>`).join("")}</div>
+  const testa = `<div class="seg seg-scorre">${viste.map(([k, n]) => `<a data-v="${k}" class="${G.vista === k ? "on" : ""}">${n}</a>`).join("")}</div>
     ${G.vista === "quintetti" || G.vista === "calcolo" ? `<div class="chips" style="margin-bottom:10px">${chip("🔄 Aggiorna punteggi", "louca", "/update")}${chip("📋 Stato", "ipa", "/stato")}${chip("📥 Tabellini", "louca", "/tabellini")}</div>` : ""}`;
   const collega = () => { c.querySelectorAll(".seg a").forEach((a) => a.onclick = () => { if (a.dataset.v !== G.vista) passo(); G.vista = a.dataset.v; schermataGestione(); }); collegaChip(c); };
   if (G.vista === "dev") return schermataDev(testa, collega);

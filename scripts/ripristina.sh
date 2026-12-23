@@ -284,7 +284,7 @@ if [ "$EMERGENZA" = 1 ]; then
     echo "  • avvisa i GM del cambio di bot"
     echo "  • quando torna il dev: /backup e giragli lo zip"
 fi
-[ "$MINIMO" = 1 ] && echo && echo "Gli altri servizi quando c'è tempo: docker compose up -d --build (il ripristino non va rifatto)"
+[ "$MINIMO" = 1 ] && echo && echo "Gli altri bot quando c'è tempo: docker compose up -d --build loucabot ipanchinari giochi klra bot-aste-beta (il ripristino non va rifatto; dashboard, mini app e quasifanta solo con Luca)"
 rm -rf "$PROVE"
 echo
 echo "Fatto. I file del backup restano in $R (cancellali quando hai finito)."

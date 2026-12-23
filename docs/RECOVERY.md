@@ -10,7 +10,7 @@ guida di emergenza del bot aste.
 - **Sezione 4**: emergenza quando il dev non è raggiungibile (admin): lo stesso comando con `--emergenza`.
 - **Sezione 6**: il minimo vitale, cioè cosa far ripartire per primo e cosa può aspettare (`--minimo`).
 
-> **Dashboard del Dev, dashboard in LAN e mini app «Quasi Fanta» non si ripristinano senza Luca** (v9.4.5, Luca 23/12).
+> **Dashboard del Dev, dashboard in LAN, mini app «Quasi Fanta» e il suo bot di manutenzione (`quasifanta`, v9.4.12) non si ripristinano senza Luca** (v9.4.5, Luca 23/12).
 > Dipendono da cose che stanno solo con lui: Tailscale (Funnel per la mini app, `serve` per la dashboard), il bot della
 > mini app su BotFather, il firewall della mini app sul server, il certificato installato sul suo telefono. I bot
 > funzionano benissimo senza: lo script di ripristino non le accende, e nessun comando di questa guida le richiede. Si
@@ -131,7 +131,7 @@ Cosa fa, in 7 passi (ognuno stampa la sezione qui sotto da seguire a mano se si 
 5. **Config e database**: mette da parte la config di prima (`config.prima_…`), ricrea il database, carica il dump
    (gli errori innocui li nasconde, gli altri li mostra e chiede se andare avanti), rifà gli utenti di klra e di QF
    Games, carica il database di klra; con un backup di prima della v8.7.0 mette il file delle aste nel volume.
-6. **Avvio**: i bot (mai NocoDB, dashboard del Dev, dashboard in LAN e mini app: quelle con Luca, sezione 7); con `--minimo` solo il minimo vitale.
+6. **Avvio**: i bot (mai NocoDB, dashboard del Dev, dashboard in LAN, mini app e `quasifanta`: quelle con Luca, sezione 7); con `--minimo` solo il minimo vitale.
 7. **Verifica**: aspetta che i container siano accesi, poi elenca le prove da fare su Telegram.
 
 Lo script si può rilanciare: ogni volta riparte dal backup.
@@ -174,6 +174,7 @@ senza a capo in più). Nomi esatti, come in `docker-compose.yml`:
 | `gas_router_token` | token interno tra bot main e gas-router | si può inventare (una stringa qualsiasi) |
 | `bot_main.env` | `HEALTHCHECK_URL=...` | healthchecks.io; può restare vuoto |
 | `pg_password_miniapp.txt`, `miniapp_chiave.txt` | mini app (utente PostgreSQL; chiave derivata dal token del bot principale) | li ricrea il deploy (la chiave a ogni deploy dal token) |
+| `pg_password_quasifanta.txt` | bot «Quasi Fanta» (utente PostgreSQL, v9.4.12) | la ricrea il deploy |
 | `pg_password_dashboard.txt`, `dashboard_password.txt` | dashboard di Luca (utente PostgreSQL e password per entrare) | li ricrea il deploy se mancano (la password nuova la stampa) |
 | `nocodb.env`, `pg_lettore_password.txt` | dashboard NocoDB | si rigenerano con `./scripts/setup_dashboard.sh` (crea anche gli utenti PostgreSQL `nocodb` e `lettore`); non servono ai bot |
 
@@ -364,18 +365,20 @@ spegnilo prima (`docker compose down`) o togli la rete.
 
 ---
 
-## 7. Dashboard del Dev e mini app: solo con Luca
+## 7. Dashboard del Dev, mini app e bot «Quasi Fanta»: solo con Luca
 
 Non fanno parte del ripristino (vedi in cima). Quando Luca c'è, dopo che i bot sono ripartiti:
 
 1. Il deploy di una versione (anche la stessa): ricrea i secrets che mancano (utenti PostgreSQL di dashboard e mini app,
    password della dashboard, chiave della mini app dal token di `secrets/bot_token_miniapp.txt`), il certificato della
    dashboard in LAN (`secrets/dashboard_lan/`, con un'autorità nuova se manca: va reinstallata sul telefono), la coda
-   (`fantabasket-dashboard/coda.sql`), il firewall della mini app (sudo), e accende `dashboard`, `dashboard-lan`, `miniapp`.
+   (`fantabasket-dashboard/coda.sql`), il firewall della mini app (sudo), e accende `dashboard`, `dashboard-lan`, `miniapp`
+   e `quasifanta` (v9.4.12, il bot di manutenzione della mini app: utente PostgreSQL suo, password in
+   `secrets/pg_password_quasifanta.txt` creata dal deploy, token in `secrets/bot_token_miniapp.txt`).
 2. Tailscale sul server nuovo: `sudo tailscale serve --bg --https=8443 http://localhost:8095` (dashboard) e
    `sudo tailscale funnel --bg --https=443 http://127.0.0.1:8096` (mini app). Se il nome del server cambia, cambia anche
    l'indirizzo: va aggiornato su BotFather (bot «Quasi Fanta» → Configure Mini App e Menu Button).
-3. Prova: la dashboard da `https://<ip>:8094` in LAN e dalla tailnet, la mini app da Telegram.
+3. Prova: la dashboard da `https://<ip>:8094` in LAN e dalla tailnet, la mini app da Telegram, `/stato` al bot «Quasi Fanta».
 
 Senza questi passi i bot vanno lo stesso: la coda della dashboard resta vuota e non dà fastidio a nessuno.
 

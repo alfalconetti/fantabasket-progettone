@@ -64,3 +64,31 @@ CREATE TABLE IF NOT EXISTS miniapp_accessi (
 );
 CREATE INDEX IF NOT EXISTS idx_miniapp_accessi_quando ON miniapp_accessi (quando DESC);
 
+
+-- v9.4.12 (Luca 23/12: «quel bot solo per me diventa un modo di fare piccola manutenzione»): il bot «Quasi Fanta»
+-- (fantabasket-quasifanta) parla con la mini app solo da qui, niente rete tra i due.
+--   miniapp_stato        una riga: quando è partita, l'ultimo battito (ogni 10 s), chi ha la mini app aperta adesso
+--   miniapp_manutenzione le richieste del bot (reboot): la mini app le vede al battito, segna «fatta» e si chiude da
+--                        sola; Docker la riaccende (restart: unless-stopped)
+--   miniapp_bloccati     gli indirizzi che la mini app rifiuta (/blocca, /sblocca), esito «bloccato» negli accessi
+CREATE TABLE IF NOT EXISTS miniapp_stato (
+    id       INT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    avviata  TIMESTAMPTZ,
+    visto    TIMESTAMPTZ,
+    dentro   JSONB
+);
+CREATE TABLE IF NOT EXISTS miniapp_manutenzione (
+    id       BIGSERIAL PRIMARY KEY,
+    tipo     TEXT NOT NULL CHECK (tipo IN ('reboot')),
+    chiesta  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    da       TEXT,
+    fatta    TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS miniapp_bloccati (
+    ip       TEXT PRIMARY KEY,
+    quando   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    nota     TEXT
+);
+ALTER TABLE miniapp_accessi DROP CONSTRAINT IF EXISTS miniapp_accessi_esito_check;
+ALTER TABLE miniapp_accessi ADD CONSTRAINT miniapp_accessi_esito_check
+    CHECK (esito IN ('ok', 'firma', 'fuori', 'limite', 'bloccato'));

@@ -22,6 +22,7 @@ import hmac
 import json
 import logging
 import os
+import signal
 import time
 from urllib.parse import parse_qsl
 
@@ -76,6 +77,12 @@ AZIONI = {
 }
 
 app = FastAPI(title="Quasi Fanta", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.on_event("startup")
+async def _avvio():                    # v9.4.12: il battito per il bot «Quasi Fanta»
+    if os.environ.get("MINIAPP_SENZA_BATTITO") != "1":
+        asyncio.get_running_loop().create_task(_ciclo_battito())
 _finestre: dict = collections.defaultdict(collections.deque)
 
 
@@ -192,10 +199,55 @@ def da_sessione(t: str) -> int | None:
     return None
 
 
+# ── v9.4.12: manutenzione col bot «Quasi Fanta» (fantabasket-quasifanta), solo attraverso il database ─────────────
+# Ogni BATTITO secondi: l'ora in miniapp_stato (il bot sa se la mini app è viva) con chi l'ha usata negli ultimi
+# DENTRO_MIN minuti; le richieste del bot (reboot: segna «fatta», poi si chiude da sola e Docker la riaccende); la lista
+# degli indirizzi bloccati, che persona() rifiuta prima di tutto (esito «bloccato» negli accessi).
+BATTITO = 10
+DENTRO_MIN = 10
+_dentro: dict = {}                 # id → {nome, ultimo}
+_bloccati: set = set()
+
+
+def battito() -> bool:
+    """Un giro: battito, chi è dentro, bloccati, richieste. True se c'è da chiudersi (reboot). Non solleva."""
+    try:
+        ora_ = time.time()
+        for k in [k for k, v in _dentro.items() if ora_ - v["ultimo"] > DENTRO_MIN * 60]:
+            _dentro.pop(k, None)
+        dentro = [{"id": k, "nome": v["nome"], "fa": int(ora_ - v["ultimo"])} for k, v in sorted(_dentro.items(), key=lambda x: -x[1]["ultimo"])]
+        q("""INSERT INTO miniapp_stato (id, visto, dentro) VALUES (1, NOW(), %s)
+             ON CONFLICT (id) DO UPDATE SET visto = NOW(), dentro = EXCLUDED.dentro""", (json.dumps(dentro, ensure_ascii=False),))
+        _bloccati.clear(); _bloccati.update(r["ip"] for r in q("SELECT ip FROM miniapp_bloccati") or [])
+        r = q("""UPDATE miniapp_manutenzione SET fatta = NOW() WHERE id = (SELECT id FROM miniapp_manutenzione
+                  WHERE fatta IS NULL AND tipo = 'reboot' ORDER BY id LIMIT 1) RETURNING id""", one=True)
+        return bool(r)
+    except Exception as e:
+        logger.warning("Battito: %s", e)
+        return False
+
+
+async def _ciclo_battito():
+    try:
+        await asyncio.to_thread(lambda: q("""INSERT INTO miniapp_stato (id, avviata, visto) VALUES (1, NOW(), NOW())
+                                             ON CONFLICT (id) DO UPDATE SET avviata = NOW(), visto = NOW()"""))
+    except Exception as e:
+        logger.warning("Avvio non segnato: %s", e)
+    while True:
+        if await asyncio.to_thread(battito):
+            logger.info("Reboot chiesto dal bot Quasi Fanta: mi chiudo, Docker mi riaccende")
+            os.kill(os.getpid(), signal.SIGTERM)
+            return
+        await asyncio.sleep(BATTITO)
+
+
 def persona(request: Request) -> dict:
     """Chi chiama: firma di Telegram verificata (o il gettone di sessione) e persona della lega, se no 401/403 (e una
     riga negli accessi)."""
     ip = indirizzo(request)
+    if ip in _bloccati:                # v9.4.12: /blocca del bot «Quasi Fanta»
+        segna_accesso(ip, "bloccato", request)
+        raise HTTPException(403, "accesso bloccato")
     try:
         uid_s = da_sessione(request.headers.get("x-sessione", "")) if request.headers.get("x-sessione") else None
         u = {"id": uid_s} if uid_s else verifica(request.headers.get("x-init-data", ""), _chiave())
@@ -216,6 +268,7 @@ def persona(request: Request) -> dict:
         raise HTTPException(429, "troppe richieste, aspetta un minuto")
     request.state.ip = ip
     nome = " ".join(x for x in (u.get("first_name"), u.get("last_name")) if x) or p["nome"]
+    _dentro[p["id"]] = {"nome": (_dentro.get(p["id"], {}).get("nome") if not u.get("first_name") else nome) or p.get("nome"), "ultimo": time.time()}
     return {**p, "nome_telegram": nome, "username": u.get("username")}
 
 

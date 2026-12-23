@@ -293,7 +293,7 @@ function disegna() {
 }
 
 // il pannello da sinistra (v9.4.5): scorciatoie, tutti i comandi e la cronologia
-function apriCassetto(completo) { A.completo = completo === true; $("#cassetto").hidden = false; schermataAltro(); aggiornaIndietro(); }
+function apriCassetto() { $("#cassetto").hidden = false; schermataAltro(); aggiornaIndietro(); }
 function chiudiCassetto() { $("#cassetto").hidden = true; aggiornaIndietro(); }
 
 function apriFoglio(titolo, html) {

@@ -298,6 +298,33 @@ services:
     cap_drop:
       - ALL
 
+  # v9.4.12 (Luca 23/12): il bot «Quasi Fanta» (quello da cui si apre la mini app) per la manutenzione del Dev: /reboot,
+  # /stato, /accessi, /dentro, /blocca. Parla con la mini app solo attraverso il database (utente quasifanta,
+  # fantabasket-quasifanta/setup_db.sql); niente socket di Docker. Come dashboard e mini app: si riaccende solo con Luca
+  quasifanta:
+    build: ./fantabasket-quasifanta
+    restart: unless-stopped
+    mem_limit: 128m
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      BOT_TOKEN_FILE: /run/secrets/bot_token_miniapp
+      GLOBALS_PATH: /config/globals.json
+      DATABASE_URL: postgresql://quasifanta@postgres/fantabasket
+      PG_PASSWORD_FILE: /run/secrets/pg_password_quasifanta
+    secrets:
+      - bot_token_miniapp
+      - pg_password_quasifanta
+    volumes:
+      - ./config/globals.json:/config/globals.json:ro
+      - ./shared:/app/shared:ro
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
 secrets:
   bot_token_aste_beta:
     file: ./secrets/bot_token_aste_beta.txt
@@ -321,6 +348,10 @@ secrets:
     file: ./secrets/pg_password_dashboard.txt
   dashboard_password:
     file: ./secrets/dashboard_password.txt
+  bot_token_miniapp:                                # v9.4.12: il token del bot «Quasi Fanta» (da BotFather, a mano)
+    file: ./secrets/bot_token_miniapp.txt
+  pg_password_quasifanta:                           # v9.4.12: la crea deploy.sh se manca
+    file: ./secrets/pg_password_quasifanta.txt
   pg_password_miniapp:                              # v9.2.0: la crea deploy.sh se manca
     file: ./secrets/pg_password_miniapp.txt
   miniapp_chiave:                                   # v9.2.0: la rifà deploy.sh a ogni rilascio dal token del bot principale

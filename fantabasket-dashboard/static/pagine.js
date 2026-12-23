@@ -416,7 +416,7 @@ window.paginaAccessi = async function () {
   let d;
   try { d = await api("/api/accessi?giorni=14"); } catch (e) { c.innerHTML = `<p class="errore">${E(e.message)}</p>`; return; }
   const ora = (x) => new Date(x).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-  const ESITO = { ok: "✅ entrato", firma: "⛔ senza firma", fuori: "🚫 fuori lega", limite: "⏱ oltre i limiti" };
+  const ESITO = { ok: "✅ entrato", firma: "⛔ senza firma", fuori: "🚫 fuori lega", limite: "⏱ oltre i limiti", bloccato: "🧱 bloccato" };
   const rif = d.giorni.reduce((n, g) => n + g.firma + g.fuori + g.limite, 0);
   c.innerHTML = `<div class="ph">Accessi alla mini app <span>ultimi 14 giorni · ${rif} respinti</span></div>
     <div class="larga" style="padding:0 12px 12px">

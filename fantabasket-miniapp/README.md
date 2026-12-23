@@ -9,13 +9,20 @@ principale, v9.2.0.
 - Foto dei giocatori e loghi: `config/foto` e `config/loghi` montate in sola lettura (`/dati/foto`, `/dati/loghi`); `/img/{giocatore|squadra|nba}/{nome}?t=GETTONE`, col gettone firmato che dà `/api/io` (6 ore), solo nomi di file controllati.
 - Accessi: ogni apertura e ogni rifiuto in `miniapp_accessi` (la mini app la scrive soltanto); pagina **Accessi** nella dashboard; avviso al Dev in privato oltre 30 rifiuti in un'ora, riassunto di ieri ogni mattina alle 9 (dal bot principale). L'indirizzo è l'ultimo valore di X-Forwarded-For.
 
+## Manutenzione col bot «Quasi Fanta» (v9.4.12)
+
+`app.py`, `_ciclo_battito`: ogni 10 secondi `battito()` scrive `miniapp_stato` (ora e chi è dentro negli ultimi 10 minuti),
+rilegge `miniapp_bloccati` (che `persona()` rifiuta per primi, esito «bloccato») e prende le richieste in
+`miniapp_manutenzione`: al `reboot` la segna fatta e si manda SIGTERM, Docker la riaccende. I comandi sono nel bot
+(`fantabasket-quasifanta/README.md`). Per le prove: `MINIAPP_SENZA_BATTITO=1` spegne il ciclo.
+
 ## Indietro (v9.4.10)
 
 `core.js`: `passo()` mette in `S.storia` la schermata di adesso (scheda, squadra, scheda di Lega e di Gestione) prima di cambiarla; `indietro()` (tasto di Telegram, cioè anche quello del telefono, e ‹ in alto) chiude prima lente, foglio e pannello, poi torna indietro. `aggiornaIndietro()` mostra il tasto di Telegram solo se c'è dove tornare: se no il telefono chiude la mini app.
 
 ## Lega, ricerca e aiuto (v9.4.9)
 
-In basso **Lega** al posto di Giocatori (`lega.js`): classifica di tutta la lega dall'azione `lega.classifica` di loucabot (tocchi una squadra e si apre in Squadra; agli ospiti solo da vedere), Playoff, Draft, Pick e Cup (`stagione.js`, dentro Lega), Altro (le altre classifiche, tutti i comandi e la cronologia, che si aprono nel pannello da sinistra). In alto **🔎** (la ricerca dei giocatori, anche da Mercato) e **?** (l'aiuto della scheda dove sei, poi «Tutto l'aiuto»). Le tre barre: solo My Team e «Tu e l'aspetto».
+In basso **Lega** al posto di Giocatori (`lega.js`): classifica di tutta la lega dall'azione `lega.classifica` di loucabot (tocchi una squadra e si apre in Squadra; agli ospiti solo da vedere), Playoff, Draft, Pick e Cup (`stagione.js`, dentro Lega), Altro (le altre classifiche). In alto **🔎** (la ricerca dei giocatori, anche da Mercato) e **?** (l'aiuto della scheda dove sei, poi «Tutto l'aiuto»). Le tre barre: My Team, «Tu e l'aspetto» e sotto tutti i comandi e la cronologia (v9.4.12).
 
 ## Controllo veloce su Yahoo (v9.4.8)
 

@@ -31,3 +31,7 @@ GRANT USAGE ON SEQUENCE dashboard_coda_id_seq TO miniapp;
 -- v9.4.0: gli accessi (per il Dev): la mini app li scrive e basta, non li rilegge
 GRANT INSERT ON miniapp_accessi TO miniapp;
 GRANT USAGE ON SEQUENCE miniapp_accessi_id_seq TO miniapp;
+-- v9.4.12: il battito e chi è dentro (miniapp_stato), le richieste del bot «Quasi Fanta» (reboot) e gli indirizzi bloccati
+GRANT SELECT, INSERT, UPDATE ON miniapp_stato TO miniapp;
+GRANT SELECT, UPDATE ON miniapp_manutenzione TO miniapp;
+GRANT SELECT ON miniapp_bloccati TO miniapp;

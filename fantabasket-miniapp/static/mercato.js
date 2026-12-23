@@ -11,7 +11,11 @@ async function schermataMercato() {
   const altre = S.squadre.filter((x) => !T.squadre.includes(x.id));
   if (T.squadre.length < 2 || !T.pronta) {
     // v9.4.9 (Luca 23/12): la ricerca dei giocatori anche qui
-    c.innerHTML = `<a class="cerca" id="m-cerca" style="display:block;cursor:pointer;color:var(--grigio)">🔍 Cerca un giocatore (FA, firmati, filtri)…</a><div class="card"><h3>Nuova trade · fino a ${MAX_SQUADRE_TRADE} squadre</h3>
+    // v9.4.12 (Luca 23/12: «attivazione diritti va messa in mercato»): le altre mosse di mercato della tua squadra
+    const mosse = S.io.squadra_id ? [["📜 Attiva diritti", "/attiva_diritti"], ["✂️ Taglia", "/taglia"], ["📝 10-day", "/firma_10day"], ["🏥 DPE", "/dpe"]] : [];   // le mie trade e le bozze sono già sotto
+    c.innerHTML = `<a class="cerca" id="m-cerca" style="display:block;cursor:pointer;color:var(--grigio)">🔍 Cerca un giocatore (FA, firmati, filtri)…</a>
+      ${mosse.length ? `<div class="griglia2" style="margin-bottom:10px">${mosse.map(([n, cmd]) => { const m = chiuso(cmd.slice(1));
+        return `<a class="az2 ${m ? "chiuso" : ""}" data-mossa="${cmd}" data-n="${E(n)}">${n}${m ? `<small>${E(m)}</small>` : ""}</a>`; }).join("")}</div>` : ""}<div class="card"><h3>Nuova trade · fino a ${MAX_SQUADRE_TRADE} squadre</h3>
       ${T.squadre.map((x, i) => `<div class="riga" style="cursor:default"><span class="mini">${logo(x, nomeTeam(x), "logo s")}<b>${E(nomeTeam(x))}</b></span>${i === 0 && S.io.squadra_id && veste() === "gm" ? '<span class="g">tu</span>' : `<a data-togli="${i}" class="g">✕</a>`}</div>`).join("")}
       ${T.squadre.length < MAX_SQUADRE_TRADE ? `<select class="campo" id="t-b"><option value="">＋ ${T.squadre.length ? "aggiungi una squadra" : "prima squadra"}…</option>${altre.map((x) => `<option value="${x.id}">${E(x.nome)}</option>`).join("")}</select>` : ""}
       <button class="btn" id="t-via" ${T.squadre.length >= 2 ? "" : "disabled"}>${T.squadre.length >= 2 ? `Scegli gli asset (${T.squadre.length} squadre)` : "Servono almeno 2 squadre"}</button></div>
@@ -21,6 +25,10 @@ async function schermataMercato() {
     c.querySelectorAll("[data-togli]").forEach((x) => x.onclick = () => { const t = T.squadre.splice(+x.dataset.togli, 1)[0]; T.asset = T.asset.filter((a) => a.da !== t && a.a !== t); schermataMercato(); });
     $("#t-via").onclick = () => { if (T.squadre.length >= 2) { T.pronta = true; schermataMercato(); } };
     $("#m-cerca").onclick = () => vai("giocatori");
+    c.querySelectorAll("[data-mossa]").forEach((a) => a.onclick = () => {
+      const m = chiuso(a.dataset.mossa.slice(1)); if (m) { try { tg.showAlert(m); } catch (e) { /* fuori da Telegram */ } return; }
+      lancia("main", a.dataset.mossa, a.dataset.n);
+    });
     return;
   }
   caricando();

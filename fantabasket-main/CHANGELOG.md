@@ -3091,3 +3091,13 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 ## v9.4.11 (2026-12-23)
 
 - **Immagini: il doppio tocco non si incanta più** (Luca 23/12: «doppio tap sulle immagini la bugga»), in mini app e dashboard: sul telefono il browser mandava anche un doppio clic dopo il doppio tocco, che rifaceva lo zoom al contrario; il secondo tocco del doppio tocco che apre l'immagine non la ingrandisce più per sbaglio; i limiti dello spostamento si calcolano sulla misura vera dell'immagine; sull'immagine nella pagina il doppio tocco non ingrandisce più tutta la pagina.
+
+## v9.4.12 (2026-12-23)
+
+- **Il bot «Quasi Fanta» diventa la manutenzione del Dev** (Luca 23/12: «quel bot solo per me diventa un modo di fare piccola manutenzione, come anche monitorare accessi»): servizio nuovo `quasifanta` (Quasi Fanta v1, `fantabasket-quasifanta/`). `/reboot` riavvia la mini app e dice quando è ripartita; `/stato`, `/accessi [giorni]`, `/dentro`, `/blocca IP` · `/sblocca IP` · `/bloccati`. Agli altri risponde solo col bottone della mini app.
+- **Gli avvisi degli accessi alla mini app e il riassunto delle 9 li manda lui**, non più il bot principale; in più avvisa se la mini app smette di battere per 3 minuti, e quando riparte.
+- **Mini app**: ogni 10 secondi un battito nel database (con chi è dentro), le richieste del bot (al reboot si chiude da sola, Docker la riaccende) e gli indirizzi bloccati (rifiutati con «bloccato» negli accessi; anche nella pagina Accessi della dashboard). Bot e mini app non si parlano in rete, e il bot non ha il socket di Docker.
+- Deploy: crea `secrets/pg_password_quasifanta.txt` e l'utente PostgreSQL `quasifanta` (non legge le tabelle della lega né i testi della coda). RECOVERY: `quasifanta` solo con Luca, come dashboard e mini app.
+- **Mini app, tre barre** (Luca 23/12: «tutti i comandi li volevo a sinistra sotto quelle due cose»): sotto My Team e «Tu e l'aspetto» di nuovo tutti i comandi e la cronologia (in Lega → Altro restano le altre classifiche). In Gestione le schede scorrono di lato (con Yahoo erano cinque).
+- **Mini app, Mercato: le mosse della tua squadra** (Luca 23/12: «attivazione diritti va messa in mercato»): sopra la trade 📜 Attiva diritti, ✂️ Taglia, 📝 10-day, 🏥 DPE (quelle chiuse nella fase lo dicono; le tue trade e le bozze restano sotto).
+- 📣 Per i GM: nella mini app, in Mercato trovi anche attiva diritti, taglio, 10-day e DPE; nelle tre barre in alto a sinistra di nuovo tutti i comandi.

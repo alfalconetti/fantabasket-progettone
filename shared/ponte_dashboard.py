@@ -493,11 +493,12 @@ def accessi_ieri(c) -> dict:
         return {"esiti": r, "chi": cur.fetchall()}
 
 
-ESITI = {"firma": "senza firma di Telegram", "fuori": "fuori dalla lega", "limite": "oltre i limiti"}
+ESITI = {"firma": "senza firma di Telegram", "fuori": "fuori dalla lega", "limite": "oltre i limiti", "bloccato": "bloccati (/blocca)"}
 
 
 async def controlla_accessi(app, c, dev) -> None:
-    """Ogni ora (bot principale): troppi rifiuti nell'ultima ora → avviso al Dev; alle 9 il riassunto di ieri. Non solleva."""
+    """Ogni 10 minuti dal bot «Quasi Fanta» (v9.4.12; prima ogni ora dal principale): troppi rifiuti nell'ultima ora →
+    avviso al Dev (una volta per ora); alle 9 il riassunto di ieri. Non solleva."""
     from datetime import datetime
     from html import escape as e
     from zoneinfo import ZoneInfo
@@ -513,7 +514,7 @@ async def controlla_accessi(app, c, dev) -> None:
             righe = [f"🚨 <b>Mini app: {rifiuti} accessi rifiutati nell'ultima ora</b>"]
             righe += [f"• {ESITI.get(k, k)}: {n} da {ip} indirizzi" for k, (n, ip) in a["esiti"].items() if k != "ok"]
             righe += ["Indirizzi: " + ", ".join(f"<code>{e(str(ip))}</code> ({n})" for ip, n in a["peggiori"])]
-            righe += ["Per spegnerla: <code>sudo tailscale funnel --https=443 off</code> · dettagli nella dashboard, Accessi"]
+            righe += ["/blocca IP per rifiutare un indirizzo · /accessi per i dettagli · per spegnerla: <code>sudo tailscale funnel --https=443 off</code>"]
             await app.bot.send_message(chat_id=dev_id, text="\n".join(righe), parse_mode="HTML")
         if adesso.hour >= ORA_RIASSUNTO and _accessi["riassunto"] != adesso.date():
             _accessi["riassunto"] = adesso.date()
@@ -524,7 +525,7 @@ async def controlla_accessi(app, c, dev) -> None:
             righe = [f"📱 <b>Mini app, ieri</b>: {ok_[2]} persone, {ok_[0]} aperture"]
             if r["chi"]:
                 righe.append(", ".join(f"{e(str(n or '?'))} ({k})" for n, k in r["chi"]))
-            for k in ("firma", "fuori", "limite"):
+            for k in ("firma", "fuori", "limite", "bloccato"):
                 if k in r["esiti"]:
                     n, ip, _u = r["esiti"][k]
                     righe.append(f"⚠️ {ESITI[k]}: {n} da {ip} indirizzi")
@@ -551,7 +552,7 @@ async def _ciclo(app, nome: str, versione: str) -> None:
                 r = await asyncio.to_thread(pulisci, c)
                 if any(r.values()):
                     logger.info("Ponte dashboard, pulizia: %s", r)
-                await controlla_accessi(app, c, _dev.get(nome))
+                # v9.4.12: gli avvisi degli accessi li manda il bot «Quasi Fanta» (fantabasket-quasifanta), non più il principale
             richiesta = await asyncio.to_thread(scadi_e_prendi, c, nome)
             if richiesta and richiesta.get("tipo") == "inoltra":
                 risultato = await inoltra(app, c, richiesta)

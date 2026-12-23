@@ -3,9 +3,10 @@
 // condividono le variabili globali: core.js per primo, avvio.js per ultimo)
 
 // ── Altro: tutti i comandi (l'1 a 1 coi bot) e la cronologia ─────────────────────────────────────────────────────
-const A = { vista: "comandi", filtro: "", completo: false };
-// v9.4.9 (Luca 23/12): nelle tre barre solo My Team e «Tu e l'aspetto» (l'aiuto è il ? in alto); Playoff, Draft, Pick, Cup sono in Lega, e
-// da Lega → Altro si aprono qui tutti i comandi e la cronologia (A.completo)
+const A = { vista: "comandi", filtro: "" };
+// v9.4.9 (Luca 23/12): nelle tre barre My Team e «Tu e l'aspetto» (l'aiuto è il ? in alto; Playoff, Draft, Pick, Cup sono
+// in Lega); v9.4.12 (Luca 23/12: «tutti i comandi li volevo a sinistra sotto quelle due cose»): sotto, tutti i comandi
+// e la cronologia
 function schermataAltro() {
   const c = $("#cassetto-corpo");
   const vai2 = (f) => () => { chiudiCassetto(); f(); };
@@ -13,12 +14,7 @@ function schermataAltro() {
     ["🎨 Tu e l'aspetto", "Veste da cui agisci e colore della mini app", sceltaVeste]];
   const azioniSc = voci.map((v) => v[2]);
   const menu = `<div class="card">${voci.map(([n, sotto], i) => `<div class="riga" data-sc="${i}"><span><b>${n}</b><br><span class="g">${sotto}</span></span><span class="g">›</span></div>`).join("")}</div>`;
-  if (!A.completo) {
-    c.innerHTML = menu + (S.io.ruolo === "ospite" ? "" : `<p class="g" style="margin:8px 4px">Playoff, draft, pick, Cup, classifiche, tutti i comandi e la cronologia sono in 🏆 Lega.</p>`);
-    c.querySelectorAll("[data-sc]").forEach((a) => a.onclick = vai2(azioniSc[+a.dataset.sc]));
-    return;
-  }
-  const testa = `<div class="seg"><a data-v="comandi" class="${A.vista === "comandi" ? "on" : ""}">Tutti i comandi</a><a data-v="cronologia" class="${A.vista === "cronologia" ? "on" : ""}">Cronologia</a></div>`;
+  const testa = menu + `<div class="seg"><a data-v="comandi" class="${A.vista === "comandi" ? "on" : ""}">Tutti i comandi</a><a data-v="cronologia" class="${A.vista === "cronologia" ? "on" : ""}">Cronologia</a></div>`;
   if (A.vista === "cronologia") return schermataCronologia(testa, azioniSc);
   const tot = S.bot.reduce((n, b) => n + b.comandi.length, 0), f = A.filtro.toLowerCase().replace(/^\//, "");
   c.innerHTML = testa + `<input class="cerca" id="cerca" placeholder="🔍 Cerca tra ${tot} comandi…" value="${E(A.filtro)}">` + S.bot.map((b) => {
