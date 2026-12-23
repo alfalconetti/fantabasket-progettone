@@ -37,3 +37,6 @@ SELECT format('GRANT SELECT, UPDATE ON dashboard_coda TO %I', r) FROM unnest(ARR
  WHERE EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) \gexec
 SELECT format('GRANT SELECT, INSERT, UPDATE ON dashboard_bot TO %I', r) FROM unnest(ARRAY['klra', 'giochi']) r
  WHERE EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) \gexec
+-- v9.4.14: l'id del bot della mini app (per ricontrollare la firma di Telegram), in sola lettura
+SELECT format('GRANT SELECT ON dashboard_config TO %I', r) FROM unnest(ARRAY['klra', 'giochi', 'dashboard']) r
+ WHERE EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) \gexec

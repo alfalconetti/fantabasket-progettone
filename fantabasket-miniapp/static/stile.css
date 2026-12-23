@@ -109,3 +109,4 @@ header #chi b{color:var(--acc)}
 .lpe.t-esce{color:var(--grigio);text-decoration:line-through}.lpe.t-entra,.lpe[class*="t-S"]{color:#15803D}
 .lp-panca{display:block;text-align:center;padding:8px;margin-top:4px;border-radius:10px;background:var(--bg);font-size:13px;cursor:pointer}
 .inf{font-size:10px;padding:1px 5px;border-radius:6px;background:#FEF3C7;color:#92400E}.inf.out{background:#FEE2E2;color:#991B1B}
+.lp-sq{cursor:pointer;color:inherit;text-decoration:none}.lpr.testa .lp-sq{color:var(--acc);font-weight:800}

@@ -230,11 +230,48 @@ def scadi_e_prendi(c, nome: str) -> dict | None:
         cur.execute("""UPDATE dashboard_coda SET stato = 'in_corso', iniziata = NOW()
                         WHERE id = (SELECT id FROM dashboard_coda WHERE bot = %s AND stato = 'attesa'
                                      ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1)
-                    RETURNING id, utente, tipo, testo, data, messaggio, origine""", (nome,))
+                    RETURNING id, utente, tipo, testo, data, messaggio, origine, firma""", (nome,))
         r = cur.fetchone()
     if not r:
         return None
-    return {"id": r[0], "utente": r[1], "tipo": r[2], "testo": r[3], "data": r[4], "messaggio": r[5], "origine": r[6]}
+    return {"id": r[0], "utente": r[1], "tipo": r[2], "testo": r[3], "data": r[4], "messaggio": r[5], "origine": r[6], "firma": r[7]}
+
+
+# ── v9.4.14: la firma di Telegram delle richieste della mini app (shared/firma_telegram.py) ──────────────────────────
+_bot_mini = {"t": 0.0, "id": None}
+
+
+def bot_miniapp(c) -> str | None:
+    """L'id del bot della mini app (dashboard_config, lo scrive il deploy dal token), riletto ogni 5 minuti."""
+    if time.monotonic() - _bot_mini["t"] > 300 or not _bot_mini["id"]:
+        try:
+            with c.cursor() as cur:
+                cur.execute("SELECT valore FROM dashboard_config WHERE chiave = 'miniapp_bot_id'")
+                r = cur.fetchone()
+            _bot_mini.update(t=time.monotonic(), id=(r[0] if r else None))
+        except psycopg2.Error as e:
+            logger.info("Ponte dashboard: id del bot della mini app non letto (%s)", e)
+    return _bot_mini["id"]
+
+
+def firma_ok(c, richiesta: dict) -> str | None:
+    """None se la richiesta può andare; se no il motivo. Solo le richieste della mini app: la firma di Telegram deve
+    essere valida, recente e di chi la fa (la dashboard di Luca resta com'è: è solo in LAN e nella tailnet)."""
+    if richiesta.get("origine") != "miniapp":
+        return None
+    from shared import firma_telegram as FT
+    bid = bot_miniapp(c)
+    if not bid:
+        return "il bot non sa quale sia il bot della mini app (manca miniapp_bot_id: rifare il deploy)"
+    try:
+        u = FT.verifica(richiesta.get("firma") or "", bid)
+    except ValueError as e:
+        return str(e)
+    except ImportError:
+        return "manca la libreria cryptography in questo bot"
+    if int(u["id"]) != int((richiesta.get("utente") or {}).get("id") or 0):
+        return "la firma di Telegram è di un'altra persona"
+    return None
 
 
 def chiudi(c, rid: int, risultato: dict) -> None:
@@ -554,6 +591,12 @@ async def _ciclo(app, nome: str, versione: str) -> None:
                     logger.info("Ponte dashboard, pulizia: %s", r)
                 # v9.4.12: gli avvisi degli accessi li manda il bot «Quasi Fanta» (fantabasket-quasifanta), non più il principale
             richiesta = await asyncio.to_thread(scadi_e_prendi, c, nome)
+            if richiesta:
+                motivo = await asyncio.to_thread(firma_ok, c, richiesta)
+                if motivo:                              # v9.4.14: mini app senza la firma giusta di chi agisce: no
+                    logger.warning("Ponte dashboard: richiesta %s rifiutata (%s)", richiesta["id"], motivo)
+                    await asyncio.to_thread(chiudi, c, richiesta["id"], {"errore": f"Rifiutata: {motivo}"})
+                    continue
             if richiesta and richiesta.get("tipo") == "inoltra":
                 risultato = await inoltra(app, c, richiesta)
                 await asyncio.to_thread(chiudi, c, richiesta["id"], risultato)

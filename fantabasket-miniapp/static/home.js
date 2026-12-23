@@ -94,7 +94,7 @@ async function liveHome(live) {
   if (!live) { try { live = await az("louca", "live.giornata", { team_id: S.io.squadra_id }); } catch (e) { return; } }
   if (!live || !live.in_corso) { box.innerHTML = ""; return; }
   const mio = S.io.squadra_id, la = live.partite.find((p) => mio && (p.casa.id === mio || p.tras.id === mio));
-  const lato = (x) => `<div class="lt">${logo(x.id, x.nome)}<b>${E(x.nome)}</b><div class="pt">${E(x.punti)}</div>
+  const lato = (x) => `<div class="lt">${logo(x.id, x.nome)}<b class="lp-sq" data-sq="${x.id}">${E(x.nome)}</b><div class="pt">${E(x.punti)}</div>
     <span class="g">${x.finito ? "finito" : [x.campo && `${x.campo} in campo`, x.giocare && `${x.giocare} da giocare`, x.rigiocare && `${x.rigiocare} ancora`].filter(Boolean).join(" · ")}${x.media ? ` · ${x.media} a media` : ""}</span></div>`;
   let h = "";
   if (la) h += `<div class="cd live"><div class="cdt"><b>🔴 Il tuo live · G${live.numero}</b><span class="g">agg. ${E(live.ora)}</span></div>
@@ -110,22 +110,33 @@ async function liveHome(live) {
       <div class="nba">${live.nba.map((b) => `<span class="${b.stato === "live" ? "on" : ""}"><b>${E(b.casa.sigla)}</b> ${E(b.pc)}${b.pc || b.pt ? "–" : " "}${E(b.pt)} <b>${E(b.tras.sigla)}</b><br><small>${E(b.testo)}</small></span>`).join("")}</div></div>`;
   box.innerHTML = h;
   collegaChip(box);
+  box.querySelectorAll(".lt [data-sq]").forEach((a) => a.onclick = () => apriSquadra(a.dataset.sq));
+  box.querySelectorAll("[data-partita]").forEach((a) => a.onclick = () => (puo("louca", "live.partita")
+    ? apriPartita(a.dataset.partita, a.dataset.titolo) : lancia("louca", `/partita ${nomeTeam(a.dataset.partita)}`, a.dataset.titolo)));
   if (la && puo("louca", "live.partita")) livePartita();
 }
 
 // v9.4.13 (Luca 23/12: «il tuo live deve avere il dettaglio nelle notti che compongono la giornata, analogo a partita»):
 // i dati di /partita; due bottoni (la tua squadra, l'avversario), una colonna per notte e i punti effettivi; la
 // panchina si apre da sotto. Tocco su un punteggio: /prestazione di quella notte; sul giocatore: la sua scheda.
-const LP = { lato: "mia", panca: false, d: null };
+const LP = { lato: null, panca: false, d: null };
 async function livePartita() {
   const box = $("#lp"); if (!box) return;
   try { LP.d = await az("louca", "live.partita", { team_id: S.io.squadra_id }); } catch (e) { box.innerHTML = `<p class="g">${E(e.message)}</p>`; return; }
-  disegnaLivePartita();
+  LP.lato = LP.d.mia;                                  // di default la tua squadra (Luca 23/12)
+  vistaPartita(box, LP);
 }
-function disegnaLivePartita() {
-  const box = $("#lp"), d = LP.d; if (!box || !d || !d.in_corso) { if (box) box.innerHTML = ""; return; }
-  const mia = d.squadre.find((x) => x.id === d.mia) || d.squadre[0], avv = d.squadre.find((x) => x !== mia);
-  const sq = LP.lato === "mia" ? mia : avv, n = d.notti.length;
+function disegnaLivePartita() { const b = $("#lp"); if (b) vistaPartita(b, LP); }
+
+// v9.4.13: una partita come /partita, in qualsiasi riquadro (la tua nella Home, le altre nel foglio). Due bottoni con
+// le squadre, quella in casa sempre a sinistra (Luca 23/12); una colonna per notte e i punti effettivi; la panchina
+// si apre da sotto. Tocco su un punteggio: /prestazione di quella notte; sul giocatore la sua scheda; sul nome della
+// squadra la squadra (in Squadra).
+function vistaPartita(box, st) {
+  const d = st.d; if (!box || !d || !d.in_corso) { if (box) box.innerHTML = '<p class="g">Questa partita non è in corso.</p>'; return; }
+  const [casa, fuori] = d.squadre[0].lato === "casa" ? [d.squadre[0], d.squadre[1]] : [d.squadre[1], d.squadre[0]];
+  if (!st.lato) st.lato = casa.id;
+  const sq = d.squadre.find((x) => x.id === st.lato) || casa, n = d.notti.length;
   const cols = `26px minmax(0,1fr) repeat(${n}, minmax(36px, 46px)) 58px`;
   const cella = (c, r, i) => {
     const cls = { live: "lv", dnp: "dnp", prossima: "pros", rinviata: "dnp", vuota: "vu", fp: "fp" }[c.k] || "";
@@ -138,28 +149,41 @@ function disegnaLivePartita() {
       <span class="lpn" ${r.gid ? `data-g="${r.gid}"` : ""}>${E(r.nome)}${!r.titolare && r.ruolo ? ` <span class="g">(${E(r.ruolo)})</span>` : ""}${r.inf ? ` <span class="inf ${E(r.inf_k)}">${E(r.inf)}</span>` : ""}</span>
       ${r.celle.map((c, i) => cella(c, r, i)).join("")}${eff(r)}</div>`;
   const tit = sq.righe.filter((r) => r.titolare), pan = sq.righe.filter((r) => !r.titolare);
-  const conta = pan.filter((r) => r.conta).length;
-  box.innerHTML = `<div class="seg" style="margin:10px 0 6px"><a data-lato="mia" class="${LP.lato === "mia" ? "on" : ""}">${E(mia.nome)} · ${E(mia.punti || mia.totale)}</a>
-      <a data-lato="avv" class="${LP.lato === "avv" ? "on" : ""}">${E(avv.nome)} · ${E(avv.punti || avv.totale)}</a></div>
-    <div class="lpr testa" style="grid-template-columns:${cols}"><span></span><span>${E(sq.nome)}</span>${d.notti.map((x) => `<span class="lpc">${E(x)}</span>`).join("")}<span class="lpe">Punti effettivi</span></div>
+  const contano = pan.filter((r) => r.conta).length;
+  const bott = (x) => `<a data-lato="${x.id}" class="${st.lato === x.id ? "on" : ""}">${E(x.nome)}${x.id === S.io.squadra_id ? " (tu)" : ""} · ${E(x.punti || x.totale)}</a>`;
+  box.innerHTML = `<div class="seg" style="margin:10px 0 6px">${bott(casa)}${bott(fuori)}</div>
+    <div class="lpr testa" style="grid-template-columns:${cols}"><span></span><a class="lp-sq" data-sq="${sq.id}">${E(sq.nome)} ›</a>${d.notti.map((x) => `<span class="lpc">${E(x)}</span>`).join("")}<span class="lpe">Punti effettivi</span></div>
     ${tit.map(riga).join("")}
-    <a class="lp-panca" id="lp-panca">${LP.panca ? "▴" : "▾"} Panchina · ${pan.length}${conta ? ` · ${conta} ${conta === 1 ? "conta" : "contano"}` : ""}</a>
-    ${LP.panca ? pan.map(riga).join("") : ""}
+    <a class="lp-panca" data-panca="1">${st.panca ? "▴" : "▾"} Panchina · ${pan.length}${contano ? ` · ${contano} ${contano === 1 ? "conta" : "contano"}` : ""}</a>
+    ${st.panca ? pan.map(riga).join("") : ""}
     ${sq.bonus ? `<p class="g" style="margin:6px 2px 0">Bonus casa ${E(sq.bonus)}</p>` : ""}
     ${(d.note || []).length ? `<p class="g" style="margin:6px 2px 0;font-size:11.5px">${d.note.map(E).join("<br>")}</p>` : ""}
-    <p class="g" style="margin:6px 2px 0;font-size:11px">rosso: in campo · tocca un punteggio per la sua notte, un giocatore per la scheda · agg. ${E(d.aggiornato)}</p>`;
-  box.querySelectorAll("[data-lato]").forEach((a) => a.onclick = () => { LP.lato = a.dataset.lato; disegnaLivePartita(); });
-  $("#lp-panca").onclick = () => { LP.panca = !LP.panca; disegnaLivePartita(); };
+    <p class="g" style="margin:6px 2px 0;font-size:11px">rosso: in campo · tocca un punteggio per la sua notte, un giocatore per la scheda, il nome della squadra per la squadra · agg. ${E(d.aggiornato)}</p>`;
+  box.querySelectorAll("[data-lato]").forEach((a) => a.onclick = () => { st.lato = a.dataset.lato; vistaPartita(box, st); });
+  box.querySelector("[data-panca]").onclick = () => { st.panca = !st.panca; vistaPartita(box, st); };
+  box.querySelectorAll("[data-sq]").forEach((a) => a.onclick = () => apriSquadra(a.dataset.sq));
   box.querySelectorAll("[data-pr]").forEach((x) => x.onclick = () => { const [nome, dt] = x.dataset.pr.split("|"); lancia("louca", `/prestazione ${nome} ${dt}`, `Prestazione · ${nome}`); });
   box.querySelectorAll("[data-g]").forEach((x) => x.onclick = () => {
     const r = sq.righe.find((y) => String(y.gid) === x.dataset.g);
     schedaGiocatore({ id: r.gid, nome: r.nome, espn_id: r.espn, nba: r.nba, team_id: sq.id, media: r.media ? parseFloat(String(r.media).replace(",", ".")) : null });
   });
 }
+function apriSquadra(id) {                              // il nome di una squadra: la squadra, in Squadra
+  if (S.io.ruolo === "ospite") return;
+  chiudiFoglio(); passo(); S.team = id; vai("squadra", true);
+}
+// le altre partite dalla Home: nel foglio, allo stesso modo (di default la squadra in casa)
+async function apriPartita(team, titolo) {
+  apriFoglio(titolo, `<div id="lp-f"><p class="g">Chiedo la partita al bot…</p></div>`);
+  const st = { lato: null, panca: false, d: null };
+  try { st.d = await az("louca", "live.partita", { team_id: team }); } catch (e) { const b = $("#lp-f"); if (b) b.innerHTML = `<p class="g">${E(e.message)}</p>`; return; }
+  const b = $("#lp-f"); if (b) vistaPartita(b, st);
+}
+
 // v9.4.0 (Luca 23/12: «vedere comodamente le partite degli altri, con il live intero»): ogni partita si tocca e si
 // apre la sua /partita, col dettaglio di tutti i giocatori, aggiornata
 function righeLive(partite) {
-  return partite.map((p) => `<div class="riga" data-c="/partita ${E(p.casa.nome)}" data-bot="louca"><span class="mini">${logo(p.casa.id, p.casa.nome, "logo s")}${E(p.casa.nome)}</span>
+  return partite.map((p) => `<div class="riga" data-partita="${E(p.casa.id)}" data-titolo="${E(p.casa.nome)} – ${E(p.tras.nome)}"><span class="mini">${logo(p.casa.id, p.casa.nome, "logo s")}${E(p.casa.nome)}</span>
     <span class="n" style="text-align:center">${E(p.casa.punti)} – ${E(p.tras.punti)}<br><span class="g" style="font-weight:400">${p.casa.finito && p.tras.finito ? "finita" : `${(p.casa.campo || 0) + (p.tras.campo || 0)} in campo`}</span></span>
     <span class="mini dx">${E(p.tras.nome)}${logo(p.tras.id, p.tras.nome, "logo s")}</span></div>`).join("");
 }

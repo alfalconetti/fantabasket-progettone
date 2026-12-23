@@ -4,3 +4,4 @@ typst==0.15.0
 pypdf==5.9.0
 pillow==12.3.0
 py_ecc==8.0.0
+cryptography==44.0.2

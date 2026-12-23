@@ -3108,3 +3108,11 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 - **Dashboard: lettore dei .md** (Luca 23/12: «un reader builtin per i .md»): sotto i file .md (e .txt) che mandano i bot c'è «📖 Leggi», che li apre impaginati nella pagina (titoli, elenchi, tabelle, codice, link), anche col tema scuro; ⬇ per scaricarli. Lo impagina **marked** e lo ripulisce **DOMPurify** (Luca 23/12: «non c'è una cosa già esistente?»), copiati in `fantabasket-dashboard/static/` senza CDN: il testo del file non può portare HTML nella pagina.
 - **Bot «Quasi Fanta» v2**: in `/stato` gli accessi dell'ultima ora con quante persone diverse (i rifiutati: da quanti indirizzi).
 - 📣 Per i GM: nella Home della mini app il tuo live ha il dettaglio di ogni notte, come /partita; tocca un punteggio per vedere quella partita del giocatore.
+
+## v9.4.14 (2026-12-23)
+
+- **Richieste della mini app firmate da Telegram, ricontrollate dai bot** (Luca 23/12: «eh sì»): prima i bot si fidavano dell'id scritto nella richiesta, e chi avesse preso il container della mini app avrebbe potuto agire a nome di chiunque, anche di un admin. Ora ogni richiesta della mini app porta i dati di avvio di Telegram di chi la fa, e il bot che la esegue verifica la **firma Ed25519 di Telegram** (chiave pubblica di Telegram e id del bot della mini app, niente token: `shared/firma_telegram.py`); se la firma non è valida, è di un'altra persona, di un altro bot o più vecchia di 24 ore, la richiesta è rifiutata («riapri la mini app»). La dashboard di Luca (solo LAN e tailnet) resta com'è.
+- Il deploy scrive l'id del bot della mini app nel database (`dashboard_config`, la parte del token prima dei due punti, non segreta). Tutti i bot hanno una libreria in più, **cryptography** (per la verifica Ed25519): il deploy ricostruisce le immagini.
+- **Mini app, le partite come /partita ovunque** (Luca 23/12): dalla Home anche le altre partite si aprono allo stesso modo (due bottoni con le squadre, notti, punti effettivi, panchina, tutto toccabile); la squadra in casa sempre a sinistra, la tua partita si apre sulla tua squadra; il nome della squadra (anche nella tua partita, in alto e nella tabella) apre quella squadra in Squadra.
+- 📣 Per i GM: dalla Home della mini app tocca una partita qualsiasi per vederla notte per notte; tocca il nome di una squadra per aprirla.
+

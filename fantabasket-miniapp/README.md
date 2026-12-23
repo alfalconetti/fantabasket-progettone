@@ -9,6 +9,13 @@ principale, v9.2.0.
 - Foto dei giocatori e loghi: `config/foto` e `config/loghi` montate in sola lettura (`/dati/foto`, `/dati/loghi`); `/img/{giocatore|squadra|nba}/{nome}?t=GETTONE`, col gettone firmato che dà `/api/io` (6 ore), solo nomi di file controllati.
 - Accessi: ogni apertura e ogni rifiuto in `miniapp_accessi` (la mini app la scrive soltanto); pagina **Accessi** nella dashboard; avviso al Dev in privato oltre 30 rifiuti in un'ora, riassunto di ieri ogni mattina alle 9 (dal bot principale). L'indirizzo è l'ultimo valore di X-Forwarded-For.
 
+## Richieste firmate (v9.4.14)
+
+`_accoda` mette nella colonna `firma` della coda l'initData che la pagina manda con ogni chiamata (X-Init-Data). Il ponte
+del bot (`shared/ponte_dashboard.firma_ok`) verifica la firma Ed25519 di Telegram con la chiave pubblica di Telegram e
+l'id del bot della mini app (`dashboard_config.miniapp_bot_id`, lo scrive il deploy): deve essere di chi fa la richiesta,
+per quel bot, al massimo di 24 ore fa; se no la richiesta è rifiutata e la pagina dice di riaprire la mini app.
+
 ## Manutenzione col bot «Quasi Fanta» (v9.4.12)
 
 `app.py`, `_ciclo_battito`: ogni 10 secondi `battito()` scrive `miniapp_stato` (ora e chi è dentro negli ultimi 10 minuti),

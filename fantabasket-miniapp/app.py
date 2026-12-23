@@ -11,6 +11,8 @@ Sicurezza (Luca 23/12: «se uno si connette senza passare da telegram», «possi
     a verificare la firma ma non a comandare il bot; firma vecchia (oltre FIRMA_ORE) rifiutata;
   * entra solo chi è GM, admin, Dev o ospite (globals.json, teams.json); gli ospiti solo coi loro bot;
   * le richieste partono col suo id, mai con un altro (niente impersonazione qui); legge solo le sue richieste;
+    v9.4.14: ogni richiesta porta i dati di avvio firmati da Telegram e il bot li ricontrolla (firma Ed25519 di
+    Telegram, shared/firma_telegram.py): anche da qui dentro non si può agire a nome di un altro;
   * azioni (letture) da un elenco chiuso, con chi le può chiedere; niente Dati né query;
   * limite di richieste per persona e di tentativi falliti per indirizzo; i rifiuti nel log;
   * utente PostgreSQL `miniapp`: vede solo dashboard_bot e, della coda, solo le righe della mini app (setup_db.sql).
@@ -65,7 +67,7 @@ AZIONI = {
     ("main", "contesto.lega"): {"ruoli": ("gm", "admin", "dev"), "propria": True},
     ("ipa", "contesto.giornata"): {"ruoli": ("gm", "admin", "dev"), "propria": True},
     ("louca", "live.giornata"): {"ruoli": ("gm", "admin", "dev", "ospite")},
-    ("louca", "live.partita"): {"ruoli": ("gm", "admin", "dev"), "propria": True},     # v9.4.13: il tuo live per notte
+    ("louca", "live.partita"): {"ruoli": ("gm", "admin", "dev")},     # v9.4.13: la partita per notte (anche le altre: sono pubbliche come /partita)
     ("main", "giocatori.cerca"): {"ruoli": ("gm", "admin", "dev")},
     ("main", "squadra.info"): {"ruoli": ("gm", "admin", "dev"), "propria": True},
     ("main", "pannello.admin"): {"ruoli": ("admin", "dev")},
@@ -270,7 +272,7 @@ def persona(request: Request) -> dict:
     request.state.ip = ip
     nome = " ".join(x for x in (u.get("first_name"), u.get("last_name")) if x) or p["nome"]
     _dentro[p["id"]] = {"nome": (_dentro.get(p["id"], {}).get("nome") if not u.get("first_name") else nome) or p.get("nome"), "ultimo": time.time()}
-    return {**p, "nome_telegram": nome, "username": u.get("username")}
+    return {**p, "nome_telegram": nome, "username": u.get("username"), "firma": request.headers.get("x-init-data", "")}
 
 
 # ── database ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -304,11 +306,14 @@ def _bot_ammesso(p: dict, bot: str) -> bool:
 
 
 def _accoda(p: dict, bot: str, tipo: str, testo=None, data=None, messaggio=None) -> int:
-    return q("""INSERT INTO dashboard_coda (bot, da_id, utente, tipo, testo, data, messaggio, origine)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, 'miniapp') RETURNING id""",
+    # v9.4.14: con la firma di Telegram di chi la fa (initData della pagina): il bot la ricontrolla, così chi prendesse
+    # questo container non potrebbe scrivere richieste a nome di altri (shared/firma_telegram.py)
+    return q("""INSERT INTO dashboard_coda (bot, da_id, utente, tipo, testo, data, messaggio, origine, firma)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, 'miniapp', %s) RETURNING id""",
              (bot, p["id"], json.dumps({"id": p["id"], "nome": p["nome_telegram"],
                                         **({"username": p["username"]} if p.get("username") else {})}),
-              tipo, (testo or "")[:4000] or None, data, json.dumps(messaggio) if messaggio else None), one=True)["id"]
+              tipo, (testo or "")[:4000] or None, data, json.dumps(messaggio) if messaggio else None,
+              (p.get("firma") or "")[:4000] or None), one=True)["id"]
 
 
 # ── API ──────────────────────────────────────────────────────────────────────────────────────────────────────────

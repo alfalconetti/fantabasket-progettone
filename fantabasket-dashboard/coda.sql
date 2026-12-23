@@ -92,3 +92,12 @@ CREATE TABLE IF NOT EXISTS miniapp_bloccati (
 ALTER TABLE miniapp_accessi DROP CONSTRAINT IF EXISTS miniapp_accessi_esito_check;
 ALTER TABLE miniapp_accessi ADD CONSTRAINT miniapp_accessi_esito_check
     CHECK (esito IN ('ok', 'firma', 'fuori', 'limite', 'bloccato'));
+
+-- v9.4.14 (Luca 23/12): le richieste della mini app portano la firma di Telegram di chi le fa (initData), che il bot
+-- ricontrolla (shared/firma_telegram.py, firma Ed25519 di Telegram con l'id del bot della mini app); e le impostazioni
+-- che servono ai bot, scritte dal deploy (miniapp_bot_id). La mini app non legge né scrive dashboard_config.
+ALTER TABLE dashboard_coda ADD COLUMN IF NOT EXISTS firma TEXT;
+CREATE TABLE IF NOT EXISTS dashboard_config (
+    chiave  TEXT PRIMARY KEY,
+    valore  TEXT
+);
