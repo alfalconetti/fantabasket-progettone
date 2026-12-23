@@ -3081,3 +3081,13 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 - **Tre barre più leggere**: solo My Team e «Tu e l'aspetto»; il resto è in Lega.
 - Guida GM: una sezione sulla mini app.
 - 📣 Per i GM: nella mini app c'è la scheda 🏆 Lega con la classifica (tocca una squadra per aprirla), playoff, draft e Cup; la ricerca dei giocatori è la 🔎 in alto e il ? spiega ogni schermata.
+
+## v9.4.10 (2026-12-23)
+
+- **Dashboard: tema scuro** (Luca 23/12: «è troppo chiara»): 🌙/☀️ nella barra in alto, la scelta resta nel browser; senza scelta segue il telefono o il computer, senza lampo bianco all'apertura. I colori scuri li scrive `strumenti/tema_scuro_dashboard.py` dal foglio di stile (sfondi chiari → scuri della stessa tinta, testi scuri → chiari): da rilanciare se si cambiano i colori.
+- **Mini app: l'indietro funziona** (Luca 23/12: «pochi indietro, e l'indietro del telefono non sempre fa quello che dovrebbe»): ogni passo tra schermate (scheda in basso, schede di Lega e Gestione, squadra aperta dalla classifica o dal menu) si ricorda; il tasto Indietro di Telegram, cioè anche quello del telefono, e la nuova **‹** in alto chiudono prima immagine, foglio e pannello, poi tornano alla schermata di prima. Il tasto di Telegram compare solo quando c'è dove tornare, così sulla Home l'indietro del telefono chiude la mini app come ci si aspetta.
+- 📣 Per i GM: nella mini app la ‹ in alto e l'indietro del telefono tornano alla schermata di prima.
+
+## v9.4.11 (2026-12-23)
+
+- **Immagini: il doppio tocco non si incanta più** (Luca 23/12: «doppio tap sulle immagini la bugga»), in mini app e dashboard: sul telefono il browser mandava anche un doppio clic dopo il doppio tocco, che rifaceva lo zoom al contrario; il secondo tocco del doppio tocco che apre l'immagine non la ingrandisce più per sbaglio; i limiti dello spostamento si calcolano sulla misura vera dell'immagine; sull'immagine nella pagina il doppio tocco non ingrandisce più tutta la pagina.

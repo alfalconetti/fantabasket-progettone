@@ -16,7 +16,7 @@ async function schermataSquadra() {
   const gruppi = {}; gg.forEach((g) => (gruppi[GRUPPO(g.ruolo)] = gruppi[GRUPPO(g.ruolo)] || []).push(g));
   const riga = (g) => `<div class="riga" data-g="${g.giocatore_id}">${foto(g)}<span style="flex:1"><b>${E(g.nome)}</b>${statoTag(g.stato)}${g.tipo === "rookie" ? ' <span class="tag b">rookie</span>' : ""}${g.tipo === "10day" ? ' <span class="tag b">10-day</span>' : ""}${g.rfa ? ' <span class="tag b">RFA</span>' : ""}<br>
       <span class="g">${E(g.ruolo || "—")}${g.posizioni && g.posizioni !== g.ruolo ? ` (${E(g.posizioni)})` : ""} · ${E(g.nba || "—")}${g.fm ? ` · ${a.fm_label} ${virgola(g.fm)}` : ""}</span></span><span class="n">${g.importo}M × ${Math.max(0, g.anni_residui)}</span></div>`;
-  c.innerHTML = `${sceltaSquadra("squadra", (v) => { S.team = v; schermataSquadra(); }, true)}
+  c.innerHTML = `${sceltaSquadra("squadra", (v) => { passo(); S.team = v; schermataSquadra(); }, true)}
     <div class="card"><div style="display:flex;gap:12px;align-items:center">${logo(S.team, a.nome, "logo l")}<div style="flex:1"><b style="font-size:17px">${E(a.nome)}</b><br><span class="g">GM ${E(sq.gm_nome || "")}</span></div>
       ${S.io.squadra_id === S.team || admin() ? `<a id="my-team" class="matita" title="${S.io.squadra_id === S.team ? "My Team: nomi e palette" : "Nomi della squadra"}">✏️</a>` : ""}</div>
       ${r ? `<div class="metriche">

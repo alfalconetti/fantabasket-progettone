@@ -134,14 +134,43 @@ async function avvia() {
   $("#menu").onclick = () => apriCassetto(); $("#cerca-top").onclick = () => vai("giocatori"); $("#aiuto-top").onclick = () => apriAiuto(S.tab); $("#cassetto-chiudi").onclick = chiudiCassetto;
   $("#cassetto").onclick = (ev) => { if (ev.target.id === "cassetto") chiudiCassetto(); };
   $("#foglio-chiudi").onclick = chiudiFoglio;
-  if (tg.BackButton) tg.BackButton.onClick(() => (window.lenteAperta && lenteAperta() ? chiudiLente() : chiudiFoglio()));   // v9.4.7: prima la lente
+  if (tg.BackButton) tg.BackButton.onClick(indietro);           // v9.4.10: lente, foglio, pannello, poi la schermata prima
+  $("#indietro").onclick = indietro; window.lenteChiusa = aggiornaIndietro;
   if (S.io.ruolo !== "ospite") S.squadre = await az("main", "lega.squadre").catch(() => []);
   S.team = S.io.squadra_id || (S.squadre[0] || {}).id;
   S.tab = "home"; schede();
 }
 
-function vai(t) {
-  S.tab = t;
+// ── Indietro (v9.4.10, Luca 23/12: «pochi indietro, e l'indietro del telefono non sempre fa quello che dovrebbe») ──
+// Ogni passo tra schermate (scheda in basso, schede di Lega e Gestione, squadra aperta) finisce in S.storia; il tasto
+// Indietro di Telegram (anche quello del telefono) e la ‹ in alto chiudono prima lente, foglio e pannello, poi tornano
+// alla schermata di prima. Il tasto di Telegram si vede solo quando c'è dove tornare: se no il telefono chiude la mini app.
+S.storia = [];
+const fotografia = () => ({ tab: S.tab, team: S.team, lega: typeof LG !== "undefined" ? LG.vista : null, gest: typeof G !== "undefined" ? G.vista : null });
+function passo() {
+  const f = fotografia(), u = S.storia[S.storia.length - 1];
+  if (!u || JSON.stringify(u) !== JSON.stringify(f)) S.storia.push(f);
+  if (S.storia.length > 30) S.storia.shift();
+  aggiornaIndietro();
+}
+function aggiornaIndietro() {
+  const sopra = (window.lenteAperta && lenteAperta()) || !$("#foglio").hidden || !$("#cassetto").hidden;
+  const c = sopra || S.storia.length > 0;
+  try { if (tg && tg.BackButton) c ? tg.BackButton.show() : tg.BackButton.hide(); } catch (e) { /* fuori da Telegram */ }
+  const b = $("#indietro"); if (b) b.hidden = !S.storia.length;
+}
+function indietro() {
+  if (window.lenteAperta && lenteAperta()) return chiudiLente();
+  if (!$("#foglio").hidden) return chiudiFoglio();
+  if (!$("#cassetto").hidden) return chiudiCassetto();
+  const f = S.storia.pop();
+  if (!f) return aggiornaIndietro();
+  S.team = f.team; if (f.lega && typeof LG !== "undefined") LG.vista = f.lega; if (f.gest && typeof G !== "undefined") G.vista = f.gest;
+  vai(f.tab, true);
+}
+function vai(t, senzaStoria) {
+  if (!senzaStoria && S.tab && t !== S.tab) passo();
+  S.tab = t; aggiornaIndietro();
   document.querySelectorAll(".tab a").forEach((a) => a.classList.toggle("on", a.dataset.t === t));
   window.scrollTo(0, 0);
   ({ home: schermataHome, squadra: schermataSquadra, giornata: schermataGiornata, giocatori: schermataGiocatori, lega: () => schermataLega(), mercato: schermataMercato,
@@ -264,11 +293,11 @@ function disegna() {
 }
 
 // il pannello da sinistra (v9.4.5): scorciatoie, tutti i comandi e la cronologia
-function apriCassetto(completo) { A.completo = completo === true; $("#cassetto").hidden = false; schermataAltro(); }
-function chiudiCassetto() { $("#cassetto").hidden = true; }
+function apriCassetto(completo) { A.completo = completo === true; $("#cassetto").hidden = false; schermataAltro(); aggiornaIndietro(); }
+function chiudiCassetto() { $("#cassetto").hidden = true; aggiornaIndietro(); }
 
 function apriFoglio(titolo, html) {
   $("#foglio-titolo").textContent = titolo; $("#foglio-corpo").innerHTML = html; $("#foglio").hidden = false;
-  if (tg && tg.BackButton) tg.BackButton.show();
+  aggiornaIndietro();
 }
-function chiudiFoglio() { $("#foglio").hidden = true; if (tg && tg.BackButton) tg.BackButton.hide(); }
+function chiudiFoglio() { $("#foglio").hidden = true; aggiornaIndietro(); }

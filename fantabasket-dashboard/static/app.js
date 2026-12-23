@@ -451,3 +451,11 @@ async function avvia() {
 avvia();
 // v9.3.0: installabile come app (serve HTTPS: tailscale serve)
 if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => {});
+
+// v9.4.10 (Luca 23/12: «serve un tema scuro, è troppo chiara»): 🌙/☀️ nella barra; la scelta resta nel browser
+(function () {
+  const b = document.getElementById("tema"), h = document.documentElement;
+  const segna = () => { b.textContent = h.classList.contains("scuro") ? "☀️" : "🌙"; };
+  b.onclick = () => { const s = !h.classList.contains("scuro"); h.classList.toggle("scuro", s); try { localStorage.setItem("fb_dash_tema", s ? "scuro" : "chiaro"); } catch (e) { /* niente */ } segna(); };
+  segna();
+})();

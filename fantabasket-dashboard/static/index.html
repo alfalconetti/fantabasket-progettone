@@ -9,6 +9,8 @@
 <meta name="theme-color" content="#2c3143">
 <link rel="apple-touch-icon" href="/static/icona-192.png">
 <link rel="stylesheet" href="/static/stile.css">
+<script>/* v9.4.10: tema scuro prima di disegnare (niente lampo bianco); di default quello del telefono o del computer */
+try { var t = localStorage.getItem("fb_dash_tema"); if (t === "scuro" || (!t && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("scuro"); } catch (e) {}</script>
 </head>
 <body>
 <div id="accesso" class="accesso" hidden>
@@ -20,7 +22,7 @@
   <div class="mast">
     <div class="brand"><i></i>Fantabasket</div>
     <nav class="voci"><a data-pagina="strumenti" class="on">Strumenti</a><a data-pagina="lega">Lega</a><a data-pagina="giornata">Giornata</a><a data-pagina="dati">Dati</a><a data-pagina="utenti">Utenti</a><a data-pagina="telegram">Da Telegram</a><a data-pagina="accessi">Accessi</a></nav>
-    <div class="dx"><span id="bot-stato"></span><span id="chi"></span><a id="esci">Esci</a></div>
+    <div class="dx"><span id="bot-stato"></span><span id="chi"></span><a id="tema" title="Tema chiaro o scuro"></a><a id="esci">Esci</a></div>
   </div>
   <div id="banner" class="imp" hidden></div>
   <div class="corpo">

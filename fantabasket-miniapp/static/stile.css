@@ -100,3 +100,5 @@ header #chi b{color:var(--acc)}
 .clas:last-child{border-bottom:0}.clas.testa{font-size:11px;color:var(--grigio);font-weight:700;padding-top:4px}.clas.tocca{cursor:pointer}.clas.tocca:active{background:var(--bg)}
 .clas.mia{background:color-mix(in srgb,var(--acc) 12%,transparent)}.clas.mia b{color:var(--acc)}.clas span:nth-child(n+3){text-align:right}.clas .frec{font-style:normal;color:var(--grigio);margin-left:4px}
 #aiuto-top{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--grigio);color:var(--grigio);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;cursor:pointer;margin-right:8px;flex:0 0 auto}
+#indietro{font-size:30px;line-height:20px;cursor:pointer;margin:-4px 10px 0 -2px;color:var(--acc);text-decoration:none}#indietro[hidden]{display:none}
+.msg img{touch-action:manipulation}.lente img{touch-action:none}

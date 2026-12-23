@@ -9,7 +9,7 @@ async function schermataGestione() {
   const viste = [["pannello", "Pannello"], ["quintetti", "Quintetti"], ["yahoo", "Yahoo"], ["calcolo", "Calcolo"], ...(veste() === "dev" ? [["dev", "Dev"]] : [])];
   const testa = `<div class="seg">${viste.map(([k, n]) => `<a data-v="${k}" class="${G.vista === k ? "on" : ""}">${n}</a>`).join("")}</div>
     ${G.vista === "quintetti" || G.vista === "calcolo" ? `<div class="chips" style="margin-bottom:10px">${chip("🔄 Aggiorna punteggi", "louca", "/update")}${chip("📋 Stato", "ipa", "/stato")}${chip("📥 Tabellini", "louca", "/tabellini")}</div>` : ""}`;
-  const collega = () => { c.querySelectorAll(".seg a").forEach((a) => a.onclick = () => { G.vista = a.dataset.v; schermataGestione(); }); collegaChip(c); };
+  const collega = () => { c.querySelectorAll(".seg a").forEach((a) => a.onclick = () => { if (a.dataset.v !== G.vista) passo(); G.vista = a.dataset.v; schermataGestione(); }); collegaChip(c); };
   if (G.vista === "dev") return schermataDev(testa, collega);
   if (G.vista === "yahoo") return schermataYahoo(testa, collega);
   if (G.vista === "pannello") {
@@ -24,7 +24,7 @@ async function schermataGestione() {
           .map(([n, b, cmd]) => `<a class="az2" data-bot="${b}" data-c="${cmd}">${n}</a>`).join("")}</div>
       <p class="g" style="margin:8px 4px">Ogni voce apre il flusso del bot qui, coi suoi bottoni e le sue conferme.</p>`;
     collega();
-    c.querySelectorAll("[data-vv]").forEach((a) => a.onclick = () => { G.vista = a.dataset.vv; schermataGestione(); });
+    c.querySelectorAll("[data-vv]").forEach((a) => a.onclick = () => { passo(); G.vista = a.dataset.vv; schermataGestione(); });
     c.querySelectorAll("[data-p]").forEach((a) => a.onclick = async () => { const v = d.voci[+a.dataset.p];
       apriRisposta(v.testo, "main"); await sequenza("main", [{ tipo: "comando", testo: "/admin_menu" }, { tipo: "bottone", data: v.data }]); });
     return;
@@ -173,7 +173,7 @@ function disegnaYahoo() {
     c.innerHTML = Y.testa + `<div class="card" style="text-align:center"><div style="font-size:40px">🎉</div><h3>G${d.giornata}: tutte controllate</h3>
       <span class="g">${sq.length} squadre · <span id="y-fila"></span></span><div class="chips" style="justify-content:center;margin-top:10px"><a data-vv="calcolo">🧮 Calcolo e convalida</a>${chip("☑️ /controlli", "ipa", `/controlli ${d.giornata}`)}</div></div>`;
     Y.collega(); aggiornaFila();
-    c.querySelectorAll("[data-vv]").forEach((a) => a.onclick = () => { G.vista = a.dataset.vv; schermataGestione(); });
+    c.querySelectorAll("[data-vv]").forEach((a) => a.onclick = () => { passo(); G.vista = a.dataset.vv; schermataGestione(); });
     return;
   }
   const gm = { confermato: "✅ confermato dal GM", modificato: "✏️ modificato dal GM", niente: "— il GM non ha confermato" }[t.gm];

@@ -11,7 +11,7 @@ function vistePossibiliLega() {
 function testaLega() {
   return `<div class="seg seg-scorre">${vistePossibiliLega().map(([k, n]) => `<a data-lv="${k}" class="${LG.vista === k ? "on" : ""}">${n}</a>`).join("")}</div>`;
 }
-function collegaTestaLega(c) { c.querySelectorAll("[data-lv]").forEach((a) => a.onclick = () => schermataLega(a.dataset.lv)); }
+function collegaTestaLega(c) { c.querySelectorAll("[data-lv]").forEach((a) => a.onclick = () => { if (a.dataset.lv !== LG.vista) passo(); schermataLega(a.dataset.lv); }); }
 
 async function schermataLega(vista) {
   if (vista) LG.vista = vista;
@@ -31,7 +31,7 @@ async function schermataLega(vista) {
     <p class="g" style="margin:2px 4px 10px">${d.giornate ? `Dopo ${d.giornate} giornate. ` : ""}${tocca ? "Tocca una squadra: si apre in Squadra." : ""}</p>
     <div class="chips">${chip("🏆 Conference", "louca", "/classifica_conference")}${chip("🖼 Classifica in immagine", "louca", "/classifica")}${tocca ? chip("📈 Scenari", "louca", "/scenari") : ""}</div>`;
   collegaTestaLega(c); collegaChip(c);
-  if (tocca) c.querySelectorAll(".clas[data-t]").forEach((el) => el.onclick = () => { S.team = el.dataset.t; vai("squadra"); });
+  if (tocca) c.querySelectorAll(".clas[data-t]").forEach((el) => el.onclick = () => { passo(); S.team = el.dataset.t; vai("squadra", true); });
 }
 
 // le altre classifiche e gli strumenti; poi tutti i comandi (l'1 a 1 coi bot) e la cronologia, che erano nelle tre barre

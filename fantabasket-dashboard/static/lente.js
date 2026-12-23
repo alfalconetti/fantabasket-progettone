@@ -2,12 +2,12 @@
 // schermo; due dita per ingrandire (fino a 6×), doppio tocco 2,5× o di nuovo 1×, un dito per spostarsi, rotella e
 // doppio clic col mouse; ✕ o Esc per chiudere (Indietro di Telegram: core.js chiude prima la lente). Stesso file nella mini app e nella dashboard.
 (function () {
-  let el, img, s = 1, x = 0, y = 0, punti = new Map(), inizio = null, ultimoTocco = 0;
+  let el, img, s = 1, x = 0, y = 0, punti = new Map(), inizio = null, ultimoTocco = 0, ultimoTipo = "", aperta = 0;
   const tg = window.Telegram && window.Telegram.WebApp;
   const limita = () => {
     s = Math.min(6, Math.max(1, s));
     if (s === 1) { x = 0; y = 0; return; }
-    const r = img.getBoundingClientRect(), w = r.width / s, h = r.height / s;      // misure a 1×
+    const w = img.offsetWidth, h = img.offsetHeight;      // misure a 1× (v9.4.11: non quelle già trasformate)
     const mx = Math.max(0, (w * s - innerWidth) / 2), my = Math.max(0, (h * s - innerHeight) / 2);
     x = Math.min(mx, Math.max(-mx, x)); y = Math.min(my, Math.max(-my, y));
   };
@@ -25,8 +25,9 @@
     el.querySelector(".lente-x").onclick = chiudi;
     el.addEventListener("pointerdown", (e) => {
       if (e.target.closest(".lente-x")) return;
-      el.setPointerCapture(e.pointerId); punti.set(e.pointerId, [e.clientX, e.clientY]);
+      el.setPointerCapture(e.pointerId); punti.set(e.pointerId, [e.clientX, e.clientY]); ultimoTipo = e.pointerType;
       const ora = Date.now();
+      if (ora - aperta < 400) { ultimoTocco = 0; inizio = { s, x, y, p: [...punti.values()].map((q) => [...q]) }; return; }   // il 2° tocco del doppio tocco che l'ha aperta
       if (punti.size === 1 && e.pointerType !== "mouse" && ora - ultimoTocco < 300) {
         if (s > 1) { s = 1; applica(); } else zoomSu(2.5, e.clientX, e.clientY);
         ultimoTocco = 0;
@@ -49,7 +50,9 @@
     const su = (e) => { punti.delete(e.pointerId); inizio = punti.size ? { s, x, y, p: [...punti.values()].map((q) => [...q]) } : null; };
     el.addEventListener("pointerup", su); el.addEventListener("pointercancel", su);
     el.addEventListener("wheel", (e) => { e.preventDefault(); zoomSu(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
-    el.addEventListener("dblclick", (e) => { if (s > 1) { s = 1; applica(); } else zoomSu(2.5, e.clientX, e.clientY); });
+    // v9.4.11 (Luca 23/12: «doppio tap sulle immagini la bugga»): sul telefono il browser manda anche un dblclick dopo
+    // il doppio tocco, che rifaceva lo zoom al contrario; il dblclick vale solo col mouse
+    el.addEventListener("dblclick", (e) => { e.preventDefault(); if (ultimoTipo !== "mouse") return; if (s > 1) { s = 1; applica(); } else zoomSu(2.5, e.clientX, e.clientY); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !el.hidden) chiudi(); });
   }
   function chiudi() {
@@ -60,7 +63,7 @@
   window.apriLente = function (src) {
     if (!el) crea();
     s = 1; x = 0; y = 0; punti.clear(); inizio = null;
-    img.src = src; img.style.transform = ""; el.hidden = false;
+    img.src = src; img.style.transform = ""; el.hidden = false; aperta = Date.now(); ultimoTocco = 0;
     // in Telegram: lo scorrimento verso il basso non chiude la mini app mentre si sposta l'immagine; Indietro chiude la lente
     if (tg) { try { tg.disableVerticalSwipes && tg.disableVerticalSwipes(); tg.BackButton.show(); } catch (e) { /* vecchio Telegram */ } }
   };

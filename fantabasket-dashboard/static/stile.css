@@ -127,10 +127,130 @@ select.dest{font-size:12px;border:1px solid #ced4da;border-radius:4px;padding:1p
 /* v9.4.6: su telefono anche le pagine larghe (Lega, Accessi…) vanno in una colonna; le squadre di Lega scorrono di lato */
 @media (max-width:900px){.largo .corpo{grid-template-columns:minmax(0,1fr)}.riep,.lay{grid-template-columns:minmax(0,1fr)}
   .sq{overflow-x:auto}.sq>*{min-width:220px}.centro h2,.centro h3{word-break:normal}}
-
 /* v9.4.7: la lente delle immagini (lente.js) */
 .lente{position:fixed;inset:0;z-index:50;background:#000e;display:flex;align-items:center;justify-content:center;touch-action:none;overflow:hidden;overscroll-behavior:contain}
 .lente[hidden]{display:none}.lente img{max-width:100vw;max-height:100vh;transform-origin:center;user-select:none;-webkit-user-drag:none;will-change:transform}
 .lente-x{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;width:40px;height:40px;border-radius:50%;border:0;background:#fff2;color:#fff;font-size:20px;cursor:pointer}
 .lente-aiuto{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#fffa;font-size:12px;pointer-events:none}
 .msg img{cursor:zoom-in}
+
+/* ── TEMA SCURO (generato da strumenti/tema_scuro_dashboard.py: non toccare a mano) ── */
+html.scuro{color-scheme:dark}
+html.scuro body{background:#14161c;color:#dde2ea}
+html.scuro img{opacity:.96}
+html.scuro input,html.scuro textarea,html.scuro select{background:#1e222b;color:#dde2ea;border-color:#3a404c}
+html.scuro body{color:#cbcfdd;background:#1a1a1a}
+html.scuro .brand i{background:#594622 url(/static/icona.svg) center/cover}
+html.scuro .pallino{background:#255525}
+html.scuro .pallino.giu{background:#592322}
+html.scuro .imp{background:#393016;border-bottom:1px solid #665a37;color:#eee2bd}
+html.scuro .sx,html.scuro .dx2{background:#181d22;border-right:1px solid #373f48}
+html.scuro .dx2{border-left:1px solid #373f48}
+html.scuro .ph{border-bottom:1px solid #373f48;background:#1c2027}
+html.scuro .ph span{color:#b4bbc5;background:#24292f}
+html.scuro .cerca{border:1px solid #3a434c;background:#1a1a1a}
+html.scuro .sez{color:#accbe6}
+html.scuro .sez span{color:#b4b9be}
+html.scuro .tool{color:#cbcfdd}
+html.scuro .tool:hover{background:#13202d}
+html.scuro .tool b{color:#accbe6}
+html.scuro .tool small{color:#b4b9be}
+html.scuro .tool.on{background:#152738;border-left:3px solid #466682}
+html.scuro .lv{background:#161734;color:#a6a7d9}
+html.scuro .lv.dev{background:#341616;color:#d9a6a6}
+html.scuro .titolo{border-bottom:1px solid #373f48}
+html.scuro .titolo small{color:#b4b9be}
+html.scuro .ver{color:#b4b9be}
+html.scuro .par small{color:#b4b9be}
+html.scuro input.campo,html.scuro textarea.campo,html.scuro select.campo{border:1px solid #3a434c;background:#1a1a1a}
+html.scuro .btn.s{background:#1a1a1a;color:#accbe6;border:1px solid #466682}
+html.scuro .aiuto{border-top:1px solid #373f48;color:#c6cbd4}
+html.scuro .msg{border:1px solid #313e50;background:#121b24}
+html.scuro .msg .file{color:#accbe6}
+html.scuro .msg blockquote{border-left:3px solid #374a5f;color:#c6cbd4}
+html.scuro .msg pre,html.scuro .msg code{background:#1c2027}
+html.scuro .msg.avviso{background:#352f14;border-color:#685e38}
+html.scuro .msg.erroremsg{background:#341414;border-color:#603434}
+html.scuro .msg.modificato::after{color:#9fa7b4}
+html.scuro .tast button,html.scuro .tast a{border:1px solid #2f4358;background:#11202e;color:#accbe6}
+html.scuro .tast button:hover{background:#152738}
+html.scuro .h small{color:#c0c5ce}
+html.scuro .h.fatta{background:#213514;border-color:#4b6738}
+html.scuro .h.in_corso,html.scuro .h.attesa{background:#352f14;border-color:#685e38}
+html.scuro .h.errore{background:#341414;border-color:#603434}
+html.scuro .h.scaduta{background:#1d2228;border-color:#3d444d;color:#b8b8b8}
+html.scuro .h.sel{outline:2px solid #466682}
+html.scuro th{color:#b4bbc5;background:#1c2027;border-bottom:1px solid #373f48}
+html.scuro td{border-bottom:1px solid #313a46}
+html.scuro .ruolo{background:#161734;color:#a6a7d9}
+html.scuro .ruolo.gm{background:#233319;color:#c6e5b4}
+html.scuro .ruolo.dev{background:#341616;color:#d9a6a6}
+html.scuro .ruolo.ospite{background:#1c2027;color:#c7c7c7}
+html.scuro .grigio{color:#b4b9be}
+html.scuro .errore{color:#e4949c}
+html.scuro .accesso form{background:#1a1a1a}
+html.scuro .accesso input{border:1px solid #3a434c}
+html.scuro .sx,html.scuro .dx2{border-bottom:1px solid #373f48}
+html.scuro .kpi div{border:1px solid #373f48}
+html.scuro .kpi small{color:#b4b9be}
+html.scuro .fil span{border:1px solid #3a434c}
+html.scuro .fil span.on{border-color:#466682}
+html.scuro tr.warn td{background:#2b2210}
+html.scuro tr.err td{background:#291010}
+html.scuro .st.v{background:#16311d;color:#b3eac3}
+html.scuro .st.d{background:#393016;color:#ebdab1}
+html.scuro .st.b{background:#131831;color:#97a1dc}
+html.scuro .st.x{background:#311313;color:#e59696}
+html.scuro .ab{border:1px solid #2f4358;background:#11202e;color:#accbe6}
+html.scuro .ab:hover{background:#152738}
+html.scuro .ab.primario{border-color:#466682}
+html.scuro .capb{background:#1c232e}
+html.scuro .capb i{background:#223d59}
+html.scuro .capb i.al{background:#594122}
+html.scuro .ok{color:#ade1af}
+html.scuro .ko{color:#e4949c}
+html.scuro .wa{color:#e9cda6}
+html.scuro .box-risposte{border:1px solid #373f48}
+html.scuro .rapidi{background:#151d26}
+html.scuro .nt{border:1px solid #373f48}
+html.scuro .nt.ok{border-color:#4b6738;background:#1d2e11}
+html.scuro .nt.aperta{border-color:#685e38;background:#2d2811}
+html.scuro .nt.run{border-color:#5d3232;background:#291010}
+html.scuro .nt.fut{color:#b4b9be}
+html.scuro .nt.giornata{border-color:#2f4358;background:#111e2c}
+html.scuro .nota{background:#111e2c;border:1px solid #2f4358}
+html.scuro .chip{border:1px solid #2f4358;background:#11202e;color:#accbe6}
+html.scuro .col{border:1px solid #373f48}
+html.scuro .col .th{background:#121c2b;border-bottom:1px solid #373f48}
+html.scuro .col .togli{color:#9fa7b4}
+html.scuro .bar{background:#1c232e}
+html.scuro .bar i{background:#223d59}
+html.scuro .col .r{border-bottom:1px solid #2f3947}
+html.scuro .col .r:hover{background:#101d2a}
+html.scuro .col .r.sel{background:#312913}
+html.scuro .col .cb{border:1.5px solid #3c4f63}
+html.scuro .col .r.sel .cb{border-color:#466682}
+html.scuro .col .sub{color:#b4b9be;background:#151c23}
+html.scuro select.dest{border:1px solid #3a434c}
+html.scuro .riep .box{border:1px solid #373f48}
+html.scuro .lay .box{border:1px solid #373f48}
+html.scuro .bh{background:#121c2b;border-bottom:1px solid #373f48}
+html.scuro .bh span{color:#b4b9be}
+html.scuro .rr{border-bottom:1px solid #2f3947}
+html.scuro .ng i{background:#1c2027}
+html.scuro .slot{border:1px solid #313e50;background:#121b24}
+html.scuro .slot.av{border-color:#582f2f;background:#291010}
+html.scuro .slot .x{color:#9fa7b4}
+html.scuro .pan{border:1px solid #313e50;background:#1a1a1a}
+html.scuro .pan input{border:1px solid #3a434c}
+html.scuro .pan.drag{border-color:#466682}
+html.scuro .frecce a{color:#accbe6}
+html.scuro .lay pre{background:#151d26;border-top:1px solid #373f48}
+html.scuro .tag.out{background:#311313;color:#e59696}
+html.scuro .tag.dtd{background:#3c3417;color:#e9cda6}
+html.scuro .link-riga{color:#accbe6}
+html.scuro .azioni-uscita{border-top:1px dashed #313e50}
+html.scuro .azioni-uscita button{background:#1a1a1a;border:1px solid #344254;color:#accbe6}
+html.scuro .azioni-uscita button:hover{background:#13202d;border-color:#466682}
+/* ── FINE TEMA SCURO ── */
+.msg img{touch-action:manipulation}.lente img{touch-action:none}
