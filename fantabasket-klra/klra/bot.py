@@ -74,6 +74,8 @@ async def post_init(app):
     await comandi.registra(app.bot)
     from shared import ponte_dashboard          # v9.0.0: la dashboard di Luca esegue i comandi come da Telegram
     await ponte_dashboard.avvia(app, "klra", versione(), canale_log=canale_log)
+    from shared import errori                    # v9.4.18: gli errori lasciati andare, una riga al giorno
+    errori.installa(app, "klra", canale_log)
     if canale_log():
         try:
             await app.bot.send_message(chat_id=canale_log(), text=f"🧪 klra {versione()} avviato" + attesa_telegram.nota_avvio())

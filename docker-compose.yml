@@ -1,8 +1,19 @@
+# v9.4.18 (Luca 24/12): i log di Docker con un tetto. Prima il driver di default (json-file senza limiti): crescevano
+# finché il container non veniva ricreato. Ora driver «local» (compresso), 5 file da 20 MB per servizio: al massimo
+# 100 MB a servizio, circa 1,3 GB in tutto. Si leggono come prima (docker compose logs). Un servizio prende questa
+# impostazione quando viene ricreato (deploy o docker compose up -d).
+x-log: &log
+  driver: local
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
 
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *log
     environment:
       POSTGRES_DB: fantabasket
       POSTGRES_USER: fantabasket
@@ -24,6 +35,7 @@ services:
   bot-aste-beta:
     build: ./fantabasket-aste-beta
     restart: unless-stopped
+    logging: *log
     depends_on:
       postgres:
         condition: service_healthy
@@ -47,6 +59,7 @@ services:
   bot-main:
     build: ./fantabasket-main
     restart: unless-stopped
+    logging: *log
     depends_on:
       postgres:
         condition: service_healthy
@@ -81,6 +94,7 @@ services:
   loucabot:
     build: ./fantabasket-loucabot
     restart: unless-stopped
+    logging: *log
     depends_on:
       postgres:
         condition: service_healthy
@@ -110,6 +124,7 @@ services:
   ipanchinari:
     build: ./fantabasket-ipanchinari
     restart: unless-stopped
+    logging: *log
     depends_on:
       postgres:
         condition: service_healthy
@@ -133,6 +148,7 @@ services:
   giochi:
     build: ./fantabasket-giochi
     restart: unless-stopped
+    logging: *log
     depends_on:
       postgres:
         condition: service_healthy
@@ -159,6 +175,7 @@ services:
   klra:
     build: ./fantabasket-klra
     restart: unless-stopped
+    logging: *log
     depends_on:
       postgres:
         condition: service_healthy
@@ -179,6 +196,7 @@ services:
   gas-router:
     build: ./gas-router
     restart: unless-stopped
+    logging: *log
     environment:
       GAS_ROSTER_URL_FILE: /run/secrets/gas_roster_url
       GAS_SCELTE_URL_FILE: /run/secrets/gas_scelte_url
@@ -204,6 +222,7 @@ services:
   nocodb:
     image: nocodb/nocodb:2026.09.1
     restart: unless-stopped
+    logging: *log
     mem_limit: 1g                    # oltre, Docker riavvia solo NocoDB (gli altri servizi non ne risentono)
     depends_on:
       postgres:
@@ -224,6 +243,7 @@ services:
   dashboard:
     build: ./fantabasket-dashboard
     restart: unless-stopped
+    logging: *log
     mem_limit: 256m
     depends_on:
       postgres:
@@ -247,6 +267,7 @@ services:
   dashboard-lan:
     image: caddy:2-alpine
     restart: unless-stopped
+    logging: *log
     mem_limit: 64m
     depends_on:
       - dashboard
@@ -271,6 +292,7 @@ services:
   miniapp:
     build: ./fantabasket-miniapp
     restart: unless-stopped
+    logging: *log
     mem_limit: 256m
     depends_on:
       postgres:
@@ -304,6 +326,7 @@ services:
   quasifanta:
     build: ./fantabasket-quasifanta
     restart: unless-stopped
+    logging: *log
     mem_limit: 128m
     depends_on:
       postgres:

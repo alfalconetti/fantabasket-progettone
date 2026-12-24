@@ -224,3 +224,7 @@
 ## v47 (2026-12-24, progettone v9.4.17)
 
 - Gli errori lasciati andare scrivono una riga nel log (`shared/errori.py`). Nella mini app `/stats_giochi` chiede di chi.
+
+## v48 (2026-12-24, progettone v9.4.18)
+
+- Gli errori lasciati andare in una riga al giorno sul canale log dei giochi (09:55, solo se ce ne sono; restano contati anche nel report della salute delle 19:30); log di Docker con un tetto (5 × 20 MB).

@@ -280,3 +280,7 @@ Primo rilascio: panchine e quintetti.
 ## v60 (2026-12-24, progettone v9.4.17)
 
 - Gli errori lasciati andare scrivono una riga nel log (`shared/errori.py`).
+
+## v61 (2026-12-24, progettone v9.4.18)
+
+- Gli errori lasciati andare in una riga al giorno sul canale log (09:55, solo se ce ne sono); log di Docker con un tetto (5 × 20 MB).

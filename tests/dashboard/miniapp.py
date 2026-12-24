@@ -259,6 +259,13 @@ k.execute("UPDATE dashboard_coda SET testo = 'x' WHERE id = %s", (dash,))
 ok(k.rowcount == 0, "né cambiare le sue righe")
 k.execute("SELECT bot FROM dashboard_bot")
 ok(len(k.fetchall()) == 2, "legge l'elenco dei comandi")
+# v9.4.18 (Luca 24/12: «se schiaccio sulle partite dalla sezione Giornata non succede nulla»): le righe di righeLive si
+# collegano con collegaPartite ovunque compaiano
+_st = os.path.join(ROOT, "fantabasket-miniapp", "static")
+_senza = [f for f in sorted(os.listdir(_st)) if f.endswith(".js") and f != "home.js"
+          and "righeLive(" in open(os.path.join(_st, f)).read() and "collegaPartite(" not in open(os.path.join(_st, f)).read()]
+ok(not _senza and "function collegaPartite(" in open(os.path.join(_st, "home.js")).read(),
+   f"le partite del live si toccano anche fuori da Home (Giornata) {_senza or ''}")
 mc.close()
 cur.execute("DROP TABLE dashboard_coda, dashboard_bot")
 cur.execute("DROP OWNED BY miniapp")

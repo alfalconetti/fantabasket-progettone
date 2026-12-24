@@ -15,3 +15,7 @@
 ## v4 (2026-12-24, progettone v9.4.17)
 
 - `/tempi [ore]`: per ogni bot quanto aspettano le richieste della mini app e della dashboard prima che il bot le prenda (mediana, 95% e la peggiore) e quanto dura eseguirle. Serve a decidere se passare agli aggiornamenti in parallelo (review del 24/12).
+
+## v5 (2026-12-24, progettone v9.4.18)
+
+- `/tempi` rispondeva «permission denied for table dashboard_coda»: all'utente `quasifanta` mancavano le colonne `iniziata` e `finita` (`setup_db.sql`, che il deploy rilancia). Una prova controlla che ogni colonna della coda letta dal bot sia concessa. Log di Docker con un tetto (5 × 20 MB).

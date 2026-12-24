@@ -50,6 +50,7 @@ function disegnaGiornata() {
       ${righeLive(live.partite)}<span class="g">Tocca una partita per il live intero, giocatore per giocatore.</span>
       <div class="chips" style="margin-top:6px">${chip("Tutte nell'immagine", "louca", "/live")}${chip("Partita attesa", "louca", "/xpartita")}</div></div>`;
     collegaChip(box);
+    collegaPartite(box);
   }).catch(() => null);
   c.querySelectorAll("[data-su]").forEach((a) => a.onclick = () => { const i = +a.dataset.su; if (i) [Q.p[i - 1], Q.p[i]] = [Q.p[i], Q.p[i - 1]]; disegnaGiornata(); });
   c.querySelectorAll("[data-giu]").forEach((a) => a.onclick = () => { const i = +a.dataset.giu; if (i < Q.p.length - 1) [Q.p[i + 1], Q.p[i]] = [Q.p[i], Q.p[i + 1]]; disegnaGiornata(); });

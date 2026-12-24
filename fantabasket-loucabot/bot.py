@@ -52,6 +52,8 @@ async def post_init(app):
     from shared import ponte_dashboard          # v9.0.0: la dashboard di Luca esegue i comandi come da Telegram
     import dashboard_azioni
     await ponte_dashboard.avvia(app, "louca", BOT_VERSION, azioni=dashboard_azioni.AZIONI, canale_log=config.canale_log)
+    from shared import errori                    # v9.4.18: gli errori lasciati andare, una riga al giorno
+    errori.installa(app, "loucabot", config.canale_log)
     if config.canale_log():
         try:
             await app.bot.send_message(chat_id=config.canale_log(), text=f"📅 loucabot {BOT_VERSION} avviato" + attesa_telegram.nota_avvio())

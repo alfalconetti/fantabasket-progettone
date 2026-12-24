@@ -112,9 +112,7 @@ async function liveHome(live) {
   collegaChip(box);
   box.querySelectorAll(".lt [data-sq]").forEach((a) => a.onclick = () => apriSquadra(a.dataset.sq));
   // v9.4.17: il simulatore (simula.js), dal tuo live e da ogni altra partita non finita
-  box.querySelectorAll("[data-simula]").forEach((a) => a.onclick = (ev) => { ev.stopPropagation(); apriSimula(a.dataset.simula); });
-  box.querySelectorAll("[data-partita]").forEach((a) => a.onclick = () => (puo("louca", "live.partita")
-    ? apriPartita(a.dataset.partita, a.dataset.titolo) : lancia("louca", `/partita ${nomeTeam(a.dataset.partita)}`, a.dataset.titolo)));
+  collegaPartite(box);
   if (la && puo("louca", "live.partita")) livePartita();
 }
 
@@ -189,6 +187,13 @@ async function apriPartita(team, titolo) {
 
 // v9.4.0 (Luca 23/12: «vedere comodamente le partite degli altri, con il live intero»): ogni partita si tocca e si
 // apre la sua /partita, col dettaglio di tutti i giocatori, aggiornata
+// le righe di righeLive: toccata una partita il live intero (o /partita), 🎛️ il simulatore. Le usano Home e Giornata
+// (v9.4.18: in Giornata le righe c'erano ma non si collegavano, Luca 24/12)
+function collegaPartite(box) {
+  box.querySelectorAll("[data-simula]").forEach((a) => a.onclick = (ev) => { ev.stopPropagation(); apriSimula(a.dataset.simula); });
+  box.querySelectorAll("[data-partita]").forEach((a) => a.onclick = () => (puo("louca", "live.partita")
+    ? apriPartita(a.dataset.partita, a.dataset.titolo) : lancia("louca", `/partita ${nomeTeam(a.dataset.partita)}`, a.dataset.titolo)));
+}
 function righeLive(partite) {
   return partite.map((p) => `<div class="riga" data-partita="${E(p.casa.id)}" data-titolo="${E(p.casa.nome)} – ${E(p.tras.nome)}"><span class="mini">${logo(p.casa.id, p.casa.nome, "logo s")}${E(p.casa.nome)}</span>
     <span class="n" style="text-align:center">${E(p.casa.punti)} – ${E(p.tras.punti)}<br><span class="g" style="font-weight:400">${p.casa.finito && p.tras.finito ? "finita" : `${(p.casa.campo || 0) + (p.tras.campo || 0)} in campo`}</span></span>

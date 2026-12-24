@@ -764,3 +764,7 @@ Niente cambia per chi usa il bot: codice spostato senza modifiche.
 ## v94 (2026-12-24, progettone v9.4.17)
 
 - `teams.json` e `globals.json` scritti con la scrittura atomica in comune (`shared/file_json.py`); gli errori lasciati andare scrivono una riga nel log (`shared/errori.py`). Dalla mini app: aste live (`/start offri_ID`, `/watch ID`, pareggio coi bottoni di sempre).
+
+## v95 (2026-12-24, progettone v9.4.18)
+
+- Gli errori lasciati andare con `dato=True` in una riga al giorno sul canale log (09:55, solo se ce ne sono); log di Docker con un tetto (5 × 20 MB).

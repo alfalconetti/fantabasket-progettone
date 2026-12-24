@@ -194,4 +194,17 @@ dep = open(os.path.join(ROOT, "deploy.sh")).read()
 ok("pg_password_quasifanta.txt" in dep and "fantabasket-quasifanta/setup_db.sql" in dep, "deploy: password e utente del bot")
 ok("await controlla_accessi(" not in open(os.path.join(ROOT, "shared", "ponte_dashboard.py")).read(),
    "il bot principale non manda più gli avvisi degli accessi (li manda Quasi Fanta)")
+# v9.4.18: /tempi andava in «permission denied for table dashboard_coda» (iniziata e finita non concesse): ogni colonna
+# di dashboard_coda letta dal bot deve stare nel GRANT per colonne di setup_db.sql
+import re as _re
+_coda = open(os.path.join(ROOT, "fantabasket-dashboard", "coda.sql")).read()
+_colonne = set(_re.findall(r"^\s{4}([a-z_]+)\s", _coda.split("CREATE TABLE IF NOT EXISTS dashboard_coda (", 1)[1].split(");", 1)[0], _re.M))
+_grant = _re.search(r"GRANT SELECT \(([^)]*)\) ON dashboard_coda TO quasifanta", open(os.path.join(ROOT, "fantabasket-quasifanta", "setup_db.sql")).read())
+_concesse = {c.strip() for c in _grant.group(1).split(",")} if _grant else set()
+_sorgente = open(os.path.join(ROOT, "fantabasket-quasifanta", "bot.py")).read()
+_lette = set()
+for _q in _re.findall(r'"""(.*?)"""', _sorgente, _re.S):
+    if "dashboard_coda" in _q:
+        _lette |= {w for w in _re.findall(r"[a-z_]+", _re.sub(r"'[^']*'", "", _q)) if w in _colonne}   # senza le costanti tra apici
+ok(_lette and _lette <= _concesse, f"setup_db.sql concede tutte le colonne di dashboard_coda che il bot legge ({sorted(_lette - _concesse) or 'tutte'})")
 cur.execute("DROP TABLE dashboard_coda, dashboard_bot")

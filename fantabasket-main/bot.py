@@ -150,6 +150,8 @@ async def post_init(application):
     from handlers import dashboard_azioni
     await ponte_dashboard.avvia(application, "main", BOT_VERSION, azioni=dashboard_azioni.AZIONI,
                                 canale_log=lambda: settings.load_globals().get("log_channel_id_main"), dev=settings.dev_id)
+    from shared import errori                    # v9.4.18: gli errori lasciati andare, una riga al giorno
+    errori.installa(application, "bot principale", lambda: settings.load_globals().get("log_channel_id_main"))
 
     # Notifica avvio sul canale log
     g = settings.load_globals()

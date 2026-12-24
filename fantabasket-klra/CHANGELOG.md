@@ -118,3 +118,7 @@
 ## v26 (2026-12-24, progettone v9.4.17)
 
 - I comandi di loucabot dentro klra: anche gli album (le pagine di `/giocatori`) con «NON UFFICIALE» sulla prima didascalia; tolto un `__getattr__` doppio. Gli errori lasciati andare scrivono una riga nel log.
+
+## v27 (2026-12-24, progettone v9.4.18)
+
+- Gli errori lasciati andare in una riga al giorno sul canale log di klra (09:55, solo se ce ne sono); log di Docker con un tetto (5 × 20 MB).

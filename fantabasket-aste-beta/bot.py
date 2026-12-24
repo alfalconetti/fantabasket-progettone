@@ -282,6 +282,8 @@ def main():
         await registra_comandi(app.bot, forza=True)
         from shared import ponte_dashboard          # v9.0.0: la dashboard di Luca esegue i comandi come da Telegram
         await ponte_dashboard.avvia(app, "aste", BOT_VERSION, canale_log=utils.get_log_channel_id)
+        from shared import errori                    # v9.4.18: gli errori lasciati andare, una riga al giorno
+        errori.installa(app, "bot aste", utils.get_log_channel_id)
         try:                                          # v7.49.0: i job giornalieri saltati mentre il bot era giù
             nomi = sentinella.recupera(app)
             if nomi:

@@ -268,6 +268,8 @@ ORARI = {
     "promemoria_quintetti": "08:00",    # dell'ultimo giorno prima della prima partita
     # bot aste
     "check_cap_stagionale": "13:00",
+    # tutti i bot
+    "riepilogo_ingoiati": "09:55",      # gli errori lasciati andare (WARNING) delle ultime 24 ore sul canale log (v9.4.18)
 }
 
 

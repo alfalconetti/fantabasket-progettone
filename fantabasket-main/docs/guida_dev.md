@@ -572,6 +572,8 @@ Le richieste nuove vanno fatte così.
 
 Gli errori dei job vanno a `log_job_error`: canale log e privato del dev. `/job_status` mostra i prossimi orari.
 
+Alle 09:55 (`orari.riepilogo_ingoiati`, v9.4.18) ogni bot, questo compreso, manda sul suo canale log la riga «🔇 … lasciati andare nelle ultime 24 ore: N» con file:riga, funzione, volte ed eccezione degli errori lasciati andare nei calcoli (`ingoiato(dato=True)`, `shared/errori.py`); niente riga se non ce ne sono. Il dettaglio è nei log di Docker (`docker compose logs --since 24h bot-main | grep "lasciato andare"`), che dalla v9.4.18 tengono al massimo 5 file da 20 MB per servizio (`x-log` nel `docker-compose.yml`).
+
 ---
 
 ## 8. Comandi

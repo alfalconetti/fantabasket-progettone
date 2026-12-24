@@ -73,6 +73,12 @@ docker compose restart bot-main           # riavvio di un servizio
 docker compose up -d --build postgres gas-router bot-main bot-aste-beta loucabot ipanchinari giochi klra   # i bot, con rebuild
 ```
 
+- **I log** (v9.4.18): `docker compose logs --since 24h loucabot` (o un altro servizio); per gli errori lasciati
+  andare `docker compose logs --since 24h bot-main loucabot bot-aste-beta ipanchinari giochi klra | grep "lasciato andare"`.
+  Restano al massimo 5 file da 20 MB per servizio (driver `local`, compresso: di solito settimane), e si perdono quando un
+  servizio viene ricreato (ogni deploy che lo riavvia). `/dev_log` nel bot tiene solo le ultime 200-300 righe, fino al
+  riavvio. Gli errori lasciati andare nei calcoli arrivano anche come riga 🔇 sul canale log di ogni bot alle 09:55
+  (solo se ce ne sono): file e riga dicono dove guardare.
 - **Il mini-PC si è riavviato**: i container hanno `restart: unless-stopped` e ripartono da soli.
   Se non ripartono: `docker compose up -d`.
 - **PostgreSQL non risponde**: `docker compose restart postgres` (i bot si riconnettono).

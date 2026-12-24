@@ -24,7 +24,7 @@ SELECT format('GRANT CONNECT ON DATABASE %I TO quasifanta', current_database()) 
 GRANT USAGE ON SCHEMA public TO quasifanta;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM quasifanta;
 GRANT SELECT ON miniapp_accessi, miniapp_stato TO quasifanta;
-GRANT SELECT (id, bot, tipo, stato, origine, creata) ON dashboard_coda TO quasifanta;
+GRANT SELECT (id, bot, tipo, stato, origine, creata, iniziata, finita) ON dashboard_coda TO quasifanta;   -- v9.4.18: iniziata e finita per /tempi
 GRANT SELECT (bot, versione, visto) ON dashboard_bot TO quasifanta;
 GRANT SELECT, INSERT ON miniapp_manutenzione TO quasifanta;
 GRANT USAGE ON SEQUENCE miniapp_manutenzione_id_seq TO quasifanta;
