@@ -3150,3 +3150,9 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 - **Quasi Fanta**: `/tempi` andava in «permission denied» (colonne della coda non concesse all'utente del bot).
 - `docs/RECOVERY.md`: dove leggere i log e quanto restano; la riga 🔇.
 - 📣 Per i GM: nella mini app, in Giornata, le partite del live ora si aprono col tocco.
+
+## v9.4.19 (2026-12-24)
+
+- **Mini app, il foglio di una partita** (Luca 24/12: «quando clicchi su una partita in giornata o in home/live sopra deve uscire il tabellone con le squadre cliccabili»): in cima il tabellone come quello del tuo live (logo, nome, punteggio, record, bonus casa, supplementari, chi è avanti); il nome di una squadra la apre in Squadra.
+- **Mini app, «Simula» che spariva** (Luca 24/12: «il tasto simula scompare a caso»): il bottone stava dentro il riquadro della partita, che si ridisegna quando cambi squadra o apri la panchina; ora sta fuori e resta.
+- 📣 Per i GM: nella mini app, toccando una partita (in Home o in Giornata) in cima c'è il tabellone con le due squadre da aprire, e il tasto Simula non sparisce più.

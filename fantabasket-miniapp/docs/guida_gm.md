@@ -54,7 +54,9 @@ Durante la giornata c'è **il tuo live**, come `/partita`:
 - tocchi un punteggio: `/prestazione` di quella notte; tocchi il giocatore: la sua scheda; tocchi il nome della squadra:
   la squadra.
 
-Sotto, **tutte le altre partite** della giornata: toccane una e si apre allo stesso modo, sulla squadra di casa.
+Sotto, **tutte le altre partite** della giornata (anche in **Giornata**, sopra quintetto e panchina): toccane una e si apre
+in un foglio, con in cima il **tabellone** (punteggio, record, bonus casa; il nome di una squadra apre la squadra), poi
+**🎛️ Simula questa partita** se non è finita, poi la partita come il tuo live, sulla squadra di casa.
 
 ### 🎛️ Simula
 

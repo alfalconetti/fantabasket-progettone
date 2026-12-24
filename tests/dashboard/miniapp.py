@@ -266,6 +266,13 @@ _senza = [f for f in sorted(os.listdir(_st)) if f.endswith(".js") and f != "home
           and "righeLive(" in open(os.path.join(_st, f)).read() and "collegaPartite(" not in open(os.path.join(_st, f)).read()]
 ok(not _senza and "function collegaPartite(" in open(os.path.join(_st, "home.js")).read(),
    f"le partite del live si toccano anche fuori da Home (Giornata) {_senza or ''}")
+# v9.4.19 (Luca 24/12): il foglio di una partita ha in cima il tabellone con le squadre toccabili, e il bottone Simula
+# sta fuori dal riquadro che si ridisegna (prima spariva cambiando squadra o aprendo la panchina)
+_home = open(os.path.join(_st, "home.js")).read()
+_ap = _home[_home.index("async function apriPartita"):_home.index("function tabellonePartita")]
+ok("tabellonePartita(" in _ap and 'id="lp-tab"' in _ap and 'id="lp-sim"' in _ap and "b.prepend" not in _ap
+   and "apriSquadra" in _home[_home.index("function tabellonePartita"):],
+   "foglio della partita: tabellone con le squadre che aprono la squadra, Simula fuori dal ridisegno")
 mc.close()
 cur.execute("DROP TABLE dashboard_coda, dashboard_bot")
 cur.execute("DROP OWNED BY miniapp")

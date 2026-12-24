@@ -172,17 +172,33 @@ function apriSquadra(id) {                              // il nome di una squadr
   if (S.io.ruolo === "ospite") return;
   chiudiFoglio(); passo(); S.team = id; vai("squadra", true);
 }
-// le altre partite dalla Home: nel foglio, allo stesso modo (di default la squadra in casa)
+// le altre partite dalla Home e da Giornata: nel foglio, allo stesso modo (di default la squadra in casa).
+// v9.4.19 (Luca 24/12): in cima il tabellone, come quello del tuo live, coi nomi delle squadre che aprono la squadra; il
+// bottone Simula sta fuori dal riquadro che si ridisegna (prima spariva cambiando squadra o aprendo la panchina)
 async function apriPartita(team, titolo) {
-  apriFoglio(titolo, `<div id="lp-f"><p class="g">Chiedo la partita al bot…</p></div>`);
+  apriFoglio(titolo, `<div id="lp-tab"></div><div id="lp-sim"></div><div id="lp-f"><p class="g">Chiedo la partita al bot…</p></div>`);
   const st = { lato: null, panca: false, d: null };
   try { st.d = await az("louca", "live.partita", { team_id: team }); } catch (e) { const b = $("#lp-f"); if (b) b.innerHTML = `<p class="g">${E(e.message)}</p>`; return; }
   const b = $("#lp-f"); if (!b) return;
+  tabellonePartita($("#lp-tab"), st.d);
   vistaPartita(b, st);
-  if (st.d && st.d.in_corso) {                                  // v9.4.17: il simulatore anche da qui
-    const s = document.createElement("a"); s.className = "btn s"; s.textContent = "🎛️ Simula questa partita";
-    s.onclick = () => { chiudiFoglio(); apriSimula(team); }; b.prepend(s);
+  const sim = $("#lp-sim");
+  if (sim && st.d && st.d.in_corso) {                           // v9.4.17: il simulatore anche da qui
+    sim.innerHTML = '<a class="btn s" style="margin-top:8px">🎛️ Simula questa partita</a>';
+    sim.firstChild.onclick = () => { chiudiFoglio(); apriSimula(team); };
   }
+}
+
+// il tabellone di una partita (dati di live.partita): logo, nome che apre la squadra, punti, record; in mezzo chi è avanti
+function tabellonePartita(box, d) {
+  if (!box || !d || !d.in_corso) return;
+  const [casa, fuori] = d.squadre[0].lato === "casa" ? [d.squadre[0], d.squadre[1]] : [d.squadre[1], d.squadre[0]];
+  const lato = (x) => `<div class="lt">${logo(x.id, x.nome)}<b class="lp-sq" data-sq="${E(x.id)}">${E(x.nome)} ›</b>
+    <div class="pt">${E(x.punti || x.totale || "0")}</div><span class="g">${x.supp ? `supp. ${E(x.supp)} · ` : ""}${E(x.record || "")}${x.bonus ? ` · bonus ${E(x.bonus)}` : ""}</span></div>`;
+  const avanti = casa.vince ? casa : fuori.vince ? fuori : null;
+  box.innerHTML = `<div class="cd live" style="margin:0"><div class="cdt"><b>${E(d.titolo || "")}</b><span class="g">${E(d.stato || "")}</span></div>
+    <div class="vs">${lato(casa)}<div class="vsm">${avanti ? `<span class="${avanti.id === S.io.squadra_id ? "ok" : ""}">avanti</span><br><span class="g">${E(avanti.nome)}</span>` : "vs"}</div>${lato(fuori)}</div></div>`;
+  box.querySelectorAll("[data-sq]").forEach((a) => a.onclick = () => apriSquadra(a.dataset.sq));
 }
 
 // v9.4.0 (Luca 23/12: «vedere comodamente le partite degli altri, con il live intero»): ogni partita si tocca e si
