@@ -59,7 +59,7 @@ async def _chiedi_pareggio(context, asta_id: int, anni_vincitore: int, schedula_
         f"<b>{team_vince_nome}</b> ha offerto: <b>{importo}M × {anni_vincitore} ann{'o' if anni_vincitore==1 else 'i'}</b>\n\n"
         f"Per pareggiare devi offrire:\n"
         f"  💰 Almeno <b>{min_importo}M</b>\n"
-        + (f"  📅 Almeno <b>{min_anni} ann{'o' if min_anni==1 else 'i'}</b>" if not sotto_soglia else f"  📅 Anni a tua scelta (non vincolati)")
+        + (f"  📅 Almeno <b>{min_anni} ann{'o' if min_anni==1 else 'i'}</b>" if not sotto_soglia else "  📅 Anni a tua scelta (non vincolati)")
         + f"{nota_fascia}\n\n"
         f"Sei il proprietario dei diritti di <b>{asta['giocatore']}</b>.\n"
         f"Hai <b>24 ore</b> per decidere."
@@ -338,7 +338,7 @@ async def _chiedi_firma_proprietario_senza_offerte(context, asta_id: int):
     ]])
 
     if vec_comp <= 20:
-        nota = f"Puoi firmare a qualsiasi cifra (minimo 1M)."
+        nota = "Puoi firmare a qualsiasi cifra (minimo 1M)."
     elif vec_comp <= 34:
         nota = f"Offerta minima: <b>{soglia}M</b> (1/3 del vecchio compenso di {vec_comp}M, approssimato per difetto)."
     else:

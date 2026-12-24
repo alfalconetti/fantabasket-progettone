@@ -86,7 +86,7 @@ def senza_tabellino(g: dict, t: dict) -> None:
     dopo = _q("""SELECT t.squadra, p.data_et FROM nba_tabellini t JOIN nba_partite p ON p.espn_id = t.partita
                  WHERE t.atleta = %s AND p.data_et > %s ORDER BY p.data_et LIMIT 1""", (a, g["al"]), one=True)
     ana = _q("SELECT squadra FROM nba_atleti WHERE atleta = %s", (a,), one=True)
-    print(f"       ↳ primo tabellino dopo la giornata: " + (f"{dopo['data_et']:%d/%m} con {dopo['squadra']}" if dopo else "nessuno")
+    print("       ↳ primo tabellino dopo la giornata: " + (f"{dopo['data_et']:%d/%m} con {dopo['squadra']}" if dopo else "nessuno")
           + f" · squadra ESPN di adesso: {(ana or {}).get('squadra') or '?'}")
 
 

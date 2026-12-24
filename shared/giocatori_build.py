@@ -133,81 +133,104 @@ def _indietro() -> list:
     return [[B("⬅️ Indietro", callback_data="gb:home")]]
 
 
-def schermata(st: dict, vista: str = "home", arg: str = "") -> tuple[str, InlineKeyboardMarkup]:
-    q = testo(st)
-    n = len(st["gruppi"])
-    intesta = ("🧩 <b>Costruisci la ricerca</b>\n"
-               + (f"<code>{e(EG.query(q))}</code>" if q else "<i>nessun filtro: tutti i giocatori</i>")
-               + (f"\n➕ gruppo {n} (in «oppure» coi precedenti)" if n > 1 else "")
-               + ("\n🚫 il prossimo filtro è negato" if st["nega"] else ""))
-    if vista == "pos":
-        return intesta + "\n\n<b>Posizione</b> (più posizioni valgono in «o»)", InlineKeyboardMarkup(
-            _righe([B(p, callback_data=f"gb:a:{p}") for p in POSIZIONI], 5) + _indietro())
-    if vista == "sit":
-        return intesta + "\n\n<b>Situazione nel fantabasket</b>", InlineKeyboardMarkup(
-            _righe([B(l, callback_data=f"gb:a:{t}") for t, l in SITUAZIONI], 3) + _indietro())
-    if vista == "nba":
-        b = [B(s, callback_data=f"gb:a:nba:{s}") for s in sorted(NBA)] + [B("Senza squadra", callback_data="gb:a:nba:no")]
-        return intesta + "\n\n<b>Squadra NBA</b> (più squadre valgono in «o»)", InlineKeyboardMarkup(_righe(b, 5) + _indietro())
-    if vista == "sq":
-        sq = sorted(L.squadre(), key=lambda t: t["nome"].lower())
-        b = [B(t["nome"][:30], callback_data=f"gb:sq:{i}") for i, t in enumerate(sq)]
-        return intesta + "\n\n<b>Squadra del fantabasket</b>", InlineKeyboardMarkup(_righe(b, 2) + _indietro())
-    if vista == "forma":                               # v8.31.0: quante partite, poi (se si vuole) la media in quelle
-        n_ = n_ultime(st)
-        frecce = [B(("⏪ " if d < -1 else "◀️ " if d < 0 else "") + f"{d:+d}" + (" ▶️" if d == 1 else " ⏩" if d > 1 else ""),
-                    callback_data=f"gb:us:{d}") for d in PASSI]
-        return (intesta + f"\n\n<b>🔥 Forma</b>: la media delle ultime <b>{n_}</b> partite giocate (le saltate non contano), "
-                "sotto la media di ognuno.\nScegli quante, poi filtra su quella media o tieni solo la colonna.",
-                InlineKeyboardMarkup([[B(f"{x}" + (" ✓" if x == n_ else ""), callback_data=f"gb:u:{x}") for x in FORMA], frecce,
-                                      [B(f"📈 Filtra la media nelle ultime {n_}", callback_data="gb:num:forma")],
-                                      [B("✅ Solo la colonna", callback_data="gb:uk")]] + _indietro()))
-    if vista == "num":
-        titolo, k, soglie, modo = NUMERI[arg]
-        if arg == "forma":
-            titolo = f"Media nelle ultime {n_ultime(st)} partite"
-        if arg == "draft":                                 # gli anni: gli ultimi draft
-            soglie = anni_draft()
-        if modo == "anni":
-            righe = [[B(f"{a}", callback_data=f"gb:n:{arg}:{a}") for a in ANNI], [B("almeno 2", callback_data=f"gb:n:{arg}:>=2")]]
-            return intesta + f"\n\n<b>{titolo}</b>", InlineKeyboardMarkup(righe + _indietro())
-        righe = [[B(f"≥ {x}", callback_data=f"gb:n:{arg}:{x}+") for x in soglie[i:i + 4]] for i in range(0, len(soglie), 4)]
-        if modo == "due":
-            righe += [[B(f"≤ {x}", callback_data=f"gb:n:{arg}:{x}-") for x in soglie[i:i + 4]] for i in range(0, len(soglie), 4)]
-        righe.append([B("🎚 Altro valore", callback_data=f"gb:c:{arg}")])
-        nota = "\n≥ almeno, ≤ al massimo: tutti e due fanno un intervallo." if modo == "due" else "\n≥ almeno."
-        return intesta + f"\n\n<b>{titolo}</b>{nota}", InlineKeyboardMarkup(righe + _indietro())
-    if vista == "numc":
-        titolo, k, _, modo = NUMERI[arg]
-        if arg == "forma":
-            titolo = f"Media nelle ultime {n_ultime(st)} partite"
-        v = st.setdefault("val", {}).get(arg, partenza(arg))
-        frecce = [B(("⏪ " if d < -1 else "◀️ " if d < 0 else "") + f"{d:+d}" + (" ▶️" if d == 1 else " ⏩" if d > 1 else ""),
-                    callback_data=f"gb:s:{arg}:{d}") for d in PASSI]
-        scelta = [B(f"≥ almeno {v}", callback_data=f"gb:n:{arg}:{v}+")]
-        if modo == "due":
-            scelta.append(B(f"≤ al massimo {v}", callback_data=f"gb:n:{arg}:{v}-"))
-        return (intesta + f"\n\n<b>{titolo}</b>: <b>{v}</b> (con le frecce si cambia)",
-                InlineKeyboardMarkup([frecce, scelta, [B("⬅️ Indietro", callback_data=f"gb:num:{arg}")]]))
-    if vista == "inf":
-        return intesta + "\n\n<b>Infortunati</b>", InlineKeyboardMarkup(
-            [[B("Senza infortunati", callback_data="gb:a:infortunati:no"), B("Solo infortunati", callback_data="gb:a:infortunati:si")]]
-            + _indietro())
-    if vista == "ord":
-        return intesta + "\n\n<b>Ordina per</b>", InlineKeyboardMarkup(
-            _righe([B(nome_ordine(st, k), callback_data=f"gb:o:{k}") for k, _l in ORDINI], 3) + _indietro())
-    if vista == "verso":
-        nome = nome_ordine(st, arg)
-        su, giu = ("A → Z", "Z → A") if arg == "nome" else ("▲ dal più basso", "▼ dal più alto")
-        return intesta + f"\n\n<b>Ordina per {e(nome)}</b>", InlineKeyboardMarkup(
-            [[B(giu, callback_data=f"gb:v:{arg}:-"), B(su, callback_data=f"gb:v:{arg}:+")]] + _indietro())
-    if vista == "top":
-        return intesta + "\n\n<b>Quanti</b>", InlineKeyboardMarkup(
-            [[B(f"{t}", callback_data=f"gb:t:{t}") for t in TOP] + [B("Tutti", callback_data="gb:t:0")]] + _indietro())
-    if vista == "anno":
-        oggi = int(L.stagione())
-        b = [B(f"{EG.lbl(a)}" + (" (in corso)" if a == oggi else ""), callback_data=f"gb:y:{a}") for a in range(oggi, oggi - STAGIONI, -1)]
-        return intesta + "\n\n<b>Stagione</b> (le passate da Basketball-Reference)", InlineKeyboardMarkup(_righe(b, 3) + _indietro())
+# v9.4.20: una funzione per schermata e una per bottone (prima due funzioni con tutti i casi in fila), stesso risultato
+
+def _frecce(prefisso: str) -> list:
+    return [B(("⏪ " if d < -1 else "◀️ " if d < 0 else "") + f"{d:+d}" + (" ▶️" if d == 1 else " ⏩" if d > 1 else ""),
+              callback_data=f"{prefisso}:{d}") for d in PASSI]
+
+
+def _titolo_numero(st: dict, arg: str) -> str:
+    return f"Media nelle ultime {n_ultime(st)} partite" if arg == "forma" else NUMERI[arg][0]
+
+
+def _s_pos(st, intesta, arg):
+    return intesta + "\n\n<b>Posizione</b> (più posizioni valgono in «o»)", InlineKeyboardMarkup(
+        _righe([B(p, callback_data=f"gb:a:{p}") for p in POSIZIONI], 5) + _indietro())
+
+
+def _s_sit(st, intesta, arg):
+    return intesta + "\n\n<b>Situazione nel fantabasket</b>", InlineKeyboardMarkup(
+        _righe([B(l, callback_data=f"gb:a:{t}") for t, l in SITUAZIONI], 3) + _indietro())
+
+
+def _s_nba(st, intesta, arg):
+    b = [B(s, callback_data=f"gb:a:nba:{s}") for s in sorted(NBA)] + [B("Senza squadra", callback_data="gb:a:nba:no")]
+    return intesta + "\n\n<b>Squadra NBA</b> (più squadre valgono in «o»)", InlineKeyboardMarkup(_righe(b, 5) + _indietro())
+
+
+def _s_sq(st, intesta, arg):
+    sq = sorted(L.squadre(), key=lambda t: t["nome"].lower())
+    b = [B(t["nome"][:30], callback_data=f"gb:sq:{i}") for i, t in enumerate(sq)]
+    return intesta + "\n\n<b>Squadra del fantabasket</b>", InlineKeyboardMarkup(_righe(b, 2) + _indietro())
+
+
+def _s_forma(st, intesta, arg):                       # v8.31.0: quante partite, poi (se si vuole) la media in quelle
+    n_ = n_ultime(st)
+    return (intesta + f"\n\n<b>🔥 Forma</b>: la media delle ultime <b>{n_}</b> partite giocate (le saltate non contano), "
+            "sotto la media di ognuno.\nScegli quante, poi filtra su quella media o tieni solo la colonna.",
+            InlineKeyboardMarkup([[B(f"{x}" + (" ✓" if x == n_ else ""), callback_data=f"gb:u:{x}") for x in FORMA], _frecce("gb:us"),
+                                  [B(f"📈 Filtra la media nelle ultime {n_}", callback_data="gb:num:forma")],
+                                  [B("✅ Solo la colonna", callback_data="gb:uk")]] + _indietro()))
+
+
+def _s_num(st, intesta, arg):
+    _t, k, soglie, modo = NUMERI[arg]
+    titolo = _titolo_numero(st, arg)
+    if arg == "draft":                                 # gli anni: gli ultimi draft
+        soglie = anni_draft()
+    if modo == "anni":
+        righe = [[B(f"{a}", callback_data=f"gb:n:{arg}:{a}") for a in ANNI], [B("almeno 2", callback_data=f"gb:n:{arg}:>=2")]]
+        return intesta + f"\n\n<b>{titolo}</b>", InlineKeyboardMarkup(righe + _indietro())
+    righe = [[B(f"≥ {x}", callback_data=f"gb:n:{arg}:{x}+") for x in soglie[i:i + 4]] for i in range(0, len(soglie), 4)]
+    if modo == "due":
+        righe += [[B(f"≤ {x}", callback_data=f"gb:n:{arg}:{x}-") for x in soglie[i:i + 4]] for i in range(0, len(soglie), 4)]
+    righe.append([B("🎚 Altro valore", callback_data=f"gb:c:{arg}")])
+    nota = "\n≥ almeno, ≤ al massimo: tutti e due fanno un intervallo." if modo == "due" else "\n≥ almeno."
+    return intesta + f"\n\n<b>{titolo}</b>{nota}", InlineKeyboardMarkup(righe + _indietro())
+
+
+def _s_numc(st, intesta, arg):
+    modo = NUMERI[arg][3]
+    titolo = _titolo_numero(st, arg)
+    v = st.setdefault("val", {}).get(arg, partenza(arg))
+    scelta = [B(f"≥ almeno {v}", callback_data=f"gb:n:{arg}:{v}+")]
+    if modo == "due":
+        scelta.append(B(f"≤ al massimo {v}", callback_data=f"gb:n:{arg}:{v}-"))
+    return (intesta + f"\n\n<b>{titolo}</b>: <b>{v}</b> (con le frecce si cambia)",
+            InlineKeyboardMarkup([_frecce(f"gb:s:{arg}"), scelta, [B("⬅️ Indietro", callback_data=f"gb:num:{arg}")]]))
+
+
+def _s_inf(st, intesta, arg):
+    return intesta + "\n\n<b>Infortunati</b>", InlineKeyboardMarkup(
+        [[B("Senza infortunati", callback_data="gb:a:infortunati:no"), B("Solo infortunati", callback_data="gb:a:infortunati:si")]]
+        + _indietro())
+
+
+def _s_ord(st, intesta, arg):
+    return intesta + "\n\n<b>Ordina per</b>", InlineKeyboardMarkup(
+        _righe([B(nome_ordine(st, k), callback_data=f"gb:o:{k}") for k, _l in ORDINI], 3) + _indietro())
+
+
+def _s_verso(st, intesta, arg):
+    nome = nome_ordine(st, arg)
+    su, giu = ("A → Z", "Z → A") if arg == "nome" else ("▲ dal più basso", "▼ dal più alto")
+    return intesta + f"\n\n<b>Ordina per {e(nome)}</b>", InlineKeyboardMarkup(
+        [[B(giu, callback_data=f"gb:v:{arg}:-"), B(su, callback_data=f"gb:v:{arg}:+")]] + _indietro())
+
+
+def _s_top(st, intesta, arg):
+    return intesta + "\n\n<b>Quanti</b>", InlineKeyboardMarkup(
+        [[B(f"{t}", callback_data=f"gb:t:{t}") for t in TOP] + [B("Tutti", callback_data="gb:t:0")]] + _indietro())
+
+
+def _s_anno(st, intesta, arg):
+    oggi = int(L.stagione())
+    b = [B(f"{EG.lbl(a)}" + (" (in corso)" if a == oggi else ""), callback_data=f"gb:y:{a}") for a in range(oggi, oggi - STAGIONI, -1)]
+    return intesta + "\n\n<b>Stagione</b> (le passate da Basketball-Reference)", InlineKeyboardMarkup(_righe(b, 3) + _indietro())
+
+
+def _s_home(st, intesta, arg):
     kb = [[B("📍 Posizione", callback_data="gb:pos"), B("📋 Situazione", callback_data="gb:sit")],
           [B("🏀 Squadra NBA", callback_data="gb:nba"), B("🏆 Squadra", callback_data="gb:sq")],
           [B("📈 Media", callback_data="gb:num:media"), B("⏱ Minuti", callback_data="gb:num:minuti")],
@@ -222,92 +245,137 @@ def schermata(st: dict, vista: str = "home", arg: str = "") -> tuple[str, Inline
     return intesta, InlineKeyboardMarkup(kb)
 
 
+_SCHERMATE = {"pos": _s_pos, "sit": _s_sit, "nba": _s_nba, "sq": _s_sq, "forma": _s_forma, "num": _s_num, "numc": _s_numc,
+              "inf": _s_inf, "ord": _s_ord, "verso": _s_verso, "top": _s_top, "anno": _s_anno}
+
+
+def schermata(st: dict, vista: str = "home", arg: str = "") -> tuple[str, InlineKeyboardMarkup]:
+    q = testo(st)
+    n = len(st["gruppi"])
+    intesta = ("🧩 <b>Costruisci la ricerca</b>\n"
+               + (f"<code>{e(EG.query(q))}</code>" if q else "<i>nessun filtro: tutti i giocatori</i>")
+               + (f"\n➕ gruppo {n} (in «oppure» coi precedenti)" if n > 1 else "")
+               + ("\n🚫 il prossimo filtro è negato" if st["nega"] else ""))
+    return _SCHERMATE.get(vista, _s_home)(st, intesta, arg)
+
+
+def _p_num(st, p):
+    if p[1] == "forma" and not st.get("ultime"):     # la media nelle ultime N: N scritto nella ricerca
+        st["ultime"] = EG.ULTIME
+    return "num", p[1], None
+
+
+def _p_u(st, p):                                      # v8.31.0: quante partite
+    st["ultime"] = max(1, int(p[1]))
+    return "forma", "", None
+
+
+def _p_us(st, p):
+    st["ultime"] = max(1, n_ultime(st) + int(p[1]))
+    return "forma", "", None
+
+
+def _p_uk(st, p):
+    st["ultime"] = st.get("ultime") or EG.ULTIME
+    return "home", "", None
+
+
+def _p_a(st, p):
+    t = ":".join(p[1:])
+    aggiungi(st, t, "infortunati:" if t.startswith("infortunati:") else None)
+    return "home", "", None
+
+
+def _p_sq(st, p):
+    sq = sorted(L.squadre(), key=lambda t: t["nome"].lower())
+    i = int(p[1])
+    if i >= len(sq):
+        return "home", "", "Squadra non trovata."
+    aggiungi(st, "squadra:" + sq[i]["nome"])
+    return "home", "", None
+
+
+def _p_s(st, p):                                      # le frecce: il valore, mai sotto 0
+    val = st.setdefault("val", {})
+    val[p[1]] = max(0, val.get(p[1], partenza(p[1])) + int(p[2]))
+    return "numc", p[1], None
+
+
+def _costo_intervallo(g: list, v: str) -> str:
+    """Costo è un filtro solo: almeno e al massimo fanno A-B."""
+    n, su = v[:-1], v.endswith("+")
+    altro = next((x for x in g if x.lstrip("-").lower().startswith("costo:")), "")
+    vecchio = altro.partition(":")[2]
+    if su and vecchio.startswith("<="):
+        return f"{n}-{vecchio[2:]}"
+    if not su and vecchio.startswith(">="):
+        return f"{vecchio[2:]}-{n}"
+    return (">=" if su else "<=") + n
+
+
+def _p_n(st, p):
+    _, k, _, modo = NUMERI[p[1]]
+    v = ":".join(p[2:])
+    g = st["gruppi"][-1]
+    if modo == "anni" or modo == "almeno":
+        aggiungi(st, f"{k}:{v.rstrip('+')}", f"{k}:")
+    elif k == "costo":
+        aggiungi(st, f"costo:{_costo_intervallo(g, v)}", "costo:")
+    else:
+        g[:] = [x for x in g if not (x.lstrip("-").lower().startswith(f"{k}:") and x.endswith(v[-1]))]
+        aggiungi(st, f"{k}:{v}")
+    return "home", "", None
+
+
+def _p_neg(st, p):
+    st["nega"] = not st["nega"]
+    return "home", "", None
+
+
+def _p_del(st, p):
+    togli(st)
+    return "home", "", None
+
+
+def _p_v(st, p):
+    st["ordina"] = p[1] + ("" if (p[2] == "-" and p[1] != "nome") or (p[2] == "+" and p[1] == "nome") else p[2])
+    if st["ordina"] == "media":
+        st["ordina"] = None                            # il default
+    return "home", "", None
+
+
+def _p_t(st, p):
+    st["top"] = int(p[1]) or None
+    return "home", "", None
+
+
+def _p_y(st, p):
+    st["anno"] = None if int(p[1]) == int(L.stagione()) else int(p[1])
+    return "home", "", None
+
+
+def _p_new(st, p):
+    st.update(nuovo(st["uid"]))
+    return "home", "", None
+
+
+_BOTTONI = {"num": _p_num, "u": _p_u, "us": _p_us, "uk": _p_uk, "a": _p_a, "sq": _p_sq, "s": _p_s, "n": _p_n, "neg": _p_neg,
+            "del": _p_del, "v": _p_v, "t": _p_t, "y": _p_y, "new": _p_new,
+            "x": lambda st, p: ("", "", None),                     # le etichette «almeno» / «al massimo»
+            "c": lambda st, p: ("numc", p[1], None),
+            "or": lambda st, p: ("home", "", None if oppure(st) else "Prima metti almeno un filtro in questo gruppo."),
+            "o": lambda st, p: ("verso", p[1], None),
+            "go": lambda st, p: ("go", "", None)}
+
+
 def premi(st: dict, data: str) -> tuple[str, str, str | None]:
     """Un bottone sullo stato: (vista, argomento, avviso). vista «go» = cerca."""
     p = data.split(":")[1:]
     a = p[0] if p else "home"
     if a in ("home", "pos", "sit", "nba", "sq", "inf", "ord", "top", "anno", "forma") and len(p) == 1:
         return a, "", None
-    if a == "num":
-        if p[1] == "forma" and not st.get("ultime"):     # la media nelle ultime N: N scritto nella ricerca
-            st["ultime"] = EG.ULTIME
-        return "num", p[1], None
-    if a == "u":                                          # v8.31.0: quante partite
-        st["ultime"] = max(1, int(p[1]))
-        return "forma", "", None
-    if a == "us":
-        st["ultime"] = max(1, n_ultime(st) + int(p[1]))
-        return "forma", "", None
-    if a == "uk":
-        st["ultime"] = st.get("ultime") or EG.ULTIME
-        return "home", "", None
-    if a == "x":
-        return "", "", None                                 # le etichette «almeno» / «al massimo»
-    if a == "a":
-        t = ":".join(p[1:])
-        aggiungi(st, t, "infortunati:" if t.startswith("infortunati:") else None)
-        return "home", "", None
-    if a == "sq":
-        sq = sorted(L.squadre(), key=lambda t: t["nome"].lower())
-        i = int(p[1])
-        if i >= len(sq):
-            return "home", "", "Squadra non trovata."
-        aggiungi(st, "squadra:" + sq[i]["nome"])
-        return "home", "", None
-    if a == "s":                                          # le frecce: il valore, mai sotto 0
-        val = st.setdefault("val", {})
-        val[p[1]] = max(0, val.get(p[1], partenza(p[1])) + int(p[2]))
-        return "numc", p[1], None
-    if a == "c":
-        return "numc", p[1], None
-    if a == "n":
-        _, k, _, modo = NUMERI[p[1]]
-        v = ":".join(p[2:])
-        g = st["gruppi"][-1]
-        if modo == "anni" or modo == "almeno":
-            aggiungi(st, f"{k}:{v.rstrip('+')}", f"{k}:")
-        elif k == "costo":                                 # costo è un filtro solo: almeno e al massimo fanno A-B
-            n, su = v[:-1], v.endswith("+")
-            altro = next((x for x in g if x.lstrip("-").lower().startswith("costo:")), "")
-            vecchio = altro.partition(":")[2]
-            if su and vecchio.startswith("<="):
-                v = f"{n}-{vecchio[2:]}"
-            elif not su and vecchio.startswith(">="):
-                v = f"{vecchio[2:]}-{n}"
-            else:
-                v = (">=" if su else "<=") + n
-            aggiungi(st, f"costo:{v}", "costo:")
-        else:
-            g[:] = [x for x in g if not (x.lstrip("-").lower().startswith(f"{k}:") and x.endswith(v[-1]))]
-            aggiungi(st, f"{k}:{v}")
-        return "home", "", None
-    if a == "neg":
-        st["nega"] = not st["nega"]
-        return "home", "", None
-    if a == "or":
-        return "home", "", None if oppure(st) else "Prima metti almeno un filtro in questo gruppo."
-    if a == "del":
-        togli(st)
-        return "home", "", None
-    if a == "o":
-        return "verso", p[1], None
-    if a == "v":
-        st["ordina"] = p[1] + ("" if (p[2] == "-" and p[1] != "nome") or (p[2] == "+" and p[1] == "nome") else p[2])
-        if st["ordina"] == "media":
-            st["ordina"] = None                            # il default
-        return "home", "", None
-    if a == "t":
-        st["top"] = int(p[1]) or None
-        return "home", "", None
-    if a == "y":
-        st["anno"] = None if int(p[1]) == int(L.stagione()) else int(p[1])
-        return "home", "", None
-    if a == "new":
-        st.update(nuovo(st["uid"]))
-        return "home", "", None
-    if a == "go":
-        return "go", "", None
-    return "home", "", None
+    f = _BOTTONI.get(a)
+    return f(st, p) if f else ("home", "", None)
 
 
 # ── i gestori ──────────────────────────────────────────────────────────────────

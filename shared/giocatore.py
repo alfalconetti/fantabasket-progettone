@@ -19,7 +19,6 @@ import html
 import logging
 import os
 
-from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as K
 
 from shared import lettura as L
 from shared.parole_nome import senza_apici as PN_senza
@@ -272,7 +271,96 @@ def prossima_partita(sq: str, ora: datetime | None = None) -> str:
             + (f" · giornata {gg['numero']}" if gg else ""))
 
 
+def _righe_nba(a: str | None) -> list[str]:
+    if not a:
+        return ["🇺🇸 NBA: <i>non abbinato a ESPN (niente statistiche)</i>"]
+    sq = (L.squadre_roster([a]).get(a) or L.ultima_squadra([a], "9999-12-31").get(a))
+    ultimo = L.q("SELECT MAX(preso) AS p FROM nba_infortuni", one=True)
+    inf = None
+    if ultimo and ultimo["p"]:
+        inf = L.q("SELECT stato, dettaglio FROM nba_infortuni WHERE atleta = %s AND preso = %s", (a, ultimo["p"]), one=True)
+    stato = f" · 🩹 {e(inf['stato'])}" + (f" <i>({e(inf['dettaglio'][:80])})</i>" if inf.get("dettaglio") else "") if inf else ""
+    righe = [f"🇺🇸 NBA: <b>{e(sq) if sq else 'senza squadra'}</b>{stato}"]
+    pp = prossima_partita(sq) if sq else ""
+    if pp:
+        righe.append(pp)
+    return righe
+
+
+def _contratto_testo(c: dict, s: str) -> str:
+    anni = int(c["anni_originali"]) - (int(s) - int(c["stagione_firma"]))
+    fine = int(c["stagione_firma"]) + int(c["anni_originali"]) - 1
+    stagione_txt = lambda y: f"{y}-{str(y + 1)[-2:]}"
+    if c["tipo"] == "10day":
+        contratto = "10-day" + (f", firmato il {c['firmato_at']:%d/%m}" if c.get("firmato_at") else "")
+    elif anni <= 0:
+        rfa = _q1("SELECT 1 AS x FROM rfa_dichiarati WHERE contratto_id = %s AND stato = 'attiva'", (c["id"],))
+        contratto = (f"{c['importo']}M, contratto finito (x0)" + (" · dichiarato RFA" if rfa else
+                     " · a fine stagione la squadra può dichiararlo RFA"))
+    else:
+        contratto = (f"{c['importo']}M × {anni} {'anno' if anni == 1 else 'anni'} rimasti (fino al {stagione_txt(fine)}; "
+                     f"firmato nel {stagione_txt(int(c['stagione_firma']))} per {c['anni_originali']})")
+    if c["tipo"] == "rookie":
+        contratto += " · contratto rookie"
+    if c.get("importo_dpe") is not None:
+        contratto += f" · 🏥 DPE quest'anno (pesa {c['importo_dpe']}M)"
+    return contratto
+
+
+def _righe_fanta(gid: int, s: str) -> list[str]:
+    """Fantabasket (Luca, 23/10): posizioni eleggibili sempre; se firmato ruolo e stato del contratto."""
+    pos = _q1("SELECT posizioni FROM posizioni_attuali WHERE giocatore_id = %s", (gid,))
+    eleg = [r for r in ("PG", "SG", "SF", "PF", "C") if r in set(((pos or {}).get("posizioni") or "").split(","))]
+    righe = ["📋 Posizioni eleggibili: " + (f"<b>{', '.join(eleg)}</b>" if eleg else "<i>non registrate</i>")]
+    c = L.q("""SELECT c.*, (SELECT r.ruolo FROM ruolo_attuale r WHERE r.giocatore_id = c.giocatore_id AND r.stagione = %s LIMIT 1) AS ruolo,
+                       (SELECT d.importo_dpe FROM dpe d WHERE d.giocatore_id = c.giocatore_id AND d.team_id = c.team_id
+                         AND d.stagione = %s LIMIT 1) AS importo_dpe
+                FROM contratti c WHERE c.giocatore_id = %s AND c.attivo LIMIT 1""", (s, s, gid), one=True)
+    if not c:
+        diritti = _q1("""SELECT team_id, round, anno_draft FROM rookie WHERE giocatore_id = %s AND NOT firmato
+                         AND NOT diritti_scaduti ORDER BY id DESC LIMIT 1""", (gid,))
+        if not diritti:
+            return righe + ["🏆 Fantabasket: <b>svincolato</b> (free agent)"]
+        scad = scadenza_diritti(diritti, s)
+        righe.append(f"🏆 Fantabasket: <b>svincolato</b>, diritti rookie di <b>{e(L.nome(diritti['team_id']))}</b>"
+                     + (f" ({scad})" if scad else ""))
+        dr_t = draft(gid, s, False)
+        return righe + ([e(dr_t)] if dr_t else [])
+    righe.append(f"🏆 Fantabasket: <b>{e(L.nome(c['team_id']))}</b>")
+    # ruolo della stagione, o la dichiarazione ancora aperta
+    ruolo, ruolo_txt = _ruolo_firmato(c, gid)
+    righe.append(f"🎽 Ruolo: <b>{e(ruolo)}</b>" if ruolo else f"🎽 Ruolo: <i>{ruolo_txt}</i>")
+    righe.append(f"📝 Contratto: {e(_contratto_testo(c, s))}")
+    dr_t = draft(gid, s, True) if c["tipo"] == "rookie" else ""
+    if dr_t:
+        righe.append(e(dr_t))
+    # il bot è nato nel 2026: i contratti firmati prima risultano firmati nel 2026-27 (Luca, 23/10;
+    # la nota serve finché ci sono in giro contratti di prima, cioè fino al 2028)
+    if c["tipo"] != "10day" and str(c["stagione_firma"]) == ANNO_BOT and datetime.now().year <= NOTA_FIRMA_FINO_AL:
+        righe.append(f"<i>{NOTA_FIRMA}</i>")
+    return righe
+
+
+def _righe_stagione(contano: list, s: str, su: str) -> list[str]:
+    n = len(contano)
+    tot = {k: sum(int(r[k]) for r in contano) for k in ("minuti", "pts", "oreb", "dreb", "ast", "stl", "blk", "tov",
+                                                       "fgm", "fga", "tpm", "tpa", "ftm", "fta")}
+    media_fp = sum(NU.fp(r) for r in contano) / n
+    righe = [f"📊 <b>Stagione {e(s)}</b>: {n} partite{su} · media <b>{tp(media_fp)}</b> fantapunti",
+             f"{_media(tot['minuti'] / n)} min · {_media(tot['pts'] / n)} punti · {_media((tot['oreb'] + tot['dreb']) / n)} rimbalzi "
+             f"· {_media(tot['ast'] / n)} assist · {_media(tot['stl'] / n)} recuperi · {_media(tot['blk'] / n)} stoppate "
+             f"· {_media(tot['tov'] / n)} perse",
+             f"Tiro {_pct(tot['fgm'], tot['fga'])} · da tre {_pct(tot['tpm'], tot['tpa'])} · liberi {_pct(tot['ftm'], tot['fta'])}"]
+    # media delle ultime 5 giocate (Luca, 09/11): solo se ne ha giocate più di 5, se no è la media della stagione
+    if n > ULTIME_MEDIA:
+        recenti = contano[-ULTIME_MEDIA:]
+        righe.append(f"📈 Ultime {ULTIME_MEDIA} giocate: media <b>{tp(sum(NU.fp(r) for r in recenti) / ULTIME_MEDIA)}</b> fantapunti"
+                     f" · {_media(sum(int(r['minuti']) for r in recenti) / ULTIME_MEDIA)} min")
+    return righe
+
+
 def scheda(gid: int) -> str:
+    """/player in testo. (v9.4.20: divisa in funzioni più piccole, stesso risultato.)"""
     s = L.stagione()
     g = L.q("SELECT id, nome_common, espn_id, data_nascita FROM giocatori WHERE id = %s", (gid,), one=True)
     if not g:
@@ -282,88 +370,9 @@ def scheda(gid: int) -> str:
         righe.append(f"🎂 {g['data_nascita']:%d/%m/%Y} ({eta(g['data_nascita'])} anni)")
     righe.append("")
     a = g["espn_id"]
-
-    # ── NBA ──
-    if a:
-        sq = (L.squadre_roster([a]).get(a) or L.ultima_squadra([a], "9999-12-31").get(a))
-        ultimo = L.q("SELECT MAX(preso) AS p FROM nba_infortuni", one=True)
-        inf = None
-        if ultimo and ultimo["p"]:
-            inf = L.q("SELECT stato, dettaglio FROM nba_infortuni WHERE atleta = %s AND preso = %s", (a, ultimo["p"]), one=True)
-        stato = f" · 🩹 {e(inf['stato'])}" + (f" <i>({e(inf['dettaglio'][:80])})</i>" if inf.get("dettaglio") else "") if inf else ""
-        righe.append(f"🇺🇸 NBA: <b>{e(sq) if sq else 'senza squadra'}</b>{stato}")
-        pp = prossima_partita(sq) if sq else ""
-        if pp:
-            righe.append(pp)
-    else:
-        righe.append("🇺🇸 NBA: <i>non abbinato a ESPN (niente statistiche)</i>")
-
-    # ── fantabasket (Luca, 23/10): posizioni eleggibili sempre; se firmato ruolo e stato del contratto ──
-    def _q1(sql, params):
-        try:
-            return L.q(sql, params, one=True)
-        except Exception:                      # tabella del bot principale che manca (prove, database vuoto)
-            return None
-    pos = _q1("SELECT posizioni FROM posizioni_attuali WHERE giocatore_id = %s", (gid,))
-    eleg = [r for r in ("PG", "SG", "SF", "PF", "C") if r in set(((pos or {}).get("posizioni") or "").split(","))]
-    righe.append("📋 Posizioni eleggibili: " + (f"<b>{', '.join(eleg)}</b>" if eleg else "<i>non registrate</i>"))
-    c = L.q("""SELECT c.*, (SELECT r.ruolo FROM ruolo_attuale r WHERE r.giocatore_id = c.giocatore_id AND r.stagione = %s LIMIT 1) AS ruolo,
-                       (SELECT d.importo_dpe FROM dpe d WHERE d.giocatore_id = c.giocatore_id AND d.team_id = c.team_id
-                         AND d.stagione = %s LIMIT 1) AS importo_dpe
-                FROM contratti c WHERE c.giocatore_id = %s AND c.attivo LIMIT 1""", (s, s, gid), one=True)
-    if c:
-        righe.append(f"🏆 Fantabasket: <b>{e(L.nome(c['team_id']))}</b>")
-        # ruolo della stagione, o la dichiarazione ancora aperta
-        pend = _q1("SELECT scadenza FROM ruoli_pendenti WHERE giocatore_id = %s AND team_id = %s AND stato = 'aperta' LIMIT 1",
-                   (gid, c["team_id"]))
-        if c.get("ruolo"):
-            righe.append(f"🎽 Ruolo: <b>{e(c['ruolo'])}</b>")
-        elif pend:
-            righe.append(f"🎽 Ruolo: <i>da dichiarare entro {pend['scadenza'].astimezone(__import__('zoneinfo').ZoneInfo('Europe/Rome')):%d/%m %H:%M}</i>")
-        else:
-            righe.append("🎽 Ruolo: <i>non ancora ufficiale</i>")
-        # stato del contratto
-        anni = int(c["anni_originali"]) - (int(s) - int(c["stagione_firma"]))
-        fine = int(c["stagione_firma"]) + int(c["anni_originali"]) - 1
-        stagione_txt = lambda y: f"{y}-{str(y + 1)[-2:]}"
-        if c["tipo"] == "10day":
-            contratto = "10-day" + (f", firmato il {c['firmato_at']:%d/%m}" if c.get("firmato_at") else "")
-        elif anni <= 0:
-            rfa = _q1("SELECT 1 AS x FROM rfa_dichiarati WHERE contratto_id = %s AND stato = 'attiva'", (c["id"],))
-            contratto = (f"{c['importo']}M, contratto finito (x0)" + (" · dichiarato RFA" if rfa else
-                         " · a fine stagione la squadra può dichiararlo RFA"))
-        else:
-            contratto = (f"{c['importo']}M × {anni} {'anno' if anni == 1 else 'anni'} rimasti (fino al {stagione_txt(fine)}; "
-                         f"firmato nel {stagione_txt(int(c['stagione_firma']))} per {c['anni_originali']})")
-        if c["tipo"] == "rookie":
-            contratto += " · contratto rookie"
-        if c.get("importo_dpe") is not None:
-            contratto += f" · 🏥 DPE quest'anno (pesa {c['importo_dpe']}M)"
-        righe.append(f"📝 Contratto: {e(contratto)}")
-        dr_t = draft(gid, s, True) if c["tipo"] == "rookie" else ""
-        if dr_t:
-            righe.append(e(dr_t))
-        # il bot è nato nel 2026: i contratti firmati prima risultano firmati nel 2026-27 (Luca, 23/10;
-        # la nota serve finché ci sono in giro contratti di prima, cioè fino al 2028)
-        if c["tipo"] != "10day" and str(c["stagione_firma"]) == ANNO_BOT and datetime.now().year <= NOTA_FIRMA_FINO_AL:
-            righe.append(f"<i>{NOTA_FIRMA}</i>")
-    else:
-        diritti = _q1("""SELECT team_id, round, anno_draft FROM rookie WHERE giocatore_id = %s AND NOT firmato
-                         AND NOT diritti_scaduti ORDER BY id DESC LIMIT 1""", (gid,))
-        if diritti:
-            scad = scadenza_diritti(diritti, s)
-            righe.append(f"🏆 Fantabasket: <b>svincolato</b>, diritti rookie di <b>{e(L.nome(diritti['team_id']))}</b>"
-                         + (f" ({scad})" if scad else ""))
-            dr_t = draft(gid, s, False)
-            if dr_t:
-                righe.append(e(dr_t))
-        else:
-            righe.append("🏆 Fantabasket: <b>svincolato</b> (free agent)")
-
+    righe += _righe_nba(a) + _righe_fanta(gid, s)
     if not a:
         return "\n".join(righe)
-
-    # ── stagione ──
     tab = L.q("""SELECT t.*, p.data_et, p.casa, p.trasferta FROM nba_tabellini t JOIN nba_partite p ON p.espn_id = t.partita
                   WHERE t.atleta = %s AND p.stagione = %s AND p.tipo = ANY(%s) ORDER BY p.inizio""",
                (a, s, list(TIPI)), many=True) or []
@@ -379,24 +388,9 @@ def scheda(gid: int) -> str:
         if partite:
             righe += ["", "<b>Ultime partite</b>"] + ultime(tab, partite)
         return "\n".join(righe + ["", FONTE])
-    n = len(contano)
-    tot = {k: sum(int(r[k]) for r in contano) for k in ("minuti", "pts", "oreb", "dreb", "ast", "stl", "blk", "tov",
-                                                       "fgm", "fga", "tpm", "tpa", "ftm", "fta")}
-    media_fp = sum(NU.fp(r) for r in contano) / n
-    righe += [f"📊 <b>Stagione {e(s)}</b>: {n} partite{su} · media <b>{tp(media_fp)}</b> fantapunti",
-              f"{_media(tot['minuti'] / n)} min · {_media(tot['pts'] / n)} punti · {_media((tot['oreb'] + tot['dreb']) / n)} rimbalzi "
-              f"· {_media(tot['ast'] / n)} assist · {_media(tot['stl'] / n)} recuperi · {_media(tot['blk'] / n)} stoppate "
-              f"· {_media(tot['tov'] / n)} perse",
-              f"Tiro {_pct(tot['fgm'], tot['fga'])} · da tre {_pct(tot['tpm'], tot['tpa'])} · liberi {_pct(tot['ftm'], tot['fta'])}"]
-    # media delle ultime 5 giocate (Luca, 09/11): solo se ne ha giocate più di 5, se no è la media della stagione
-    if n > ULTIME_MEDIA:
-        recenti = contano[-ULTIME_MEDIA:]
-        righe.append(f"📈 Ultime {ULTIME_MEDIA} giocate: media <b>{tp(sum(NU.fp(r) for r in recenti) / ULTIME_MEDIA)}</b> fantapunti"
-                     f" · {_media(sum(int(r['minuti']) for r in recenti) / ULTIME_MEDIA)} min")
+    righe += _righe_stagione(contano, s, su)
     if prima:
         righe.append(prima)
-
-    # ── ultime 5 ──
     righe += ["", "<b>Ultime partite</b>"] + ultime(tab, partite)
     return "\n".join(righe + ["", FONTE])
 
@@ -436,100 +430,92 @@ def _num(x: float) -> str:
     return tp(x)        # v8.5.1 (Luca, 07/12): le medie esatte, l'ottavo solo nei punteggi
 
 
-def dati_scheda(gid: int, foto_di=None) -> dict | None:
-    """I dati dell'immagine di /player (giocatore.typ): le stesse cose della scheda in testo."""
-    s = L.stagione()
-    g = L.q("SELECT id, nome_common, nome_bref, espn_id, data_nascita FROM giocatori WHERE id = %s", (gid,), one=True)
-    if not g:
+def _q1(sql, params):
+    """Una riga, o None se la tabella (del bot principale) manca: prove, database vuoto."""
+    try:
+        return L.q(sql, params, one=True)
+    except Exception:
         return None
-    a = g["espn_id"]
-    f = (foto_di or foto)(gid)
-    d = {"nome": g["nome_common"], "iniziali": "".join(x[0] for x in g["nome_common"].split()[:2]).upper(),
-         "foto": os.path.abspath(f) if f else "", "stagione": f"{s}-{str(int(s) + 1)[-2:]}",
-         "nascita": f"🎂 {g['data_nascita']:%d/%m/%Y} · {eta(g['data_nascita'])} anni" if g.get("data_nascita") else "",
-         "nba": "", "status": "", "status_k": "", "status_det": "", "prossima": "", "espn": bool(a)}
 
-    def _q1(sql, params):
-        try:
-            return L.q(sql, params, one=True)
-        except Exception:                      # tabella del bot principale che manca (prove, database vuoto)
-            return None
 
-    # ── NBA ──
-    if a:
-        sq = (L.squadre_roster([a]).get(a) or L.ultima_squadra([a], "9999-12-31").get(a))
-        d["nba"] = sq or "senza squadra"
-        ultimo = L.q("SELECT MAX(preso) AS p FROM nba_infortuni", one=True)
-        if ultimo and ultimo["p"]:
-            inf = L.q("SELECT stato, dettaglio FROM nba_infortuni WHERE atleta = %s AND preso = %s", (a, ultimo["p"]), one=True)
-            if inf:
-                d.update(status=INF_BREVE.get(inf["stato"], inf["stato"]), status_k="out" if inf["stato"] in ("Out", "Suspension") else "dubbio",
-                         status_det=inf["stato"] + (f" · {inf['dettaglio'][:60]}" if inf.get("dettaglio") else ""))
-        if sq:
-            d["prossima"] = _piano(prossima_partita(sq)).replace("📅 Prossima: ", "")
+def _nba_scheda(d: dict, a: str) -> None:
+    """Squadra NBA, status dell'ultimo injury report, prossima partita (cambia `d` sul posto)."""
+    sq = (L.squadre_roster([a]).get(a) or L.ultima_squadra([a], "9999-12-31").get(a))
+    d["nba"] = sq or "senza squadra"
+    ultimo = L.q("SELECT MAX(preso) AS p FROM nba_infortuni", one=True)
+    if ultimo and ultimo["p"]:
+        inf = L.q("SELECT stato, dettaglio FROM nba_infortuni WHERE atleta = %s AND preso = %s", (a, ultimo["p"]), one=True)
+        if inf:
+            d.update(status=INF_BREVE.get(inf["stato"], inf["stato"]), status_k="out" if inf["stato"] in ("Out", "Suspension") else "dubbio",
+                     status_det=inf["stato"] + (f" · {inf['dettaglio'][:60]}" if inf.get("dettaglio") else ""))
+    if sq:
+        d["prossima"] = _piano(prossima_partita(sq)).replace("📅 Prossima: ", "")
 
-    # ── fantabasket ──
-    pos = _q1("SELECT posizioni FROM posizioni_attuali WHERE giocatore_id = %s", (gid,))
-    d["pos"] = [r for r in ("PG", "SG", "SF", "PF", "C") if r in set(((pos or {}).get("posizioni") or "").split(","))]
+
+def _ruolo_firmato(c: dict, gid: int) -> tuple[str, str]:
+    if c.get("ruolo"):
+        return c["ruolo"], ""
+    pend = _q1("SELECT scadenza FROM ruoli_pendenti WHERE giocatore_id = %s AND team_id = %s AND stato = 'aperta' LIMIT 1",
+               (gid, c["team_id"]))
+    if pend:
+        return "", f"da dichiarare entro {pend['scadenza'].astimezone(__import__('zoneinfo').ZoneInfo('Europe/Rome')):%d/%m %H:%M}"
+    return "", "non ancora ufficiale"
+
+
+def _testi_contratto(c: dict, s: str) -> tuple[str, str, str]:
+    """Il contratto in testo, gli anni nella bolla e la riga sotto (v7.16.0: importo e anni nella bolla come nel roster)."""
+    anni = int(c["anni_originali"]) - (int(s) - int(c["stagione_firma"]))
+    fine = int(c["stagione_firma"]) + int(c["anni_originali"]) - 1
+    stagione_txt = lambda y: f"{y}-{str(y + 1)[-2:]}"
+    if c["tipo"] == "10day":
+        firmato = f", firmato il {c['firmato_at']:%d/%m}" if c.get("firmato_at") else ""
+        contratto, bolla_anni, sotto = f"{c['importo']}M · 10-day" + firmato, "10d", "10-day" + firmato
+    elif anni <= 0:
+        rfa = _q1("SELECT 1 AS x FROM rfa_dichiarati WHERE contratto_id = %s AND stato = 'attiva'", (c["id"],))
+        coda = " · dichiarato RFA" if rfa else " · a fine stagione può essere dichiarato RFA"
+        contratto, bolla_anni, sotto = f"{c['importo']}M, contratto finito (x0)" + coda, "×0", "contratto finito" + coda
+    else:
+        contratto = (f"{c['importo']}M × {anni} {'anno' if anni == 1 else 'anni'} rimasti (fino al {stagione_txt(fine)}; "
+                     f"firmato nel {stagione_txt(int(c['stagione_firma']))} per {c['anni_originali']})")
+        bolla_anni = f"×{anni}"
+        sotto = (f"{anni} {'anno rimasto' if anni == 1 else 'anni rimasti'} · fino al {stagione_txt(fine)} · "
+                 f"firmato nel {stagione_txt(int(c['stagione_firma']))} per {c['anni_originali']}")
+    extra = (" · rookie" if c["tipo"] == "rookie" else "") + (
+        f" · 🏥 DPE quest'anno (pesa {c['importo_dpe']}M)" if c.get("importo_dpe") is not None else "")
+    return contratto + extra, bolla_anni, sotto + extra
+
+
+def _fanta_scheda(gid: int, s: str) -> dict:
+    """La parte fantabasket della scheda: firmato (contratto, ruolo), diritti rookie o free agent."""
+    from shared.rendimento import colore_squadra
     c = L.q("""SELECT c.*, (SELECT r.ruolo FROM ruolo_attuale r WHERE r.giocatore_id = c.giocatore_id AND r.stagione = %s LIMIT 1) AS ruolo,
                        (SELECT d.importo_dpe FROM dpe d WHERE d.giocatore_id = c.giocatore_id AND d.team_id = c.team_id
                          AND d.stagione = %s LIMIT 1) AS importo_dpe
                 FROM contratti c WHERE c.giocatore_id = %s AND c.attivo LIMIT 1""", (s, s, gid), one=True)
-    from shared.rendimento import colore_squadra
     if c:
-        pend = _q1("SELECT scadenza FROM ruoli_pendenti WHERE giocatore_id = %s AND team_id = %s AND stato = 'aperta' LIMIT 1",
-                   (gid, c["team_id"]))
-        if c.get("ruolo"):
-            ruolo, ruolo_txt = c["ruolo"], ""
-        elif pend:
-            ruolo, ruolo_txt = "", f"da dichiarare entro {pend['scadenza'].astimezone(__import__('zoneinfo').ZoneInfo('Europe/Rome')):%d/%m %H:%M}"
-        else:
-            ruolo, ruolo_txt = "", "non ancora ufficiale"
-        anni = int(c["anni_originali"]) - (int(s) - int(c["stagione_firma"]))
-        fine = int(c["stagione_firma"]) + int(c["anni_originali"]) - 1
-        stagione_txt = lambda y: f"{y}-{str(y + 1)[-2:]}"
-        # v7.16.0 (Luca, 16/11; mockup approvato): importo e anni nella bolla come nel roster, il resto accanto
-        bolla_imp, bolla_anni = f"{c['importo']}M", ""
-        if c["tipo"] == "10day":
-            contratto = f"{c['importo']}M · 10-day" + (f", firmato il {c['firmato_at']:%d/%m}" if c.get("firmato_at") else "")
-            bolla_anni, sotto = "10d", "10-day" + (f", firmato il {c['firmato_at']:%d/%m}" if c.get("firmato_at") else "")
-        elif anni <= 0:
-            rfa = _q1("SELECT 1 AS x FROM rfa_dichiarati WHERE contratto_id = %s AND stato = 'attiva'", (c["id"],))
-            contratto = f"{c['importo']}M, contratto finito (x0)" + (" · dichiarato RFA" if rfa else " · a fine stagione può essere dichiarato RFA")
-            bolla_anni = "×0"
-            sotto = "contratto finito" + (" · dichiarato RFA" if rfa else " · a fine stagione può essere dichiarato RFA")
-        else:
-            contratto = (f"{c['importo']}M × {anni} {'anno' if anni == 1 else 'anni'} rimasti (fino al {stagione_txt(fine)}; "
-                         f"firmato nel {stagione_txt(int(c['stagione_firma']))} per {c['anni_originali']})")
-            bolla_anni = f"×{anni}"
-            sotto = (f"{anni} {'anno rimasto' if anni == 1 else 'anni rimasti'} · fino al {stagione_txt(fine)} · "
-                     f"firmato nel {stagione_txt(int(c['stagione_firma']))} per {c['anni_originali']}")
-        if c["tipo"] == "rookie":
-            contratto += " · rookie"
-            sotto += " · rookie"
-        if c.get("importo_dpe") is not None:
-            contratto += f" · 🏥 DPE quest'anno (pesa {c['importo_dpe']}M)"
-            sotto += f" · 🏥 DPE quest'anno (pesa {c['importo_dpe']}M)"
+        ruolo, ruolo_txt = _ruolo_firmato(c, gid)
+        contratto, bolla_anni, sotto = _testi_contratto(c, s)
         nota = (NOTA_FIRMA if c["tipo"] != "10day" and str(c["stagione_firma"]) == ANNO_BOT
                 and datetime.now().year <= NOTA_FIRMA_FINO_AL else "")
-        d["fanta"] = {"tipo": "firmato", "squadra": L.nome(c["team_id"]), "colore": colore_squadra(L.squadra(c["team_id"]) or {"id": c["team_id"]}),
-                      "contratto": contratto, "importo": bolla_imp, "anni": bolla_anni, "contratto_sotto": sotto,
-                      "ruolo": ruolo, "ruolo_txt": ruolo_txt, "nota": nota,
-                      "draft": draft(gid, s, True) if c["tipo"] == "rookie" else ""}
-    else:
-        dr = _q1("""SELECT team_id, round, anno_draft FROM rookie WHERE giocatore_id = %s AND NOT firmato
-                    AND NOT diritti_scaduti ORDER BY id DESC LIMIT 1""", (gid,))
-        if dr:
-            scad = scadenza_diritti(dr, s)
-            d["fanta"] = {"tipo": "diritti", "squadra": f"Diritti rookie di {L.nome(dr['team_id'])}",
-                          "colore": colore_squadra(L.squadra(dr["team_id"]) or {"id": dr["team_id"]}),
-                          "contratto": "svincolato" + (f" · diritti: {scad}" if scad else ""), "ruolo": "", "ruolo_txt": "", "nota": "",
-                          "draft": draft(gid, s, False)}
-        else:
-            d["fanta"] = {"tipo": "fa", "squadra": "Free agent", "colore": "#1B8A4B", "contratto": "svincolato, nessuno ha i diritti",
-                          "ruolo": "", "ruolo_txt": "", "nota": ""}
+        return {"tipo": "firmato", "squadra": L.nome(c["team_id"]), "colore": colore_squadra(L.squadra(c["team_id"]) or {"id": c["team_id"]}),
+                "contratto": contratto, "importo": f"{c['importo']}M", "anni": bolla_anni, "contratto_sotto": sotto,
+                "ruolo": ruolo, "ruolo_txt": ruolo_txt, "nota": nota,
+                "draft": draft(gid, s, True) if c["tipo"] == "rookie" else ""}
+    dr = _q1("""SELECT team_id, round, anno_draft FROM rookie WHERE giocatore_id = %s AND NOT firmato
+                AND NOT diritti_scaduti ORDER BY id DESC LIMIT 1""", (gid,))
+    if dr:
+        scad = scadenza_diritti(dr, s)
+        return {"tipo": "diritti", "squadra": f"Diritti rookie di {L.nome(dr['team_id'])}",
+                "colore": colore_squadra(L.squadra(dr["team_id"]) or {"id": dr["team_id"]}),
+                "contratto": "svincolato" + (f" · diritti: {scad}" if scad else ""), "ruolo": "", "ruolo_txt": "", "nota": "",
+                "draft": draft(gid, s, False)}
+    return {"tipo": "fa", "squadra": "Free agent", "colore": "#1B8A4B", "contratto": "svincolato, nessuno ha i diritti",
+            "ruolo": "", "ruolo_txt": "", "nota": ""}
 
-    # ── la stagione passata (Basketball-Reference) ──
+
+def _storico_scheda(g: dict, gid: int, s: str) -> list[dict]:
+    """v7.18.0 (Luca, 18/11; mockup approvato): la stagione passata (Basketball-Reference) e la carriera (pesata sulle
+    partite, come /rendimento_carriera)."""
     try:
         bp = L.q("""SELECT b.* FROM giocatori g
                     JOIN bref_stats b ON lower(b.nome_bref) IN (lower(g.nome_bref), lower(g.nome_common))
@@ -540,9 +526,6 @@ def dati_scheda(gid: int, foto_di=None) -> dict | None:
     ap = int(s)
     prima = {"t": f"Stagione {ap - 1}-{str(ap)[-2:]}", "v": _num(NU.fm_bref(bp)) if bp else "—",
              "s": (f"{bp['g']} partite · bref" if bp and bp.get("g") else "bref") if bp else "nessun dato"}
-
-    # v7.18.0 (Luca, 18/11; mockup approvato): sotto i riquadri della stagione lo «storico», stagione passata e
-    # carriera (pesata sulle partite, come /rendimento_carriera)
     from shared.rendimento import media_carriera
     try:
         mc = media_carriera(gid, g.get("nome_bref") or g["nome_common"])
@@ -551,7 +534,68 @@ def dati_scheda(gid: int, foto_di=None) -> dict | None:
     carriera = ({"t": "Carriera", "v": _num(mc["media"]),
                  "s": f"{mc['stagioni']} {'stagione' if mc['stagioni'] == 1 else 'stagioni'} · {mc['g']:,} {'partita' if mc['g'] == 1 else 'partite'}".replace(",", ".")}
                 if mc else {"t": "Carriera", "v": "—", "s": "nessun dato"})
-    d.update(riquadri=[], storico=[prima, carriera], medie=[], sotto_medie="", ultime=[], nota_stagione="")
+    return [prima, carriera]
+
+
+def _riquadri_stagione(contano: list, su_breve: str) -> list[dict]:
+    """Fantamedia, minuti (v7.28.1), ultime N, migliore e peggiore."""
+    n = len(contano)
+    fp = [NU.fp(r) for r in contano]
+    media = sum(fp) / n
+    quando = lambda r: f"{'vs' if r['squadra'] == r['casa'] else '@'} {r['trasferta'] if r['squadra'] == r['casa'] else r['casa']} · {r['data_et']:%d/%m}"
+    bi = max(range(n), key=lambda i: fp[i])
+    wi = min(range(n), key=lambda i: fp[i])
+    mm = [int(r["minuti"]) for r in contano]
+    mmedia = sum(mm) / n
+    if n > ULTIME_MEDIA:
+        u5 = sum(fp[-ULTIME_MEDIA:]) / ULTIME_MEDIA
+        r5 = {"t": f"Ultime {ULTIME_MEDIA}", "v": _num(u5), "s": "▲ sopra la media" if round(u5, 9) >= round(media, 9) else "▼ sotto la media"}
+        m5 = sum(mm[-ULTIME_MEDIA:]) / ULTIME_MEDIA
+        rmin = {"t": "Minuti", "v": _media(mmedia), "s": f"ultime {ULTIME_MEDIA}: {_media(m5)} " + ("▲" if round(m5, 1) >= round(mmedia, 1) else "▼")}
+    else:
+        r5 = {"t": f"Ultime {ULTIME_MEDIA}", "v": "—", "s": f"servono più di {ULTIME_MEDIA} partite"}
+        rmin = {"t": "Minuti", "v": _media(mmedia), "s": "a partita"}
+    return [{"t": "Fantamedia", "v": _num(media), "s": f"{n} {'partita' if n == 1 else 'partite'}{su_breve}"}, rmin, r5,
+            {"t": "Migliore", "v": tp(fp[bi]), "s": quando(contano[bi])},
+            {"t": "Peggiore", "v": tp(fp[wi]), "s": quando(contano[wi])}]
+
+
+def _medie_scheda(contano: list, su: str) -> tuple[list[dict], str]:
+    """Le medie in sigle inglesi (v7.18.0) e la riga sotto, col dettaglio delle partite per intero."""
+    n = len(contano)
+    tot = {k: sum(int(r[k]) for r in contano) for k in ("minuti", "pts", "oreb", "dreb", "ast", "stl", "blk", "tov",
+                                                       "fgm", "fga", "tpm", "tpa", "ftm", "fta")}
+    pc = lambda f, t: f"{100 * f / t:.1f}".replace(".", ",") if t else "—"
+    medie = [{"t": "pts", "v": _media(tot["pts"] / n)}, {"t": "reb", "v": _media((tot["oreb"] + tot["dreb"]) / n)},
+             {"t": "ast", "v": _media(tot["ast"] / n)}, {"t": "stl", "v": _media(tot["stl"] / n)},
+             {"t": "blk", "v": _media(tot["blk"] / n)}, {"t": "to", "v": _media(tot["tov"] / n)},
+             {"t": "3pm", "v": _media(tot["tpm"] / n)}, {"t": "FG%", "v": pc(tot["fgm"], tot["fga"])},
+             {"t": "FT%", "v": pc(tot["ftm"], tot["fta"])}]
+    sotto = (f"{n} {'partita' if n == 1 else 'partite'}{su} · {_media(tot['minuti'] / n)} min · FG {_media(tot['fgm'] / n)}/{_media(tot['fga'] / n)} · "
+             f"3P {_media(tot['tpm'] / n)}/{_media(tot['tpa'] / n)} ({_pct(tot['tpm'], tot['tpa'])}) · "
+             f"FT {_media(tot['ftm'] / n)}/{_media(tot['fta'] / n)}")
+    return medie, sotto
+
+
+def dati_scheda(gid: int, foto_di=None) -> dict | None:
+    """I dati dell'immagine di /player (giocatore.typ): le stesse cose della scheda in testo.
+    (v9.4.20: divisa in funzioni più piccole, stesso risultato.)"""
+    s = L.stagione()
+    g = L.q("SELECT id, nome_common, nome_bref, espn_id, data_nascita FROM giocatori WHERE id = %s", (gid,), one=True)
+    if not g:
+        return None
+    a = g["espn_id"]
+    f = (foto_di or foto)(gid)
+    d = {"nome": g["nome_common"], "iniziali": "".join(x[0] for x in g["nome_common"].split()[:2]).upper(),
+         "foto": os.path.abspath(f) if f else "", "stagione": f"{s}-{str(int(s) + 1)[-2:]}",
+         "nascita": f"🎂 {g['data_nascita']:%d/%m/%Y} · {eta(g['data_nascita'])} anni" if g.get("data_nascita") else "",
+         "nba": "", "status": "", "status_k": "", "status_det": "", "prossima": "", "espn": bool(a)}
+    if a:
+        _nba_scheda(d, a)
+    pos = _q1("SELECT posizioni FROM posizioni_attuali WHERE giocatore_id = %s", (gid,))
+    d["pos"] = [r for r in ("PG", "SG", "SF", "PF", "C") if r in set(((pos or {}).get("posizioni") or "").split(","))]
+    d["fanta"] = _fanta_scheda(gid, s)
+    d.update(riquadri=[], storico=_storico_scheda(g, gid, s), medie=[], sotto_medie="", ultime=[], nota_stagione="")
     if not a:
         d["riquadri"] = [{"t": "Fantamedia", "v": "—", "s": "non abbinato a ESPN"}]
         return d
@@ -575,41 +619,8 @@ def dati_scheda(gid: int, foto_di=None) -> dict | None:
         d["riquadri"] = [{"t": "Fantamedia", "v": "—", "s": "0 partite" + su_breve}]
         d["nota_stagione"] = f"Nessuna partita giocata nel {d['stagione']}" + su + (f" ({len(tab)} a referto senza entrare)" if tab else "")
         return d
-    n = len(contano)
-    fp = [NU.fp(r) for r in contano]
-    media = sum(fp) / n
-    quando = lambda r: f"{'vs' if r['squadra'] == r['casa'] else '@'} {r['trasferta'] if r['squadra'] == r['casa'] else r['casa']} · {r['data_et']:%d/%m}"
-    bi = max(range(n), key=lambda i: fp[i])
-    wi = min(range(n), key=lambda i: fp[i])
-    if n > ULTIME_MEDIA:
-        u5 = sum(fp[-ULTIME_MEDIA:]) / ULTIME_MEDIA
-        r5 = {"t": f"Ultime {ULTIME_MEDIA}", "v": _num(u5), "s": "▲ sopra la media" if round(u5, 9) >= round(media, 9) else "▼ sotto la media"}
-    else:
-        r5 = {"t": f"Ultime {ULTIME_MEDIA}", "v": "—", "s": f"servono più di {ULTIME_MEDIA} partite"}
-    # v7.28.1 (Luca, 24/11, mockup approvato): il minutaggio in evidenza, secondo riquadro
-    mm = [int(r["minuti"]) for r in contano]
-    mmedia = sum(mm) / n
-    if n > ULTIME_MEDIA:
-        m5 = sum(mm[-ULTIME_MEDIA:]) / ULTIME_MEDIA
-        rmin = {"t": "Minuti", "v": _media(mmedia), "s": f"ultime {ULTIME_MEDIA}: {_media(m5)} " + ("▲" if round(m5, 1) >= round(mmedia, 1) else "▼")}
-    else:
-        rmin = {"t": "Minuti", "v": _media(mmedia), "s": "a partita"}
-    d["riquadri"] = [{"t": "Fantamedia", "v": _num(media), "s": f"{n} {'partita' if n == 1 else 'partite'}{su_breve}"}, rmin, r5,
-                     {"t": "Migliore", "v": tp(fp[bi]), "s": quando(contano[bi])},
-                     {"t": "Peggiore", "v": tp(fp[wi]), "s": quando(contano[wi])}]
-    tot = {k: sum(int(r[k]) for r in contano) for k in ("minuti", "pts", "oreb", "dreb", "ast", "stl", "blk", "tov",
-                                                       "fgm", "fga", "tpm", "tpa", "ftm", "fta")}
-    pc = lambda f, t: f"{100 * f / t:.1f}".replace(".", ",") if t else "—"
-    # v7.18.0 (Luca, 18/11): le statistiche in sigle inglesi, come nelle ultime partite
-    d["medie"] = [{"t": "pts", "v": _media(tot["pts"] / n)}, {"t": "reb", "v": _media((tot["oreb"] + tot["dreb"]) / n)},
-                  {"t": "ast", "v": _media(tot["ast"] / n)}, {"t": "stl", "v": _media(tot["stl"] / n)},
-                  {"t": "blk", "v": _media(tot["blk"] / n)}, {"t": "to", "v": _media(tot["tov"] / n)},
-                  {"t": "3pm", "v": _media(tot["tpm"] / n)}, {"t": "FG%", "v": pc(tot["fgm"], tot["fga"])},
-                  {"t": "FT%", "v": pc(tot["ftm"], tot["fta"])}]
-    # il dettaglio delle partite per intero (anche «BOS poi NYK», «da quando è a NYK»): nel riquadro non ci sta (Luca, 13/11)
-    d["sotto_medie"] = (f"{n} {'partita' if n == 1 else 'partite'}{su} · {_media(tot['minuti'] / n)} min · FG {_media(tot['fgm'] / n)}/{_media(tot['fga'] / n)} · "
-                        f"3P {_media(tot['tpm'] / n)}/{_media(tot['tpa'] / n)} ({_pct(tot['tpm'], tot['tpa'])}) · "
-                        f"FT {_media(tot['ftm'] / n)}/{_media(tot['fta'] / n)}")
+    d["riquadri"] = _riquadri_stagione(contano, su_breve)
+    d["medie"], d["sotto_medie"] = _medie_scheda(contano, su)
     return d
 
 

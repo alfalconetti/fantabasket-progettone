@@ -203,62 +203,47 @@ def _righe_partita(coppia: tuple[str, str], seed: dict, ris: dict | None) -> lis
     return out
 
 
-def dati(s: str, ora: datetime | None = None) -> dict:
-    """Tutto quello che va nell'immagine, nella fase di adesso."""
-    ora = ora or datetime.now(timezone.utc)
-    oggi = ora.astimezone(ROMA).date()
-    info = giornate(s)
-    dal, al = finestra(s)
-    cl = classifica(s, info)
-    chiusa = qualificazione_chiusa(s, info) and oggi > al
-    seed = {x["team"]: i + 1 for i, x in enumerate(cl[:QUALIFICATE])}
-    # fase
-    lv = {t: live(s, t) for t in (1, 2)}
-    fatti = {t: risultati_cup(s, t) for t in (1, 2)}
-
+def _fase(s: str, info: dict, lv: dict, fatti: dict, chiusa: bool, oggi, dal, al, ora: datetime, vinc) -> str:
+    """La frase della fase di adesso: qualificazione, semifinali, finale, campione."""
     def iniziato(t: int) -> bool:
         g = info["q1" if t == 1 else "q2"]
         return bool(lv[t] and lv[t].get("message_id")) or bool(g and g.get("prima_partita") and g["prima_partita"] <= ora)
 
     agg = lambda t: (f" · aggiornata alle {lv[t]['aggiornato'].astimezone(ROMA):%H:%M}"
                      if lv[t] and lv[t].get("aggiornato") and not fatti[t] else "")
-    vinc = campione(s)
     if vinc:
-        fase = f"{L.nome(vinc)} vince la Quasi NBA Cup!"
-    elif fatti[1] and iniziato(2):
-        fase = f"Finale in corso · {_quando(info['q2'], 2)}{agg(2)}"
-    elif fatti[1]:
-        fase = f"Finaliste decise: finale nella {_quando(info['q2'], 2)}"
-    elif iniziato(1) and chiusa:
-        fase = f"Semifinali in corso · {_quando(info['q1'], 1)}{agg(1)}"
-    elif chiusa:
-        fase = f"Qualificate le prime 4: semifinali nella {_quando(info['q1'], 1)}"
-    elif oggi < dal:
-        fase = f"La qualificazione inizia il {dal:%d/%m}: conta il miglior punteggio di giornata fino al {al:%d/%m}"
-    elif oggi <= al:
+        return f"{L.nome(vinc)} vince la Quasi NBA Cup!"
+    if fatti[1] and iniziato(2):
+        return f"Finale in corso · {_quando(info['q2'], 2)}{agg(2)}"
+    if fatti[1]:
+        return f"Finaliste decise: finale nella {_quando(info['q2'], 2)}"
+    if iniziato(1) and chiusa:
+        return f"Semifinali in corso · {_quando(info['q1'], 1)}{agg(1)}"
+    if chiusa:
+        return f"Qualificate le prime 4: semifinali nella {_quando(info['q1'], 1)}"
+    if oggi < dal:
+        return f"La qualificazione inizia il {dal:%d/%m}: conta il miglior punteggio di giornata fino al {al:%d/%m}"
+    if oggi <= al:
         manca = (al - oggi).days
-        fase = (f"Fase di qualificazione: mancano {manca} giorni (fino al {al:%d/%m}), poi semifinali e finale" if manca > 1 else
+        return (f"Fase di qualificazione: mancano {manca} giorni (fino al {al:%d/%m}), poi semifinali e finale" if manca > 1 else
                 f"Fase di qualificazione: {'ultimo giorno' if manca == 0 else 'manca un giorno'} (fino al {al:%d/%m})")
-    else:
-        fase = "Qualificazione finita: si aspetta la convalida dell'ultima giornata"
-    # record
-    tutti = [(p, x["team"]) for x in cl for p, _g in x["punteggi"]]
-    chip = None
-    if tutti:
-        p, t = max(tutti, key=lambda z: z[0])
-        chip = {"t": "Record della Cup", "v": f"{L.nome(t)} · {tp(p)}"}
-    # qualificazione
+    return "Qualificazione finita: si aspetta la convalida dell'ultima giornata"
+
+
+def _righe_qualificazione(cl: list, info: dict) -> list[dict]:
     righe = []
-    for i, x in enumerate(cl[:IN_CLASSIFICA]):
+    gdate = {g["numero"]: g for g in info["qual"]}
+    for x in cl[:IN_CLASSIFICA]:
         pp = x["punteggi"]
-        gdate = {g["numero"]: g for g in info["qual"]}
         dove = (f"G{pp[0][1]} · {gdate[pp[0][1]]['dal']:%d/%m}" if pp and pp[0][1] in gdate else "nessuna giornata convalidata")
         righe.append({**_squadra(x["team"]), "max": tp(pp[0][0]) if pp else "–", "dove": dove,
                       "secondo": tp(pp[1][0]) if len(pp) > 1 else "–"})
-    # semifinali
-    coppie = abbinamenti(s, 1, info)
+    return righe
+
+
+def _semifinali(s: str, info: dict, lv: dict, fatti: dict, chiusa: bool, seed: dict) -> list[dict]:
     semi = []
-    for k, cp in enumerate(coppie):
+    for k, cp in enumerate(abbinamenti(s, 1, info)):
         ris, badge = None, ""
         if fatti[1]:
             ris = next((r for r in fatti[1] if r["casa"] == cp[0]), None)
@@ -268,7 +253,10 @@ def dati(s: str, ora: datetime | None = None) -> dict:
             badge = "LIVE" if ris else ""
         semi.append({"titolo": f"Semifinale {k + 1}", "quando": _quando(info["q1"], 1), "badge": badge,
                      "righe": _righe_partita(cp, seed, ris)})
-    # finale
+    return semi
+
+
+def _finale(s: str, info: dict, lv: dict, fatti: dict, seed: dict, vinc) -> dict:
     fin = {"quando": _quando(info["q2"], 2), "badge": "", "righe": [], "campione": None}
     fc = abbinamenti(s, 2, info)
     if fc:
@@ -283,13 +271,34 @@ def dati(s: str, ora: datetime | None = None) -> dict:
         fin["righe"] = _righe_partita(fc[0], seed_f, ris)
     if vinc:
         fin["campione"] = _squadra(vinc)
+    return fin
+
+
+def dati(s: str, ora: datetime | None = None) -> dict:
+    """Tutto quello che va nell'immagine, nella fase di adesso. (v9.4.20: divisa in funzioni più piccole.)"""
+    ora = ora or datetime.now(timezone.utc)
+    oggi = ora.astimezone(ROMA).date()
+    info = giornate(s)
+    dal, al = finestra(s)
+    cl = classifica(s, info)
+    chiusa = qualificazione_chiusa(s, info) and oggi > al
+    seed = {x["team"]: i + 1 for i, x in enumerate(cl[:QUALIFICATE])}
+    lv = {t: live(s, t) for t in (1, 2)}
+    fatti = {t: risultati_cup(s, t) for t in (1, 2)}
+    vinc = campione(s)
+    fase = _fase(s, info, lv, fatti, chiusa, oggi, dal, al, ora, vinc)
+    tutti = [(p, x["team"]) for x in cl for p, _g in x["punteggi"]]
+    chip = None
+    if tutti:
+        p, t = max(tutti, key=lambda z: z[0])
+        chip = {"t": "Record della Cup", "v": f"{L.nome(t)} · {tp(p)}"}
     giornate_q = [g["numero"] for g in info["qual"]]
     return {
         "anno": s, "fase": fase, "chip": chip,
         "tab_nota": "le qualificate" if chiusa else "se finisse oggi",
-        "semi": semi, "finale": fin,
+        "semi": _semifinali(s, info, lv, fatti, chiusa, seed), "finale": _finale(s, info, lv, fatti, seed, vinc),
         "q_titoli": ["Qualificate", "Eliminate"] if chiusa else ["Dentro, se finisse oggi", "Inseguono"],
-        "classifica": righe,
+        "classifica": _righe_qualificazione(cl, info),
         "finestra": (f"giornate dal {dal:%d/%m} al {al:%d/%m} (anche quella a cavallo del {al:%d}): "
                      + (f"G{giornate_q[0]}–G{giornate_q[-1]}" if giornate_q else "calendario da fare")),
     }

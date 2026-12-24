@@ -66,9 +66,9 @@ function schede() {
     : [["home", "🏠", "Home"], ["squadra", "👕", "Squadra"], ["giornata", "🏀", "Giornata"], ["lega", "🏆", "Lega"], ["mercato", "🔁", "Mercato"],
        ["giochi", "🎲", "Giochi"], ...(admin() ? [["gestione", v === "dev" ? "⚙️" : "🛠", v === "dev" ? "Dev" : "Gestione"]] : [])];
   $("#tab").innerHTML = lista.map(([k, i, n]) => `<a data-t="${k}"><span>${i}</span>${n}</a>`).join("");
-  document.querySelectorAll(".tab a").forEach((a) => a.onclick = () => vai(a.dataset.t));
+  document.querySelectorAll(".tab a").forEach((a) => a.onclick = () => vai(a.dataset.t));   // v9.4.22: la squadra resta (lo switch)
   if (v === "gm" && S.io.squadra_id) S.team = S.io.squadra_id;
-  S.ctx = null; G.vista = "pannello"; Q.forza = false;      // v9.4.5: cambiando veste la correzione da admin si chiude
+  S.ctx = null; G.vista = "home"; Q.forza = false;      // v9.4.5: cambiando veste la correzione da admin si chiude
   vai(lista.some(([k]) => k === S.tab) ? S.tab : "home");
 }
 const puo = (bot, nome) => S.azioni && S.azioni.has(`${bot}:${nome}`);
@@ -171,9 +171,40 @@ function indietro() {
   S.team = f.team; if (f.lega && typeof LG !== "undefined") LG.vista = f.lega; if (f.gest && typeof G !== "undefined") G.vista = f.gest;
   vai(f.tab, true);
 }
+// v9.4.20 (Luca 24/12): guardando la squadra di un altro, un tocco su Home, Squadra o Giornata (in basso o dalla Home)
+// riporta alla propria. Il tasto indietro riporta invece dov'eri (la storia tiene anche la squadra)
+// v9.4.22 (Luca 24/12: «la scelta della squadra dovrebbe restare in alto su tutto il bot… un bello switch»; «la
+// prima»): la squadra che guardi si sceglie in un posto solo, la barra sotto l'intestazione, e resta finché non tocchi
+// «↩ la mia» (prima toccare Home, Squadra o Giornata in basso riportava alla tua). Si vede nelle schermate che cambiano
+// per squadra; con un'altra squadra la barra è colorata. Quello che un GM non può vedere delle altre lo toglie ogni
+// schermata (e il server lo rifiuta comunque: «propria» nelle AZIONI di app.py)
+const PER_SQUADRA = new Set(["home", "squadra", "giornata"]);
+const conSwitch = (t) => S.io && S.io.ruolo !== "ospite" && (PER_SQUADRA.has(t) || (t === "lega" && typeof LG !== "undefined" && LG.vista === "calendario"));
+function disegnaSwitch() {
+  const box = $("#switch-sq"); if (!box) return;
+  if (!conSwitch(S.tab) || !S.squadre || !S.squadre.length) { box.hidden = true; box.innerHTML = ""; return; }
+  const mia = S.io.squadra_id, t = S.team || mia, altra = !!mia && t !== mia;
+  box.hidden = false; box.className = altra ? "altra" : "";
+  box.innerHTML = `<span aria-hidden="true">👁</span><select id="sw-sel" aria-label="La squadra che guardi">${S.squadre.map((x) =>
+      `<option value="${x.id}" ${x.id === t ? "selected" : ""}>${E(x.nome)}${x.id === mia ? " (la tua)" : ""}</option>`).join("")}</select>
+    ${altra ? '<a id="sw-mia">↩ la mia</a>' : ""}`;
+  $("#sw-sel").onchange = (ev) => cambiaSquadra(ev.target.value);
+  const m = $("#sw-mia"); if (m) m.onclick = () => cambiaSquadra(mia);
+}
+function cambiaSquadra(id) {
+  if (!id || id === S.team) return;
+  passo(); S.team = id; vai(S.tab, true);
+}
+function vaiAllaMia(t) {
+  const mia = S.io && S.io.squadra_id;
+  if (!mia || S.team === mia) return vai(t);
+  passo(); S.team = mia; vai(t, true);           // prima la fotografia con la squadra dell'altro, per l'indietro
+}
 function vai(t, senzaStoria) {
   if (!senzaStoria && S.tab && t !== S.tab) passo();
-  S.tab = t; aggiornaIndietro();
+  // v9.4.23: entrando in Giornata da un'altra scheda la correzione da admin è chiusa (resta solo se si arriva da Gestione)
+  if (t === "giornata" && S.tab !== "giornata" && typeof Q !== "undefined" && !Q.daGestione) Q.forza = false;
+  S.tab = t; aggiornaIndietro(); disegnaSwitch();
   // v9.4.17: aste (aste.js) e simulatore (simula.js) sono schermate sotto Mercato e Home
   const sotto = { aste: "mercato", simula: "home" }[t] || t;
   document.querySelectorAll(".tab a").forEach((a) => a.classList.toggle("on", a.dataset.t === sotto));
@@ -182,12 +213,8 @@ function vai(t, senzaStoria) {
      gestione: schermataGestione, giochi: () => schermataGiochi(), altro: apriCassetto, aste: schermataAste, simula: schermataSimula })[t]();
 }
 const nomeTeam = (id) => (S.squadre.find((t) => t.id === id) || {}).nome || id;
-function sceltaSquadra(id, cambia, tutti) {
-  // v9.4.5 (Luca 23/12): le altre squadre si guardano tutti (Squadra); quintetto e panchina solo la propria da GM
-  if (!tutti && veste() === "gm" && S.io.squadra_id) return "";
-  setTimeout(() => { const s = $(`#${id}`); if (s) s.onchange = () => cambia(s.value); });
-  return `<select class="campo" id="${id}">${S.squadre.map((t) => `<option value="${t.id}" ${t.id === S.team ? "selected" : ""}>${E(t.nome)}</option>`).join("")}</select>`;
-}
+// v9.4.22: la scelta della squadra è lo switch in alto (disegnaSwitch); le schermate non hanno più la loro tendina
+function sceltaSquadra() { return ""; }
 const chip = (n, bot, cmd) => `<a data-bot="${bot}" data-c="${E(cmd)}">${n}</a>`;
 // v9.4.17: un chip che parte subito anche senza argomenti (le scorciatoie «la tua partita», «il tuo calendario»)
 const chipDiretto = (n, bot, cmd) => `<a data-bot="${bot}" data-c="${E(cmd)}" data-diretto="1">${n}</a>`;

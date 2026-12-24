@@ -954,3 +954,16 @@ Il calcolo dei fantapunti.
 ## v203 (2026-12-24, progettone v9.4.18)
 
 - Gli errori lasciati andare nei calcoli (scenari, fortuna, live, playoff…) in una riga al giorno sul canale log (09:55, solo se ce ne sono); log di Docker con un tetto (5 × 20 MB).
+
+## v204 (2026-12-24, progettone v9.4.20)
+
+- Funzioni più piccole, stesso risultato: `partita.dati` (134), `rendimento_team.dati`, `scenari.certezze`, `xpartita.squadra`/`applica`, `risultati.calcola`/`griglia`, `controllo_notte`, `foglio.dati_playoff`, `classifica.giocate_notte_per_notte`, `calcolo.punteggio_giocatori` e le schede in `shared/` divise in pezzi con un nome (i nomi che klra sostituisce sono rimasti). `q()` da `shared/query.py`.
+- Azione della mini app `partita.ultima`: l'ultima partita calcolata della squadra, per la Home.
+
+## v205 (2026-12-24, progettone v9.4.21)
+
+- Azioni della mini app `home.giornate` (convalidata e prossima, con la regola di `/partita` senza argomenti) e `giornata.vista` (una giornata qualsiasi: partita, risultati o accoppiamenti); `live.partita` col numero della giornata.
+
+## v206 (2026-12-24, progettone v9.4.22)
+
+- Azione della mini app `lega.calendario` (tutte le giornate con risultati o accoppiamenti, in tre query); `giornata.vista` con l'elenco delle giornate e il loro stato, e per le giornate da giocare anche la partita come `/partita`.

@@ -229,35 +229,24 @@ class SezioneGM:
     riceve: list = field(default_factory=list)  # list[ParsedItem]
 
 
-def parsa_trade(testo: str, stagione: str, tutti_team: list) -> tuple[list[SezioneGM], list[str]]:
-    """
-    Parsea il testo di una trade.
-    Restituisce (sezioni, errori_globali).
-    """
-    errori = []
+_RE_SEZIONE = re.compile(r'^(.+?)\s+(cede|riceve)\s*:\s*$', re.IGNORECASE)
+
+
+def _leggi_sezioni(testo: str, stagione: str, tutti_team: list, errori: list) -> list[SezioneGM]:
+    """Le sezioni «SQUADRA cede:» / «SQUADRA riceve:» con le loro righe, nell'ordine in cui compaiono."""
     sezioni: dict[str, SezioneGM] = {}  # team_id → SezioneGM
     ordine_squadre: list[str] = []
-
-    # Rimuovi TRADE keyword e normalizza a capo
-    righe = testo.strip().splitlines()
-    righe = [r for r in righe if r.strip().upper() != "TRADE"]
-
+    righe = [r for r in testo.strip().splitlines() if r.strip().upper() != "TRADE"]
     sezione_corrente: SezioneGM | None = None
     tipo_corrente: str = ""  # "cede" | "riceve"
-
-    _RE_SEZIONE = re.compile(r'^(.+?)\s+(cede|riceve)\s*:\s*$', re.IGNORECASE)
-
     for riga in righe:
         r = riga.strip()
         if not r:
             continue
-
-        # Nuova sezione GM cede/riceve
         m = _RE_SEZIONE.match(r)
-        if m:
-            gm_raw    = m.group(1).strip()
-            tipo_sez  = m.group(2).lower()
-            team      = _trova_team(gm_raw, tutti_team)
+        if m:                                          # nuova sezione GM cede/riceve
+            gm_raw, tipo_sez = m.group(1).strip(), m.group(2).lower()
+            team = _trova_team(gm_raw, tutti_team)
             if not team:
                 errori.append(f"GM/squadra non trovato: '{gm_raw}'")
                 sezione_corrente = None
@@ -266,73 +255,65 @@ def parsa_trade(testo: str, stagione: str, tutti_team: list) -> tuple[list[Sezio
             if tid not in sezioni:
                 sezioni[tid] = SezioneGM(team_id=tid, team_nome=team["nome"])
                 ordine_squadre.append(tid)
-            sezione_corrente = sezioni[tid]
-            tipo_corrente = tipo_sez
+            sezione_corrente, tipo_corrente = sezioni[tid], tipo_sez
             continue
-
-        if sezione_corrente is None:
+        if sezione_corrente is None or r in ("/", "-", "—", "nulla", "niente"):   # v7.28.1: «cede: /» = niente
             continue
-        if r in ("/", "-", "—", "nulla", "niente"):       # v7.28.1 (Luca, 24/11): «cede: /» = non cede niente
-            continue
-
         item = _parse_riga(r, tutti_team, stagione)
         if item is None:
             continue
         if item.tipo == "sconosciuto":
             errori.extend(item.errori)
             continue
-        if tipo_corrente == "cede":
-            sezione_corrente.cede.append(item)
-        else:
-            sezione_corrente.riceve.append(item)
+        (sezione_corrente.cede if tipo_corrente == "cede" else sezione_corrente.riceve).append(item)
+    return [sezioni[tid] for tid in ordine_squadre]
 
-    # Per trade a 2 squadre senza sezioni "riceve": inferisci dai cede
-    squadre = [sezioni[tid] for tid in ordine_squadre]
-    if len(squadre) == 2:
-        if not squadre[0].riceve and not squadre[1].riceve:
-            squadre[0].riceve = squadre[1].cede[:]
-            squadre[1].riceve = squadre[0].cede[:]
-    elif len(squadre) > 2:
-        # Trade a 3-4: ogni asset ceduto deve comparire nel "riceve" di UNA sola altra
-        # squadra, e ogni asset ricevuto deve essere ceduto da qualcuno. Prima un asset
-        # senza "riceve" restava con destinatario '?' senza nessun errore.
-        def _k(it):
-            if it.tipo == "giocatore" and it.giocatore_id:
-                return ("g", it.giocatore_id)
-            if it.tipo == "pick" and it.pick_id:
-                return ("p", it.pick_id)
-            if it.tipo == "diritti" and it.giocatore_id:
-                return ("d", it.giocatore_id)
-            return None      # non risolto: l'errore è già sull'item
-        ceduti = {}          # chiave → (squadra che cede, item)
-        for sq in squadre:
-            for it in sq.cede:
-                k = _k(it)
-                if k:
-                    if k in ceduti:
-                        errori.append(f"'{it.raw}': ceduto da più squadre")
-                    ceduti[k] = (sq, it)
-        ricevuti = {}        # chiave → [squadre che lo ricevono]
-        for sq in squadre:
-            for it in sq.riceve:
-                k = _k(it)
-                if not k:
-                    continue
-                ricevuti.setdefault(k, []).append(sq)
-                if k not in ceduti:
-                    errori.append(f"{sq.team_nome} riceve '{it.raw}', ma nessuna squadra lo cede")
-                elif ceduti[k][0].team_id == sq.team_id:
-                    errori.append(f"{sq.team_nome}: '{it.raw}' è sia ceduto che ricevuto")
-        for k, (sq, it) in ceduti.items():
-            chi = ricevuti.get(k, [])
-            if not chi:
-                errori.append(f"{sq.team_nome} cede '{it.raw}', ma nessuna squadra lo riceve "
-                              f"(aggiungilo nel 'riceve' giusto)")
-            elif len(chi) > 1:
-                errori.append(f"'{it.raw}' ricevuto da più squadre: "
-                              + ", ".join(s.team_nome for s in chi))
 
-    # Pick e diritti ceduti devono essere posseduti oggi da chi li cede
+def _chiave_asset(it):
+    if it.tipo == "giocatore" and it.giocatore_id:
+        return ("g", it.giocatore_id)
+    if it.tipo == "pick" and it.pick_id:
+        return ("p", it.pick_id)
+    if it.tipo == "diritti" and it.giocatore_id:
+        return ("d", it.giocatore_id)
+    return None      # non risolto: l'errore è già sull'item
+
+
+def _errori_destinazioni(squadre: list[SezioneGM]) -> list[str]:
+    """Trade a 3-4: ogni asset ceduto deve comparire nel «riceve» di UNA sola altra squadra, e ogni asset ricevuto
+    deve essere ceduto da qualcuno. Prima un asset senza «riceve» restava con destinatario '?' senza nessun errore."""
+    errori = []
+    ceduti = {}          # chiave → (squadra che cede, item)
+    for sq in squadre:
+        for it in sq.cede:
+            k = _chiave_asset(it)
+            if k:
+                if k in ceduti:
+                    errori.append(f"'{it.raw}': ceduto da più squadre")
+                ceduti[k] = (sq, it)
+    ricevuti = {}        # chiave → [squadre che lo ricevono]
+    for sq in squadre:
+        for it in sq.riceve:
+            k = _chiave_asset(it)
+            if not k:
+                continue
+            ricevuti.setdefault(k, []).append(sq)
+            if k not in ceduti:
+                errori.append(f"{sq.team_nome} riceve '{it.raw}', ma nessuna squadra lo cede")
+            elif ceduti[k][0].team_id == sq.team_id:
+                errori.append(f"{sq.team_nome}: '{it.raw}' è sia ceduto che ricevuto")
+    for k, (sq, it) in ceduti.items():
+        chi = ricevuti.get(k, [])
+        if not chi:
+            errori.append(f"{sq.team_nome} cede '{it.raw}', ma nessuna squadra lo riceve "
+                          f"(aggiungilo nel 'riceve' giusto)")
+        elif len(chi) > 1:
+            errori.append(f"'{it.raw}' ricevuto da più squadre: " + ", ".join(s.team_nome for s in chi))
+    return errori
+
+
+def _controlla_detentori(squadre: list[SezioneGM], tutti_team: list) -> None:
+    """Pick e diritti ceduti devono essere posseduti oggi da chi li cede (l'errore va sull'item)."""
     nomi = {t["id"]: t["nome"] for t in tutti_team}
     for sq in squadre:
         for item in sq.cede:
@@ -343,11 +324,23 @@ def parsa_trade(testo: str, stagione: str, tutti_team: list) -> tuple[list[Sezio
             else:
                 continue
             if detentore_id != sq.team_id:
-                detentore = nomi.get(detentore_id, detentore_id)
-                item.errori.append(
-                    f"'{item.raw}': detenuti da {detentore}, non da {sq.team_nome}"
-                )
+                item.errori.append(f"'{item.raw}': detenuti da {nomi.get(detentore_id, detentore_id)}, non da {sq.team_nome}")
 
+
+def parsa_trade(testo: str, stagione: str, tutti_team: list) -> tuple[list[SezioneGM], list[str]]:
+    """
+    Parsea il testo di una trade.
+    Restituisce (sezioni, errori_globali). (v9.4.20: divisa in funzioni più piccole, stesso risultato.)
+    """
+    errori = []
+    squadre = _leggi_sezioni(testo, stagione, tutti_team, errori)
+    if len(squadre) == 2:                          # a 2 squadre senza «riceve»: dai «cede»
+        if not squadre[0].riceve and not squadre[1].riceve:
+            squadre[0].riceve = squadre[1].cede[:]
+            squadre[1].riceve = squadre[0].cede[:]
+    elif len(squadre) > 2:
+        errori += _errori_destinazioni(squadre)
+    _controlla_detentori(squadre, tutti_team)
     # Raccogli errori item: nelle trade a 2 squadre gli stessi item compaiono sia
     # in "cede" che in "riceve", quindi ogni item viene riportato una volta sola,
     # attribuito preferibilmente alla squadra che lo cede
@@ -359,7 +352,6 @@ def parsa_trade(testo: str, stagione: str, tutti_team: list) -> tuple[list[Sezio
         visti.add(id(item))
         for e in item.errori:
             errori.append(f"[{sq.team_nome}] {e}")
-
     return squadre, errori
 
 

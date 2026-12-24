@@ -9,6 +9,7 @@ from contextlib import contextmanager
 import psycopg2
 import psycopg2.pool
 import psycopg2.extras
+from shared import query as _query
 
 logger = logging.getLogger(__name__)
 
@@ -859,14 +860,7 @@ def get_conn():
 
 def _q(sql: str, params=(), *, many=False, one=False):
     """Esegue una query e restituisce righe come dict."""
-    with get_conn() as conn:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute(sql, params)
-            if one:
-                return cur.fetchone()
-            if many:
-                return cur.fetchall()
-            return None
+    return _query.esegui(get_conn, sql, params, one=one, many=many)     # v9.4.20: shared/query.py
 
 
 def _qval(sql: str, params=()):

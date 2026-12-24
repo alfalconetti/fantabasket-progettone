@@ -10,6 +10,7 @@ from contextlib import contextmanager
 
 import psycopg2
 import psycopg2.extras
+from shared import query as _query
 import psycopg2.pool
 
 logger = logging.getLogger(__name__)
@@ -44,14 +45,7 @@ def get_conn():
 
 
 def q(sql, params=None, one=False, many=False):
-    with get_conn() as conn:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute(sql, params)
-            if one:
-                return cur.fetchone()
-            if many:
-                return cur.fetchall()
-            return None
+    return _query.esegui(get_conn, sql, params, one=one, many=many)     # v9.4.20: shared/query.py
 
 
 def migra():

@@ -22,7 +22,7 @@ Uso:
 import argparse
 import csv
 import unicodedata
-from datetime import datetime, timezone, date
+from datetime import datetime, timezone
 
 import psycopg2
 import psycopg2.extras

@@ -27,7 +27,7 @@ import typst_compila
 import tempfile
 from datetime import timedelta
 
-from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as K, Update
+from telegram import Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes
 
 import database as db

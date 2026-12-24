@@ -11,9 +11,7 @@ e dalla richiesta di accesso (handlers/accesso.py): il bottone «👤 Ospite» a
 I GM non possono essere ospiti (lo sono già). Le partite di un ospite tolto restano (nei giochi «Ospite»).
 """
 import html
-import json
 import logging
-import os
 
 from telegram import Update
 from telegram.ext import CommandHandler, ContextTypes

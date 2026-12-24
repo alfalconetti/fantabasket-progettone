@@ -113,26 +113,8 @@ def griglia_playoff(stagione: str) -> list[list]:
     return dati_playoff(stagione)[0]
 
 
-def dati_playoff(stagione: str) -> tuple[list[list], list[dict]]:
-    """(righe, stili) del foglio dei playoff. Gli stili (Luca, 15/11: «ci vorrebbe pure la formattazione») sono per
-    intervalli: {range, sfondo, colore, grassetto, corsivo, dimensione, allinea, formato, unisci}; sui colori del
-    tabellone dei playoff (giallo e marrone)."""
-    gg = [g for g in db.giornate(stagione) if g.get("tipo") == "playoff"]
-    if not gg:
-        return [], []
-    import config
-    import playoff as PO
-    nome = config.nome
-    a = int(stagione)
-    out = [_riga() for _ in range(19)]
-    st: list[dict] = []
-    out[1][1] = f"PLAYOFF {TITOLO_LEGA} {a}/{a + 1}"
-    st.append({"range": _a1(1, 1, 1, 22), "unisci": True, "sfondo": SCURO, "colore": GIALLO, "grassetto": True,
-               "dimensione": 18, "allinea": "center"})
-    confs = PO.conferenze()[:2]
-    sd = PO.seed(stagione)
-    serie = PO.serie(stagione)
-    per = {(x["turno"], x["conference"], x["slot"]): x for x in serie}
+def _testata_playoff(out: list, st: list, confs: list, sd: dict, nome) -> None:
+    """Le conference, i titoli dei turni e le teste di serie."""
     if confs:
         out[3][7] = confs[0].upper()
         st.append({"range": _a1(3, 7, 3, 12), "unisci": True, "sfondo": MARRONE, "colore": "#FFFFFF", "grassetto": True,
@@ -159,28 +141,35 @@ def dati_playoff(stagione: str) -> tuple[list[list], list[dict]]:
             st.append({"range": _a1(10, cn, 11, cs), "sfondo": GIALLO, "grassetto": True})      # 1 e 2: aspettano in semifinale
             st.append({"range": _a1(10, cn, 15, cn), "allinea": "center", "colore": GRIGIO, "grassetto": True})
 
-    def metti(r: int, x: dict | None, c_sq: int, c_v: int) -> None:
-        cc = (min(c_sq, c_v), max(c_sq, c_v))
-        st.append({"range": _a1(r, cc[0], r + 1, cc[1]), "sfondo": CREMA, "bordo": BORDO})
-        if not x:
-            return
-        out[r][c_sq], out[r][c_v] = nome(x["alta"]), x["vinte_alta"]
-        out[r + 1][c_sq], out[r + 1][c_v] = nome(x["bassa"]), x["vinte_bassa"]
-        st.append({"range": _a1(r, c_v, r + 1, c_v), "allinea": "center", "grassetto": True})
-        if x["vincente"]:
-            rv = r if x["vincente"] == x["alta"] else r + 1
-            st.append({"range": _a1(rv, cc[0], rv, cc[1]), "sfondo": GIALLO, "grassetto": True})
-            st.append({"range": _a1(r + 1 if rv == r else r, cc[0], r + 1 if rv == r else r, cc[1]), "colore": GRIGIO})
 
+
+def _metti_serie(out: list, st: list, nome, r: int, x: dict | None, c_sq: int, c_v: int) -> None:
+    """Una serie nel tabellone: le due squadre, le vinte, la vincente in giallo."""
+    cc = (min(c_sq, c_v), max(c_sq, c_v))
+    st.append({"range": _a1(r, cc[0], r + 1, cc[1]), "sfondo": CREMA, "bordo": BORDO})
+    if not x:
+        return
+    out[r][c_sq], out[r][c_v] = nome(x["alta"]), x["vinte_alta"]
+    out[r + 1][c_sq], out[r + 1][c_v] = nome(x["bassa"]), x["vinte_bassa"]
+    st.append({"range": _a1(r, c_v, r + 1, c_v), "allinea": "center", "grassetto": True})
+    if x["vincente"]:
+        rv = r if x["vincente"] == x["alta"] else r + 1
+        st.append({"range": _a1(rv, cc[0], rv, cc[1]), "sfondo": GIALLO, "grassetto": True})
+        st.append({"range": _a1(r + 1 if rv == r else r, cc[0], r + 1 if rv == r else r, cc[1]), "colore": GRIGIO})
+
+
+
+def _tabellone_playoff(out: list, st: list, confs: list, sd: dict, per: dict, nome) -> None:
+    """Le serie di ogni conference e la finale."""
     for k, (sq_pt, v_pt, sq_sf, v_sf, sq_cf, v_cf) in enumerate(((7, 8, 9, 10, 11, 12), (22, 21, 20, 19, 18, 17))):
         if k >= len(confs):
             break
         c = confs[k]
-        metti(8, per.get((1, c, "3-6")), sq_pt, v_pt)
-        metti(16, per.get((1, c, "4-5")), sq_pt, v_pt)
-        metti(10, per.get((2, c, "2")), sq_sf, v_sf)
-        metti(14, per.get((2, c, "1")), sq_sf, v_sf)
-        metti(12, per.get((3, c, "cf")), sq_cf, v_cf)
+        _metti_serie(out, st, nome, 8, per.get((1, c, "3-6")), sq_pt, v_pt)
+        _metti_serie(out, st, nome, 16, per.get((1, c, "4-5")), sq_pt, v_pt)
+        _metti_serie(out, st, nome, 10, per.get((2, c, "2")), sq_sf, v_sf)
+        _metti_serie(out, st, nome, 14, per.get((2, c, "1")), sq_sf, v_sf)
+        _metti_serie(out, st, nome, 12, per.get((3, c, "cf")), sq_cf, v_cf)
     st.append({"range": _a1(12, 13, 12, 16), "sfondo": GIALLO, "grassetto": True, "bordo": ARANCIO})
     st.append({"range": _a1(12, 14, 12, 15), "allinea": "center", "dimensione": 12})
     f = per.get((4, "", "f"))
@@ -193,7 +182,10 @@ def dati_playoff(stagione: str) -> tuple[list[list], list[dict]]:
             out[13][13] = f"🏆 {nome(f['vincente'])}"
             st.append({"range": _a1(13, 13, 13, 16), "unisci": True, "sfondo": SCURO, "colore": GIALLO, "grassetto": True,
                        "dimensione": 12, "allinea": "center"})
-    # le giornate, turno per turno
+
+
+def _giornate_playoff(out: list, st: list, stagione: str, gg: list, serie: list, nome) -> None:
+    """Le giornate, turno per turno, coi risultati e lo stato delle serie."""
     ris = db.risultati(stagione)
     turno = None
     vinte: dict[tuple, int] = {}
@@ -250,6 +242,31 @@ def dati_playoff(stagione: str) -> tuple[list[list], list[dict]]:
         for sty, r1_, c1, r2_, c2 in st_b:
             st.append({"range": _a1(i0 + r1_, c1, i0 + r2_, c2), **sty})
         out += blocco + [_riga()]
+
+
+def dati_playoff(stagione: str) -> tuple[list[list], list[dict]]:
+    """(righe, stili) del foglio dei playoff. Gli stili (Luca, 15/11: «ci vorrebbe pure la formattazione») sono per
+    intervalli: {range, sfondo, colore, grassetto, corsivo, dimensione, allinea, formato, unisci}; sui colori del
+    tabellone dei playoff (giallo e marrone). (v9.4.20: divisa in funzioni più piccole, stesso risultato.)"""
+    gg = [g for g in db.giornate(stagione) if g.get("tipo") == "playoff"]
+    if not gg:
+        return [], []
+    import config
+    import playoff as PO
+    nome = config.nome
+    a = int(stagione)
+    out = [_riga() for _ in range(19)]
+    st: list[dict] = []
+    out[1][1] = f"PLAYOFF {TITOLO_LEGA} {a}/{a + 1}"
+    st.append({"range": _a1(1, 1, 1, 22), "unisci": True, "sfondo": SCURO, "colore": GIALLO, "grassetto": True,
+               "dimensione": 18, "allinea": "center"})
+    confs = PO.conferenze()[:2]
+    sd = PO.seed(stagione)
+    serie = PO.serie(stagione)
+    per = {(x["turno"], x["conference"], x["slot"]): x for x in serie}
+    _testata_playoff(out, st, confs, sd, nome)
+    _tabellone_playoff(out, st, confs, sd, per, nome)
+    _giornate_playoff(out, st, stagione, gg, serie, nome)
     while out and all(v == "" for v in out[-1]):
         out.pop()
     return out, st

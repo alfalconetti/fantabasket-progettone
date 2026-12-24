@@ -186,7 +186,7 @@ def _crea_backup_zip(includi_aste_db: bool = True) -> bytes:
         zf.writestr("MANIFEST.txt", "\n".join(
             [f"Backup Fantabasket Progettone — {now.strftime('%d/%m/%Y %H:%M')}",
              f"Bot main {BOT_VERSION}", f"Ripristino: {link_guida() or 'docs/RECOVERY.md nel repo'}", "", *contenuto]
-            + ([f"", "Saltati (troppo grandi):", *saltati] if saltati else [])) + "\n")
+            + (["", "Saltati (troppo grandi):", *saltati] if saltati else [])) + "\n")
     return buf.getvalue()
 
 

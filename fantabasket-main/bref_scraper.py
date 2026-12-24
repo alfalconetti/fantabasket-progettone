@@ -11,9 +11,7 @@ Uso standalone:
 import argparse
 import logging
 import os
-import sys
 import unicodedata
-from datetime import datetime, timezone
 
 import psycopg2
 import psycopg2.extras

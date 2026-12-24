@@ -221,20 +221,28 @@ def roster_stats(stagione: str, st: dict[str, dict]) -> None:
 
 
 
-def giocate_notte_per_notte(stagione: str) -> dict[str, dict]:
-    """v7.15.0 (Luca, 15/11): % di partite giocate notte per notte, per il report di fine regular season (non per
-    /classifica_full, che resta sul roster di adesso).
-    Roster: per ogni partita NBA della stagione (regular season e play-in, finite) in cui il giocatore era nella
-    squadra del fantabasket (movimenti_giocatori, all'ora della palla a due) e la sua squadra NBA giocava, se è sceso
-    in campo; % = scese in campo / partite possibili, sommate su tutta la squadra. Quintetto: i titolari schierati
-    davvero (ipa_formazioni) in ogni giornata convalidata di regular season, sulle partite della loro squadra NBA
-    in quella giornata. Fuori chi non ha mai giocato in tutta la stagione. → {team: {gioc_roster, gioc_q}} (%, o None)."""
+def _squadra_nba_al(punti_sq: dict, a: str, d) -> str | None:
+    """La squadra NBA di un atleta un certo giorno, dai punti noti (tabellini e movimenti) in ordine di data."""
     from bisect import bisect_right
-    partite = db.q("""SELECT espn_id, inizio, data_et, casa, trasferta FROM nba_partite
-                      WHERE stagione = %s AND tipo = ANY(%s) AND stato = 'STATUS_FINAL' ORDER BY inizio""",
-                   (stagione, [2, 5]), many=True) or []
-    if not partite:
-        return {}
+    pp = punti_sq.get(a) or []
+    if not pp:
+        return None
+    i = bisect_right([x[0] for x in pp], d) - 1
+    return pp[i][1] if i >= 0 else pp[0][1]
+
+
+def _fanta_al(mov: dict, g: int, quando) -> str | None:
+    team = None
+    for m in mov.get(g, []):
+        if m["timestamp"] <= quando:
+            team = m["team_id_a"]
+        else:
+            break
+    return team
+
+
+def _scesi_e_squadre(partite: list) -> tuple[dict, dict]:
+    """Per atleta: le partite in cui è sceso in campo e i punti noti (giorno, squadra NBA) da tabellini e movimenti."""
     ids = [p["espn_id"] for p in partite]
     tab = db.q("""SELECT atleta, partita, squadra, (giocato AND NOT (fp = 0 AND minuti = 0)) AS sceso
                   FROM nba_tabellini WHERE partita = ANY(%s)""", (ids,), many=True) or []
@@ -247,7 +255,7 @@ def giocate_notte_per_notte(stagione: str) -> dict[str, dict]:
         punti_sq.setdefault(t["atleta"], []).append((giorno[t["partita"]], t["squadra"]))
     atleti = sorted(scesi)                               # chi non ha mai giocato è fuori
     if not atleti:
-        return {}
+        return scesi, punti_sq
     for m in db.q("SELECT atleta, giorno, da, a FROM nba_movimenti WHERE atleta = ANY(%s)", (atleti,), many=True) or []:
         if m["da"]:
             punti_sq.setdefault(m["atleta"], []).append((m["giorno"] - __import__("datetime").timedelta(days=1), m["da"]))
@@ -255,52 +263,38 @@ def giocate_notte_per_notte(stagione: str) -> dict[str, dict]:
             punti_sq.setdefault(m["atleta"], []).append((m["giorno"], m["a"]))
     for a in punti_sq:
         punti_sq[a].sort()
+    return scesi, punti_sq
 
-    def squadra_nba(a: str, d) -> str | None:
-        pp = punti_sq.get(a) or []
-        if not pp:
-            return None
-        i = bisect_right([x[0] for x in pp], d) - 1
-        return pp[i][1] if i >= 0 else pp[0][1]
 
-    per_sq: dict[str, list] = {}
-    for p in partite:
-        per_sq.setdefault(p["casa"], []).append(p)
-        per_sq.setdefault(p["trasferta"], []).append(p)
+def _roster_giocate(atleti: list, scesi: dict, punti_sq: dict, per_sq: dict) -> tuple[dict, dict]:
+    """Partite possibili e giocate per squadra del fanta, con chi c'era all'ora della palla a due."""
     gid = {r["espn_id"]: r["id"] for r in db.q("SELECT id, espn_id FROM giocatori WHERE espn_id = ANY(%s)", (atleti,), many=True) or []}
     mov: dict[int, list] = {}
     if gid:
         for m in db.q("""SELECT giocatore_id, team_id_a, timestamp FROM movimenti_giocatori WHERE giocatore_id = ANY(%s)
                          ORDER BY timestamp, id""", (list(gid.values()),), many=True) or []:
             mov.setdefault(m["giocatore_id"], []).append(m)
-
-    def fanta_al(g: int, quando) -> str | None:
-        team = None
-        for m in mov.get(g, []):
-            if m["timestamp"] <= quando:
-                team = m["team_id_a"]
-            else:
-                break
-        return team
-
     poss: dict[str, int] = {}
     fatte: dict[str, int] = {}
     for a in atleti:
         g = gid.get(a)
         if g is None or not mov.get(g):
             continue
-        squadre_a = {x[1] for x in punti_sq.get(a, [])}
-        for sq in squadre_a:
+        for sq in {x[1] for x in punti_sq.get(a, [])}:
             for p in per_sq.get(sq, []):
-                if squadra_nba(a, p["data_et"]) != sq:
+                if _squadra_nba_al(punti_sq, a, p["data_et"]) != sq:
                     continue
-                t = fanta_al(g, p["inizio"])
+                t = _fanta_al(mov, g, p["inizio"])
                 if not t:
                     continue
                 poss[t] = poss.get(t, 0) + 1
                 if p["espn_id"] in scesi[a]:
                     fatte[t] = fatte.get(t, 0) + 1
-    # quintetto: i titolari schierati in ogni giornata convalidata di regular season
+    return poss, fatte
+
+
+def _quintetto_giocate(stagione: str, scesi: dict, punti_sq: dict, per_sq: dict) -> tuple[dict, dict]:
+    """I titolari schierati in ogni giornata convalidata di regular season, sulle partite della loro squadra NBA."""
     q_poss: dict[str, int] = {}
     q_fatte: dict[str, int] = {}
     try:
@@ -317,10 +311,37 @@ def giocate_notte_per_notte(stagione: str) -> dict[str, dict]:
             continue
         for sq in {x[1] for x in punti_sq.get(a, [])}:
             for p in per_sq.get(sq, []):
-                if r["dal"] <= p["data_et"] <= r["al"] and squadra_nba(a, p["data_et"]) == sq:
+                if r["dal"] <= p["data_et"] <= r["al"] and _squadra_nba_al(punti_sq, a, p["data_et"]) == sq:
                     q_poss[r["team_id"]] = q_poss.get(r["team_id"], 0) + 1
                     if p["espn_id"] in scesi[a]:
                         q_fatte[r["team_id"]] = q_fatte.get(r["team_id"], 0) + 1
+    return q_poss, q_fatte
+
+
+def giocate_notte_per_notte(stagione: str) -> dict[str, dict]:
+    """v7.15.0 (Luca, 15/11): % di partite giocate notte per notte, per il report di fine regular season (non per
+    /classifica_full, che resta sul roster di adesso).
+    Roster: per ogni partita NBA della stagione (regular season e play-in, finite) in cui il giocatore era nella
+    squadra del fantabasket (movimenti_giocatori, all'ora della palla a due) e la sua squadra NBA giocava, se è sceso
+    in campo; % = scese in campo / partite possibili, sommate su tutta la squadra. Quintetto: i titolari schierati
+    davvero (ipa_formazioni) in ogni giornata convalidata di regular season, sulle partite della loro squadra NBA
+    in quella giornata. Fuori chi non ha mai giocato in tutta la stagione. → {team: {gioc_roster, gioc_q}} (%, o None).
+    (v9.4.20: divisa in funzioni più piccole, stesso risultato.)"""
+    partite = db.q("""SELECT espn_id, inizio, data_et, casa, trasferta FROM nba_partite
+                      WHERE stagione = %s AND tipo = ANY(%s) AND stato = 'STATUS_FINAL' ORDER BY inizio""",
+                   (stagione, [2, 5]), many=True) or []
+    if not partite:
+        return {}
+    scesi, punti_sq = _scesi_e_squadre(partite)
+    atleti = sorted(scesi)
+    if not atleti:
+        return {}
+    per_sq: dict[str, list] = {}
+    for p in partite:
+        per_sq.setdefault(p["casa"], []).append(p)
+        per_sq.setdefault(p["trasferta"], []).append(p)
+    poss, fatte = _roster_giocate(atleti, scesi, punti_sq, per_sq)
+    q_poss, q_fatte = _quintetto_giocate(stagione, scesi, punti_sq, per_sq)
     out = {}
     for t in set(poss) | set(q_poss):
         out[t] = {"gioc_roster": 100 * fatte.get(t, 0) / poss[t] if poss.get(t) else None,

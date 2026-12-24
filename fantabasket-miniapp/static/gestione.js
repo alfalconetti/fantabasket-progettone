@@ -3,13 +3,14 @@
 // condividono le variabili globali: core.js per primo, avvio.js per ultimo)
 
 // ── Gestione (admin) e Dev ───────────────────────────────────────────────────────────────────────────────────────
-const G = { vista: "pannello" };
+const G = { vista: "home" };
 async function schermataGestione() {
   const c = $("#corpo");
-  const viste = [["pannello", "Pannello"], ["quintetti", "Quintetti"], ["yahoo", "Yahoo"], ["calcolo", "Calcolo"], ...(veste() === "dev" ? [["dev", "Dev"]] : [])];
+  const viste = [["home", "Home"], ["pannello", "Pannello"], ["quintetti", "Quintetti"], ["yahoo", "Yahoo"], ["calcolo", "Calcolo"], ...(veste() === "dev" ? [["dev", "Dev"]] : [])];
   const testa = `<div class="seg seg-scorre">${viste.map(([k, n]) => `<a data-v="${k}" class="${G.vista === k ? "on" : ""}">${n}</a>`).join("")}</div>
     ${G.vista === "quintetti" || G.vista === "calcolo" ? `<div class="chips" style="margin-bottom:10px">${chip("🔄 Aggiorna punteggi", "louca", "/update")}${chip("📋 Stato", "ipa", "/stato")}${chip("📥 Tabellini", "louca", "/tabellini")}</div>` : ""}`;
   const collega = () => { c.querySelectorAll(".seg a").forEach((a) => a.onclick = () => { if (a.dataset.v !== G.vista) passo(); G.vista = a.dataset.v; schermataGestione(); }); collegaChip(c); };
+  if (G.vista === "home") return gestioneHome(c, testa, collega);
   if (G.vista === "dev") return schermataDev(testa, collega);
   if (G.vista === "yahoo") return schermataYahoo(testa, collega);
   if (G.vista === "pannello") {
@@ -43,7 +44,7 @@ async function schermataGestione() {
     collega();
     c.querySelectorAll("[data-t]").forEach((el) => el.onclick = () => {
       const t = sq.find((x) => x.id === el.dataset.t);
-      const voci = [["🏀 Quintetto e panchina", () => { chiudiFoglio(); S.team = t.id; Q.team = t.id; Q.forza = !!d.chiusa || !(S.ctx && S.ctx.giornata && S.ctx.giornata.panchina.aperta); vai("giornata"); }],
+      const voci = [["🏀 Quintetto e panchina", () => { chiudiFoglio(); S.team = t.id; Q.team = t.id; Q.forza = true; Q.daGestione = true; vai("giornata"); }],   // v9.4.23: da Gestione la correzione è voluta
         ...(d.chiusa && !(t.controllo && t.controllo.solo_bot) ? [[t.controllo ? "⬜ Togli il controllo" : "☑️ Segna controllata", async () => { apriRisposta(t.nome, "ipa"); await sequenza("ipa", [{ tipo: "comando", testo: `/controlli ${n}` }, { tipo: "bottone", data: `ck:${n}:${t.id}` }]); }]] : []),
         ...(!d.chiusa ? [["🔔 Avvisa il GM (promemoria della giornata)", () => lancia("ipa", `/avvisa_squadra ${t.nome}`, "Avviso")]] : []),
         ...(veste() === "dev" ? [["👁 Anteprima del promemoria (a te)", () => lancia("ipa", `/dev_promemoria ${t.nome}`, "Promemoria")]] : []),
@@ -210,3 +211,73 @@ function disegnaYahoo() {
     });
   });
 }
+
+// v9.4.24 (Luca 24/12: «una home di gestione che ti suggerisce le prossime cose da fare in base al momento, che siano
+// controllo quintetto, calcolo, date di nascita, controllo ruoli… va bene anche l'elenco ma accanto una home»): le cose
+// da fare adesso, in ordine (calcolo da convalidare, panchine e quintetti prima della scadenza, controllo a giornata
+// chiusa, voci della fase in offseason, dati da sistemare), poi quello che è a posto. Tutto dai bot, niente di stimato
+async function gestioneHome(c, testa, collega) {
+  c.innerHTML = testa + `<p class="g">Chiedo ai bot cosa c'è da fare…</p>`; collega();
+  const [q, k, ctl, pan, y] = await Promise.all([az("ipa", "giornata.quintetti").catch(() => null), az("louca", "giornata.calcolo").catch(() => null),
+    az("main", "gestione.controlli").catch(() => null), az("main", "pannello.admin").catch(() => null), az("ipa", "controllo.yahoo", {}).catch(() => null)]);
+  if (S.tab !== "gestione" || G.vista !== "home") return;
+  const card = (liv, titolo, quando, testo, bottoni) => `<div class="cd ${liv === "ora" ? "rosso" : liv === "presto" ? "urg" : ""}"><div class="cdt"><b>${titolo}</b>${quando ? `<span class="st ${liv === "ora" ? "d" : "b"}">${quando}</span>` : ""}</div>
+    ${testo ? `<span class="g">${testo}</span>` : ""}${bottoni ? `<div class="chips" style="margin-top:8px">${bottoni}</div>` : ""}</div>`;
+  const fare = [], aPosto = [];
+  // 1. il calcolo da convalidare
+  if (k && k.giornata && k.calcolo && k.calcolo.stato === "da_convalidare")
+    fare.push(card("ora", `🧮 Convalida il calcolo della G${k.giornata.numero}`, "adesso",
+      `calcolo v${k.calcolo.versione} · ${k.calcolo.avvisi.length ? `${k.calcolo.avvisi.length} avvisi da guardare` : "nessun avviso"}`, '<a data-gv="calcolo">Vai al calcolo</a>'));
+  else if (k && k.giornata) aPosto.push(`calcolo della G${k.giornata.numero} ${k.calcolo ? "convalidato" : "non ancora da fare"}`);
+  // 2. la giornata: prima della scadenza panchine e quintetti, a giornata chiusa il controllo
+  if (q && q.giornata) {
+    const sq = q.squadre, n = q.giornata.numero;
+    if (!q.chiusa) {
+      const senzaP = sq.filter((t) => !t.panchina), senzaQ = sq.filter((t) => t.quintetto === "niente"), probl = sq.filter((t) => t.problemi.length);
+      if (senzaP.length || senzaQ.length || probl.length) {
+        GH_MANCANO = [...new Set([...senzaP, ...senzaQ].map((t) => t.nome))];
+        fare.push(card("presto", `🏀 Panchine e quintetti della G${n}`, `entro ${ora(q.giornata.prima_partita)}`,
+          `Panchine ${sq.length - senzaP.length}/${sq.length} · quintetti ${sq.length - senzaQ.length}/${sq.length}` +
+          (senzaP.length ? `<br>Senza panchina: ${E(senzaP.map((t) => t.nome).join(", "))}` : "") +
+          (probl.length ? `<br><span class="ko">Con problemi: ${E(probl.map((t) => t.nome).join(", "))}</span>` : ""),
+          `<a data-gv="quintetti">Apri Quintetti</a>${GH_MANCANO.length ? `<a data-avvisa="1">🔔 Avvisa chi manca (${GH_MANCANO.length})</a>` : ""}`));
+      } else aPosto.push(`panchine e quintetti della G${n} tutti a posto`);
+    }
+  }
+  // il controllo su Yahoo (Luca 24/12: «se abbiamo fatto le 24 squadre è fatto»): la giornata chiusa da controllare
+  // (controllo.yahoo, la stessa di /controllo_quintetto), le squadre segnate controllate sul totale (le «solo bot» no)
+  if (y && y.giornata && !y.motivo && (y.squadre || []).length) {
+    const manca = y.squadre.filter((t) => !t.controllata), tot = y.squadre.length;
+    if (manca.length) fare.push(card("presto", `🔍 Controllo Yahoo della G${y.giornata}`, `${tot - manca.length}/${tot} fatte`,
+      `Mancano: ${E(manca.map((t) => t.nome).join(", "))}`, '<a data-gv="yahoo">Apri Yahoo</a><a data-gv="quintetti">Quintetti</a>'));
+    else aPosto.push(`controllo Yahoo della G${y.giornata}: ${tot}/${tot} squadre`);
+  }
+  // 4. i dati da sistemare (i controlli di /report_dati)
+  if (ctl && ctl.da_sistemare.length)
+    fare.push(`<div class="cd urg"><div class="cdt"><b>🩺 Dati da sistemare</b><span class="st b">${ctl.da_sistemare.length} controlli</span></div>
+      ${ctl.da_sistemare.map((x, i) => `<div class="riga" data-ctl="${i}"><span style="flex:1">${E(x.titolo)}</span><span class="n">${x.n} ›</span></div>`).join("")}
+      <div class="chips" style="margin-top:6px">${chip("📄 /report_dati", "main", "/report_dati")}</div></div>`);
+  if (ctl) aPosto.push(...ctl.a_posto.map((t) => t.toLowerCase()));
+  let h = testa + `<div class="g" style="margin:0 2px 8px">${ctl ? E(ctl.fase_nome) : pan ? telegramHtml(pan.titolo).replace(/\n/g, " · ") : ""}${q && q.giornata ? ` · G${q.giornata.numero} ${q.chiusa ? "chiusa" : "· scadenza " + ora(q.giornata.prima_partita)}` : ""}</div>`;
+  h += fare.length ? fare.join("") : '<div class="card">Niente da fare adesso 🎉</div>';
+  if (ctl && ctl.info.length) h += `<div class="sez">Da sapere</div><div class="card">${ctl.info.map((x, i) => `<div class="riga" data-info="${i}"><span style="flex:1">${E(x.titolo)}</span><span class="n">${x.n} ›</span></div>`).join("")}</div>`;
+  if (aPosto.length) h += `<div class="sez">A posto</div><p class="g" style="margin:0 4px 10px">${E(aPosto.join(" · "))}</p>`;
+  h += `<p class="g" style="margin:4px">Le voci della fase e tutto il resto sono nel <a data-gv="pannello" style="cursor:pointer;color:var(--acc)">Pannello</a>.</p>`;
+  c.innerHTML = h; collega();
+  c.querySelectorAll("[data-gv]").forEach((a) => a.onclick = () => { passo(); G.vista = a.dataset.gv; schermataGestione(); });
+  const tabella = (x) => apriFoglio(x.titolo, `<div class="card"><span class="g">${E(x.nota || "")}</span>
+    <div class="scroll"><table class="hot"><thead><tr>${x.colonne.map((t) => `<th>${E(t)}</th>`).join("")}</tr></thead>
+    <tbody>${x.righe.map((r) => `<tr>${r.map((v) => `<td>${E(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    ${x.n > x.righe.length ? `<span class="g">… e altre ${x.n - x.righe.length}: tutte in /report_dati.</span>` : ""}</div>`);
+  c.querySelectorAll("[data-ctl]").forEach((a) => a.onclick = () => tabella(ctl.da_sistemare[+a.dataset.ctl]));
+  c.querySelectorAll("[data-info]").forEach((a) => a.onclick = () => tabella(ctl.info[+a.dataset.info]));
+  const av = c.querySelector("[data-avvisa]");
+  if (av) av.onclick = () => {                                   // prima la conferma: è un messaggio a ogni GM
+    apriFoglio("🔔 Avvisa chi manca", `<div class="card"><p>Il promemoria della giornata (<code>/avvisa_squadra</code>) a: <b>${E(GH_MANCANO.join(", "))}</b>.</p>
+      <button class="btn" id="av-si">Manda ${GH_MANCANO.length} avvisi</button><button class="btn s" id="av-no">Annulla</button></div>`);
+    $("#av-no").onclick = chiudiFoglio;
+    $("#av-si").onclick = async () => { const chi = [...GH_MANCANO]; apriRisposta("Avvisi", "ipa");
+      await sequenza("ipa", chi.map((n) => ({ tipo: "comando", testo: `/avvisa_squadra ${n}` }))); };
+  };
+}
+let GH_MANCANO = [];

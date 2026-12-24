@@ -273,6 +273,61 @@ _ap = _home[_home.index("async function apriPartita"):_home.index("function tabe
 ok("tabellonePartita(" in _ap and 'id="lp-tab"' in _ap and 'id="lp-sim"' in _ap and "b.prepend" not in _ap
    and "apriSquadra" in _home[_home.index("function tabellonePartita"):],
    "foglio della partita: tabellone con le squadre che aprono la squadra, Simula fuori dal ridisegno")
+# v9.4.20 (Luca 24/12): l'ultima partita calcolata nella Home, senza toccare niente
+ok("function ultimaPartita" in _home and 'az("louca", "partita.ultima"' in _home and ("louca", "partita.ultima") in M.AZIONI,
+   "Home: l'ultima partita calcolata (azione partita.ultima, ammessa nella mini app)")
+ok("PER_SQUADRA" in open(os.path.join(_st, "core.js")).read() and "vaiAllaMia(x.dataset.vai)" in _home,
+   "i bottoni «da fare» della Home (la tua panchina, il tuo quintetto) riportano alla propria squadra (v9.4.22: i tab no, c'è lo switch)")
+# v9.4.20 (Luca 24/12): panchina mandata in sola lettura con «Modifica», nome vero di default, trascinamento al posto di
+# ▲▼ con la ✕ a parte, e le scelte come nel bot (panchinari nel quintetto e viceversa, tranne le squadre «solo bot»)
+_gio = open(os.path.join(_st, "giornata.js")).read()
+_cp = _gio[_gio.index("function cardPanchina"):_gio.index("const titolare")]
+ok('id="modifica-p"' in _cp and "Q.modP" in _cp and "data-su" not in _gio and "data-giu" not in _gio
+   and 'class="mani"' in _cp and "data-togli" in _cp and "function trascinabile" in _gio,
+   "Giornata: panchina mandata in sola lettura con Modifica, si riordina trascinando, la ✕ a parte")
+ok("nomi[r.giocatore_id] || r.testo" in _gio and "testo: g.nome }" in _gio, "Giornata: il testo di default è il nome vero")
+_sr = _gio[_gio.index("function scegliRuolo"):_gio.index("function aggiungiPanchina")]
+_ag = _gio[_gio.index("function aggiungiPanchina"):]
+ok("Q.d.solo_bot && panca.has" in _sr and "Q.d.solo_bot && titolari.has" in _ag,
+   "Giornata: i panchinari si scelgono nel quintetto e viceversa, tranne le squadre «solo bot»")
+# v9.4.21 (Luca 24/12): in Home, senza live, la giornata convalidata e la prossima (home.giornate); in Giornata ◀ ▶ per
+# scorrere tutte le giornate, quelle diverse da quintetto e panchina come in Home (giornata.vista)
+_ho = open(os.path.join(_st, "home.js")).read()
+ok("async function giornateHome" in _ho and "function htmlVista" in _ho and "function giornataApribile" in _ho
+   and 'puo("louca", "home.giornate")' in _ho and "numero: +numero" in _ho, "Home: giornata convalidata e prossima, apribili")
+ok("function navGiornate" in _gio and "function vaiGiornata" in _gio and "htmlVista(r.vista" in _gio and "Q.num = null" in _gio,
+   "Giornata: ◀ ▶ per scorrere le giornate, le altre come in Home")
+_app = open(os.path.join(ROOT, "fantabasket-miniapp", "app.py")).read()
+ok('("louca", "home.giornate")' in _app and '("louca", "giornata.vista")' in _app, "AZIONI: home.giornate e giornata.vista")
+# v9.4.22 (Luca 24/12): lo switch della squadra in alto su tutto, solo per guardare («non si deve in nessun modo poter
+# impersonificare qualcun altro… anche per tutti i comandi della barra di sinistra»): cambia S.team e basta, mai S.io;
+# pannello di sinistra, parametri dei comandi e mercato non partono dalla squadra guardata; la tendina per schermata è sparita
+_co = open(os.path.join(_st, "core.js")).read()
+_sw = _co[_co.index("function disegnaSwitch"):_co.index("function vaiAllaMia")]
+ok("S.team = id" in _sw and "S.io." not in _sw.replace("S.io.squadra_id", "").replace("S.io.ruolo", "") and 'id="switch-sq"' in open(os.path.join(_st, "index.html")).read(),
+   "switch: cambia solo la squadra guardata (S.team), mai chi sei")
+ok(all("S.team" not in open(os.path.join(_st, f)).read() for f in ("altro.js", "parametri.js")) and "[S.io.squadra_id || S.team]" in open(os.path.join(_st, "mercato.js")).read(),
+   "pannello di sinistra e parametri senza la squadra guardata; il mercato parte dalla tua")
+ok("function sceltaSquadra() { return \"\"; }" in _co and "a.onclick = () => vai(a.dataset.t)" in _co, "niente tendina per schermata; i tab in basso non cambiano squadra")
+_gio2 = open(os.path.join(_st, "giornata.js")).read()
+ok("const puoFormazione" in _gio2 and "if (!puoFormazione()) return giornataAltra();" in _gio2 and "puoFormazione()) fq = await" in _gio2,
+   "Giornata di un'altra squadra da GM: niente quintetto né panchina")
+_lg = open(os.path.join(_st, "lega.js")).read()
+ok('["calendario", "Calendario"]' in _lg and "async function schermataCalendario" in _lg and '"lega.calendario"' in _lg, "Lega: il Calendario")
+# v9.4.23 (Luca 24/12: «un admin che agisce da GM non deve poter fare queste cose per sbaglio»): da admin la squadra di
+# un altro è in sola lettura finché non si tocca «🛠 Correggi da admin»; la correzione si chiude entrando da un'altra scheda
+# (resta solo da Gestione) e cambiando squadra; i selettori non si aprono in sola lettura
+_gio3 = open(os.path.join(_st, "giornata.js")).read()
+ok("const altra = admin() && !mioTeam() && !forza, chiusa = chiusaG || altra;" in _gio3 and "sola lettura" in _gio3
+   and _gio3.count("if (Q.chiusa) return") >= 2, "admin su un'altra squadra: sola lettura finché non tocca Correggi da admin")
+ok("!Q.daGestione) Q.forza = false" in open(os.path.join(_st, "core.js")).read() and "Q.forza = true; Q.daGestione = true;" in open(os.path.join(_st, "gestione.js")).read(),
+   "la correzione da admin si chiude uscendo da Giornata (da Gestione è voluta)")
+# v9.4.24 (Luca 24/12): la Home di Gestione accanto al Pannello: calcolo, panchine e quintetti, controllo Yahoo (le squadre
+# segnate controllate), dati da sistemare (gestione.controlli); «Avvisa chi manca» chiede conferma prima
+_ge = open(os.path.join(_st, "gestione.js")).read()
+ok('["home", "Home"], ["pannello", "Pannello"]' in _ge and "async function gestioneHome" in _ge and 'az("main", "gestione.controlli")' in _ge
+   and 'az("ipa", "controllo.yahoo", {})' in _ge and 'id="av-si"' in _ge and ("main", "gestione.controlli") in M.AZIONI,
+   "Gestione: la Home delle cose da fare (con la conferma prima degli avvisi)")
 mc.close()
 cur.execute("DROP TABLE dashboard_coda, dashboard_bot")
 cur.execute("DROP OWNED BY miniapp")

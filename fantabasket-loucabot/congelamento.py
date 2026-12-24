@@ -22,7 +22,7 @@ congelano (l'ultima dopo il suo controllo finale), quindi niente più ricontroll
 import html
 import logging
 import re
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from telegram import Update

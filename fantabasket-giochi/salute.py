@@ -86,11 +86,8 @@ def _nome(uid, team_id) -> str:
     return persone.nome(uid, team_id)
 
 
-def numeri(dal: datetime, al: datetime, dettagli: bool = True) -> dict:
-    """Tutto quello che il report dice di un periodo (dal, al]."""
-    from giochi import GIOCHI
-    import handlers
-    pp = db.q("SELECT * FROM giochi_partite WHERE creata > %s AND creata <= %s ORDER BY id", (dal, al), many=True) or []
+def _per_modo(dal: datetime, al: datetime, pp: list) -> dict:
+    """Per gioco e modalità: partite iniziate nel periodo, finite e lasciate nel periodo."""
     chiuse = db.q("""SELECT gioco, modo, stato, COUNT(*) AS n FROM giochi_partite WHERE finita > %s AND finita <= %s
                      GROUP BY gioco, modo, stato""", (dal, al), many=True) or []
     per_modo = {}
@@ -98,25 +95,29 @@ def numeri(dal: datetime, al: datetime, dettagli: bool = True) -> dict:
         k = (p["gioco"], p["modo"])
         per_modo.setdefault(k, {"iniziate": 0, "finite": 0, "lasciate": 0})["iniziate"] += 1
     for c in chiuse:
-        k = (c["gioco"], c["modo"])
-        x = per_modo.setdefault(k, {"iniziate": 0, "finite": 0, "lasciate": 0})
+        x = per_modo.setdefault((c["gioco"], c["modo"]), {"iniziate": 0, "finite": 0, "lasciate": 0})
         if c["stato"] == "finita":
             x["finite"] += int(c["n"])
         elif c["stato"] == "abbandonata":
             x["lasciate"] += int(c["n"])
+    return per_modo
+
+
+def _modi(per_modo: dict) -> list[dict]:
+    from giochi import GIOCHI
+    import handlers
     modi = []
     for (gioco, modo), x in sorted(per_modo.items(), key=lambda kv: -kv[1]["iniziate"]):
         g = GIOCHI.get(gioco)
         nome = f"{g.EMOJI} {g.NOME} · {handlers._lbl(g, modo)}" if g else f"{gioco} · {modo}"
         modi.append({"nome": nome, **x})
-    sf = db.q("SELECT * FROM giochi_sfide WHERE creata > %s AND creata <= %s", (dal, al), many=True) or []
-    sfide = {"lanciate": len(sf), "accettate": sum(1 for s in sf if s["uid2"]),
-             "finite": sum(1 for s in sf if s["fase"] == "finita"),
-             "scadute": sum(1 for s in sf if s["fase"] in ("scaduta", "ritirata"))}
-    # persone e tempo
+    return modi
+
+
+def _per_persona(pp: list, sf: list, dettagli: bool) -> tuple[float, dict]:
+    """Tempo totale di gioco e, per persona, partite e tempo (le sfide contano come partite)."""
     import statistiche as ST
-    tempo, per_persona = 0.0, {}
-    mm = {}
+    tempo, per_persona, mm = 0.0, {}, {}
     if pp and dettagli:
         for m in db.q("SELECT * FROM giochi_mosse WHERE tipo = 'partita' AND ident = ANY(%s) ORDER BY id",
                       ([int(p["id"]) for p in pp],), many=True) or []:
@@ -131,48 +132,78 @@ def numeri(dal: datetime, al: datetime, dettagli: bool = True) -> dict:
         for u, t in ((s["uid1"], s["team1"]), (s["uid2"], s["team2"])):
             if u:
                 per_persona.setdefault((u, t), {"partite": 0, "tempo": 0.0})["partite"] += 1
-    sched = db.q("SELECT * FROM giochi_fs_schedine WHERE creata > %s AND creata <= %s AND stato <> 'annullata'", (dal, al), many=True) \
-        if _c_e("giochi_fs_schedine") else []
-    decise = db.q("""SELECT * FROM giochi_fs_schedine WHERE decisa > %s AND decisa <= %s AND stato IN ('vinta', 'persa', 'rimborsata')""",
-                  (dal, al), many=True) if _c_e("giochi_fs_schedine") else []
-    col = db.q("SELECT * FROM giochi_toto_colonne WHERE creata > %s AND creata <= %s", (dal, al), many=True) \
-        if _c_e("giochi_toto_colonne") else []
-    attivi = {u for (u, _t) in per_persona} | {s["uid"] for s in (sched or [])} | {c["uid"] for c in (col or [])}
-    nuovi = []
-    if attivi:
-        prime = db.q("""SELECT uid, MIN(creata) AS prima FROM (
-                          SELECT uid, creata FROM giochi_partite UNION ALL SELECT uid1, creata FROM giochi_sfide
-                          UNION ALL SELECT uid2, creata FROM giochi_sfide WHERE uid2 IS NOT NULL) x
-                        WHERE uid = ANY(%s) GROUP BY uid""", (list(attivi),), many=True) or []
-        nuovi = [r["uid"] for r in prime if r["prima"] and dal < r["prima"] <= al]
+    return tempo, per_persona
+
+
+def _nuovi(attivi: set, dal: datetime, al: datetime) -> list:
+    """Chi ha giocato per la prima volta nel periodo."""
+    if not attivi:
+        return []
+    prime = db.q("""SELECT uid, MIN(creata) AS prima FROM (
+                      SELECT uid, creata FROM giochi_partite UNION ALL SELECT uid1, creata FROM giochi_sfide
+                      UNION ALL SELECT uid2, creata FROM giochi_sfide WHERE uid2 IS NOT NULL) x
+                    WHERE uid = ANY(%s) GROUP BY uid""", (list(attivi),), many=True) or []
+    return [r["uid"] for r in prime if r["prima"] and dal < r["prima"] <= al]
+
+
+def _record(dal: datetime, al: datetime) -> list[dict]:
+    from giochi import GIOCHI
+    import handlers
     rec = db.q("""SELECT r.*, (SELECT MAX(x.record) FROM giochi_record x WHERE x.gioco = r.gioco AND x.modo = r.modo) AS top
                   FROM giochi_record r WHERE r.quando > %s AND r.quando <= %s AND r.record > 0 ORDER BY r.record DESC""",
                 (dal, al), many=True) or []
-    record = []
+    out = []
     for r in rec:
         g = GIOCHI.get(r["gioco"])
-        record.append({"nome": _nome(r["uid"], r["team_id"]), "modo": f"{g.NOME} · {handlers._lbl(g, r['modo'])}" if g else r["modo"],
-                       "record": int(r["record"]), "assoluto": int(r["record"]) >= int(r["top"] or 0)})
+        out.append({"nome": _nome(r["uid"], r["team_id"]), "modo": f"{g.NOME} · {handlers._lbl(g, r['modo'])}" if g else r["modo"],
+                    "record": int(r["record"]), "assoluto": int(r["record"]) >= int(r["top"] or 0)})
+    return out
+
+
+def _fantasoldi(out: dict, dal: datetime, al: datetime) -> None:
+    """Ricariche del periodo e saldi negativi della stagione (cambia `out` sul posto)."""
+    if not _c_e("giochi_fs_movimenti"):
+        return
+    r = db.q("""SELECT COUNT(*) AS n, COALESCE(SUM(importo), 0) AS t FROM giochi_fs_movimenti WHERE tipo = 'ricarica'
+                AND quando > %s AND quando <= %s""", (dal, al), one=True)
+    out["ricariche"] = (int(r["n"]), float(r["t"])) if r else (0, 0.0)
+    neg = db.q("""SELECT uid, SUM(importo) AS s FROM giochi_fs_movimenti WHERE stagione = %s GROUP BY uid HAVING SUM(importo) < 0""",
+               (config.stagione(),), many=True) or []
+    out["saldi_negativi"] = [(_nome(r["uid"], (config.squadra_del_gm(r["uid"]) or {}).get("id")), float(r["s"])) for r in neg]
+
+
+def _se_c_e(tabella: str, sql: str, dal: datetime, al: datetime) -> list:
+    return (db.q(sql, (dal, al), many=True) or []) if _c_e(tabella) else []
+
+
+def numeri(dal: datetime, al: datetime, dettagli: bool = True) -> dict:
+    """Tutto quello che il report dice di un periodo (dal, al]. (v9.4.20: divisa in funzioni più piccole.)"""
+    pp = db.q("SELECT * FROM giochi_partite WHERE creata > %s AND creata <= %s ORDER BY id", (dal, al), many=True) or []
+    per_modo = _per_modo(dal, al, pp)
+    sf = db.q("SELECT * FROM giochi_sfide WHERE creata > %s AND creata <= %s", (dal, al), many=True) or []
+    sfide = {"lanciate": len(sf), "accettate": sum(1 for s in sf if s["uid2"]),
+             "finite": sum(1 for s in sf if s["fase"] == "finita"),
+             "scadute": sum(1 for s in sf if s["fase"] in ("scaduta", "ritirata"))}
+    tempo, per_persona = _per_persona(pp, sf, dettagli)
+    sched = _se_c_e("giochi_fs_schedine", "SELECT * FROM giochi_fs_schedine WHERE creata > %s AND creata <= %s AND stato <> 'annullata'", dal, al)
+    decise = _se_c_e("giochi_fs_schedine", """SELECT * FROM giochi_fs_schedine WHERE decisa > %s AND decisa <= %s
+                                               AND stato IN ('vinta', 'persa', 'rimborsata')""", dal, al)
+    col = _se_c_e("giochi_toto_colonne", "SELECT * FROM giochi_toto_colonne WHERE creata > %s AND creata <= %s", dal, al)
+    attivi = {u for (u, _t) in per_persona} | {s["uid"] for s in sched} | {c["uid"] for c in col}
     persone = sorted(({"nome": _nome(u, t), "partite": x["partite"], "tempo": x["tempo"]} for (u, t), x in per_persona.items()),
                      key=lambda x: (-x["partite"], -x["tempo"]))
     out = {
         "partite": len(pp), "finite": sum(x["finite"] for x in per_modo.values()),
-        "lasciate": sum(x["lasciate"] for x in per_modo.values()), "modi": modi, "sfide": sfide,
-        "persone": len(attivi), "nuovi": [_nome(u, (config.squadra_del_gm(u) or {}).get("id")) for u in nuovi],
-        "tempo": tempo, "per_persona": persone, "record": record,
-        "schedine": len(sched or []), "schedine_persone": len({s["uid"] for s in (sched or [])}),
-        "puntato": sum(float(s["puntata"]) for s in (sched or [])),
-        "pagato": sum(float(s["vincita"]) for s in (decise or [])), "decise_puntato": sum(float(s["puntata"]) for s in (decise or [])),
-        "colonne": len(col or []), "colonne_persone": len({c["uid"] for c in (col or [])}),
+        "lasciate": sum(x["lasciate"] for x in per_modo.values()), "modi": _modi(per_modo), "sfide": sfide,
+        "persone": len(attivi), "nuovi": [_nome(u, (config.squadra_del_gm(u) or {}).get("id")) for u in _nuovi(attivi, dal, al)],
+        "tempo": tempo, "per_persona": persone, "record": _record(dal, al),
+        "schedine": len(sched), "schedine_persone": len({s["uid"] for s in sched}),
+        "puntato": sum(float(s["puntata"]) for s in sched),
+        "pagato": sum(float(s["vincita"]) for s in decise), "decise_puntato": sum(float(s["puntata"]) for s in decise),
+        "colonne": len(col), "colonne_persone": len({c["uid"] for c in col}),
         "eventi": eventi(dal, al),
     }
-    if _c_e("giochi_fs_movimenti"):
-        r = db.q("""SELECT COUNT(*) AS n, COALESCE(SUM(importo), 0) AS t FROM giochi_fs_movimenti WHERE tipo = 'ricarica'
-                    AND quando > %s AND quando <= %s""", (dal, al), one=True)
-        out["ricariche"] = (int(r["n"]), float(r["t"])) if r else (0, 0.0)
-        neg = db.q("""SELECT uid, SUM(importo) AS s FROM giochi_fs_movimenti WHERE stagione = %s GROUP BY uid HAVING SUM(importo) < 0""",
-                   (config.stagione(),), many=True) or []
-        out["saldi_negativi"] = [(_nome(r["uid"], (config.squadra_del_gm(r["uid"]) or {}).get("id")), float(r["s"])) for r in neg]
+    _fantasoldi(out, dal, al)
     return out
 
 

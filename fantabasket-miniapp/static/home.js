@@ -15,14 +15,17 @@ async function schermataHome() {
     collegaChip(c); return liveHome(null);
   }
   caricando();
-  const [ctx, live] = await Promise.all([contesto(true), puo("louca", "live.giornata") ? az("louca", "live.giornata", { team_id: S.io.squadra_id }).catch(() => null) : null]);
-  const g = ctx.giornata, l = ctx.lega, mio = S.io.squadra_id, arg = mio ? "" : ` ${nomeTeam(S.team)}`;
+  // v9.4.22 (Luca 24/12: la scelta della squadra in alto su tutto): la Home segue la squadra dello switch (chi); le cose
+  // da fare, i trade e il draft solo sulla propria
+  const chi = S.team || S.io.squadra_id, propria = !!chi && chi === S.io.squadra_id;
+  const [ctx, live] = await Promise.all([contesto(true), puo("louca", "live.giornata") ? az("louca", "live.giornata", { team_id: chi }).catch(() => null) : null]);
+  const g = ctx.giornata, l = propria || !S.io.squadra_id ? ctx.lega : null, mio = chi, arg = propria ? "" : ` ${nomeTeam(chi)}`;
   const inCorso = live && live.in_corso;
-  let h = `<div class="g" style="margin:0 2px 6px">${l ? E(l.fase_nome) : ""}${g && g.in_corso ? ` · giornata ${g.in_corso.numero} in corso` : g && g.prossima ? ` · prossima: giornata ${g.prossima.numero}` : ""}</div>`;
+  let h = `<div class="g" style="margin:0 2px 6px">${ctx.lega ? E(ctx.lega.fase_nome) : ""}${g && g.in_corso ? ` · giornata ${g.in_corso.numero} in corso` : g && g.prossima ? ` · prossima: giornata ${g.prossima.numero}` : ""}</div>`;
   if (inCorso) h += `<div id="live"></div>`;
   // le cose da fare
   const fare = [];
-  if (g && mio) {
+  if (g && mio && propria) {
     const sq = g.squadra || {};
     if (g.panchina.aperta) {
       const fatta = sq.panchina && sq.panchina.inviata;
@@ -48,21 +51,27 @@ async function schermataHome() {
   if (l && l.bozze) fare.push(`<div class="cd"><div class="cdt"><b>📝 Bozze di trade</b><span class="st b">${l.bozze}</span></div><button class="btn s" data-c="/bozze_trade" data-bot="main">Le tue bozze</button></div>`);
   if (fare.length) h += `<div class="sez">${inCorso ? "Intanto" : "Da fare adesso"}</div>${fare.join("")}`;
   if (admin()) h += `<div id="home-admin"></div>`;
-  if (!inCorso && mio) h += `<div class="cd"><div class="cdt"><b>⚔️ La tua partita</b>${g && g.prossima ? `<span class="g">giornata ${g.prossima.numero}</span>` : ""}</div>
-      <div class="chips">${chipDiretto("Partita attesa", "louca", "/xpartita")}${chipDiretto("Calendario", "louca", "/calendario")}${chipDiretto("Ultima partita", "louca", "/partita")}</div></div>`;
+  // v9.4.20 (Luca 24/12: «l'ultima partita calcolata deve restare nella home… anche senza cliccare»): sotto le scorciatoie
+  // il tabellone e la partita per notte dell'ultima giornata calcolata
+  if (!inCorso && mio && puo("louca", "home.giornate")) h += `<div id="giornate-home"></div>`;
+  else if (!inCorso && mio) h += `<div class="cd"><div class="cdt"><b>⚔️ ${propria ? "La tua partita" : E(nomeTeam(chi))}</b>${g && g.prossima ? `<span class="g">giornata ${g.prossima.numero}</span>` : ""}</div>
+      <div class="chips">${chipDiretto("Partita attesa", "louca", "/xpartita")}${chipDiretto("Calendario", "louca", "/calendario")}${chipDiretto("Ultima partita", "louca", "/partita")}</div>
+      ${puo("louca", "partita.ultima") ? '<div id="ultima-tab" style="margin-top:10px"></div><div id="ultima"></div>' : ""}</div>`;
   h += `<div class="sez">La lega</div><div class="griglia">
       ${[["⚔️ La partita", "louca", `/partita${arg}`, "punteggi e dettaglio"], ["🔮 Partita attesa", "louca", `/xpartita${arg}`, "xFP e probabilità"],
          ["🔴 Live", "louca", "/live", "la giornata in corso"], ["📊 Classifica", "louca", "/classifica", ""],
          ["📅 Calendario", "louca", `/calendario${arg}`, "le tue giornate"], ["🌙 La notte", "louca", "/notte", "le prestazioni"],
          ["🎲 Giochi", "giochi", "/giochi", "QF Games"]]
         .map(([n, b, cmd, d]) => `<a data-bot="${b}" data-c="${E(cmd)}" data-diretto="1">${n}<small>${d}</small></a>`).join("")}
-      ${[["playoff", "🏆 Playoff", "tabellone e scenari"], ["draft", "🎯 Draft", l && l.fase === "offseason-draft" ? "in corso: scegli da qui" : "tabellone e lottery"],
+      ${[["playoff", "🏆 Playoff", "tabellone e scenari"], ["draft", "🎯 Draft", ctx.lega && ctx.lega.fase === "offseason-draft" ? "in corso: scegli da qui" : "tabellone e lottery"],
          ["pick", "🗂 Pick", "di tutta la lega"], ["cup", "🥇 Quasi Cup", "qualificazione e tabellone"]].map(([v, n, d]) => `<a data-st="${v}">${n}<small>${d}</small></a>`).join("")}</div>`;
   c.innerHTML = h;
   collegaChip(c);
-  c.querySelectorAll("[data-vai]").forEach((x) => x.onclick = () => vai(x.dataset.vai));
+  c.querySelectorAll("[data-vai]").forEach((x) => x.onclick = () => vaiAllaMia(x.dataset.vai));
   c.querySelectorAll("[data-st]").forEach((x) => x.onclick = () => { LG.vista = x.dataset.st; vai("lega"); });   // v9.4.9: dentro Lega
   if (inCorso) liveHome(live);
+  else if (mio && puo("louca", "home.giornate")) giornateHome();
+  else if (mio && puo("louca", "partita.ultima")) ultimaPartita();
   if (admin()) homeAdmin();
 }
 
@@ -84,8 +93,89 @@ async function homeAdmin() {
     h += `<div class="cd urg"><div class="cdt"><b>✅ Giornata ${k.giornata.numero} da convalidare</b><span class="g">calcolo v${k.calcolo.versione}</span></div>
       <span class="g">${k.calcolo.avvisi.length ? `${k.calcolo.avvisi.length} avvisi da guardare` : "nessun avviso"}</span><button class="btn s" data-calcolo="1">Vai al calcolo</button></div>`;
   box.innerHTML = h ? `<div class="sez">Per gli admin</div>${h}` : "";
-  box.querySelectorAll("[data-vai]").forEach((x) => x.onclick = () => vai(x.dataset.vai));
+  box.querySelectorAll("[data-vai]").forEach((x) => x.onclick = () => vaiAllaMia(x.dataset.vai));
   box.querySelectorAll("[data-calcolo]").forEach((x) => x.onclick = () => { G.vista = "calcolo"; vai("gestione"); });
+}
+
+// v9.4.20: l'ultima partita calcolata della tua squadra, quando non c'è il live (tabellone, poi la partita per notte)
+const UP = { lato: null, panca: false, d: null };
+async function ultimaPartita() {
+  try { UP.d = await az("louca", "partita.ultima", { team_id: S.team || S.io.squadra_id }); } catch (e) { return; }
+  const tab = $("#ultima-tab"), box = $("#ultima");
+  if (!tab || !box || !UP.d || !UP.d.calcolata) return;
+  UP.lato = UP.d.mia;
+  tabellonePartita(tab, UP.d);
+  vistaPartita(box, UP);
+}
+
+// v9.4.21 (Luca 24/12): senza live, le giornate come /partita senza argomenti. Dalla convalida all'ora della giornata
+// nuova (regole: partita_nuova, di solito le 16 del suo primo giorno): la partita convalidata, la giornata convalidata
+// (apribile), la prossima partita, la prossima giornata (apribile); da lì solo la prossima. Prima della convalida, se è
+// già calcolata: quella
+const GH = { d: null, aperte: {}, st: {} };
+async function giornateHome() {
+  try { GH.d = await az("louca", "home.giornate", { team_id: S.team || S.io.squadra_id }); } catch (e) { return; }
+  const box = $("#giornate-home"); if (!box || !GH.d || GH.d.live) return;
+  const { fatta: f, prossima: p } = GH.d;
+  let h = "";
+  if (f) h += htmlVista(f, "ghf", f.convalidata ? (p ? `convalidata · resta qui fino al ${giorno(p.dal)} alle ${E(GH.d.ora_nuova)}` : "convalidata") : "calcolata · da convalidare");
+  if (p) h += htmlVista(p, "ghp", "", "🔜 Prossima partita");
+  box.innerHTML = h;
+  collegaVista(box, f, "ghf"); collegaVista(box, p, "ghp");
+}
+const giorno = (iso) => { const [, m, g] = iso.split("-"); return `${g}/${m}`; };
+// v9.4.21: una giornata (azioni home.giornate e giornata.vista): la tua partita (tabellone e notti se è giocata, se no le
+// due squadre col record), poi la giornata apribile. La usano la Home e Giornata (le giornate vecchie e future)
+function htmlVista(v, id, etichetta, titolo, piena, titoloLista) {
+  const t = `${titolo || (S.team && S.team !== S.io.squadra_id ? `⚔️ ${E(nomeTeam(S.team))}` : "⚔️ La tua partita")} · G${v.numero}`;
+  const et = etichetta || { da_giocare: `da giocare · dal ${giorno(v.dal)}`, in_corso: "in corso", calcolata: "calcolata · da convalidare", convalidata: "convalidata" }[v.stato];
+  let h;
+  if (v.stato === "da_giocare" && !(piena && v.partita && v.partita.calcolata)) {
+    const pp = v.prossima;
+    const lato = (x) => `<div class="lt">${logo(x.id, x.nome)}<b class="lp-sq" data-sq="${E(x.id)}">${E(x.nome)} ›</b><span class="g">${E(x.record || "")}</span></div>`;
+    h = `<div class="cd"><div class="cdt"><b>${t}</b><span class="g">${et}</span></div>
+      ${pp ? `<div class="vs">${lato(pp.casa)}<div class="vsm">vs</div>${lato(pp.tras)}</div>` : '<span class="g">Non gioca in questa giornata.</span>'}
+      ${pp ? `<div class="chips" style="margin-top:8px">${chipDiretto("Partita attesa", "louca", `/xpartita ${pp.casa.nome}`)}${chipDiretto("Calendario", "louca", `/calendario ${nomeTeam(S.team || S.io.squadra_id)}`)}</div>` : ""}</div>`;
+  } else {
+    h = `<div class="cd"><div class="cdt"><b>${t}</b></div><span class="g">${et}</span>
+      ${v.partita && v.partita.calcolata ? `<div id="${id}-tab" style="margin-top:6px"></div><div id="${id}-par"></div>` : '<span class="g">Non gioca in questa giornata.</span>'}</div>`;
+  }
+  return h + (titoloLista === null ? "" : giornataApribile(v.numero, v.partite, v.stato === "calcolata" || v.stato === "convalidata", titoloLista));
+}
+function collegaVista(box, v, id) {
+  if (!box || !v) return;
+  collegaChip(box);
+  box.querySelectorAll(".vs [data-sq]").forEach((a) => a.onclick = () => apriSquadra(a.dataset.sq));
+  box.querySelectorAll("[data-apri-g]").forEach((a) => a.onclick = () => { GH.aperte[a.dataset.apriG] = !GH.aperte[a.dataset.apriG]; giornateHomeDisegna(); });
+  collegaGiornate(box);
+  if (v.partita && v.partita.calcolata) {
+    const st = GH.st[id] = GH.st[id] && GH.st[id].d && GH.st[id].d.numero === v.numero ? GH.st[id] : { lato: v.partita.mia, panca: false, d: null };
+    st.d = v.partita;
+    tabellonePartita($(`#${id}-tab`), v.partita);
+    vistaPartita($(`#${id}-par`), st);
+  }
+}
+function giornateHomeDisegna() {                         // aprire o chiudere una giornata: solo le liste, senza richiedere i dati
+  document.querySelectorAll("[data-lista-g]").forEach((l) => { l.hidden = !GH.aperte[l.dataset.listaG]; });
+  document.querySelectorAll("[data-apri-g]").forEach((a) => { a.querySelector(".frg").textContent = GH.aperte[a.dataset.apriG] ? "▴" : "▾"; });
+}
+function giornataApribile(n, partite, punti, titolo) {
+  const mio = S.team || S.io.squadra_id;
+  const righe = partite.map((x) => {
+    const mia = x.casa.id === mio || x.tras.id === mio;
+    const pt = punti && x.casa.punti != null ? `${virgola(x.casa.punti)} – ${virgola(x.tras.punti)}` : "vs";
+    const v = punti && x.vince ? (x.vince === "casa" ? x.casa : x.tras) : null;
+    return `<div class="riga" data-partita-g="${E(x.casa.id)}" data-num="${n}" data-titolo="${E(x.casa.nome)} – ${E(x.tras.nome)} · G${n}">
+      <span class="mini">${logo(x.casa.id, x.casa.nome, "logo s")}${mia ? `<b>${E(x.casa.nome)}</b>` : E(x.casa.nome)}</span>
+      <span class="n" style="text-align:center">${pt}${v ? `<br><span class="g" style="font-weight:400">${v.id === mio ? '<span class="ok">vinta</span>' : mia ? '<span class="ko">persa</span>' : "vince " + E(v.nome)}</span>` : ""}</span>
+      <span class="mini dx">${mia ? `<b>${E(x.tras.nome)}</b>` : E(x.tras.nome)}${logo(x.tras.id, x.tras.nome, "logo s")}</span></div>`; }).join("");
+  return `<div class="cd"><a class="cdt" data-apri-g="${n}" style="cursor:pointer"><b>${titolo || `📅 Giornata ${n}`}</b><span class="g">${partite.length} partite <span class="frg">${GH.aperte[n] ? "▴" : "▾"}</span></span></a>
+    <div data-lista-g="${n}" ${GH.aperte[n] ? "" : "hidden"} style="margin-top:6px">${righe}<span class="g">Tocca una partita per il dettaglio.</span></div></div>`;
+}
+function collegaGiornate(box) {
+  box.querySelectorAll("[data-partita-g]").forEach((a) => a.onclick = () => (puo("louca", "live.partita")
+    ? apriPartita(a.dataset.partitaG, a.dataset.titolo, a.dataset.num)
+    : lancia("louca", `/partita ${nomeTeam(a.dataset.partitaG)} G${a.dataset.num}`, a.dataset.titolo)));
 }
 
 // il live: la tua partita in grande, poi tutte, poi la notte NBA
@@ -93,11 +183,11 @@ async function liveHome(live) {
   const box = $("#live"); if (!box) return;
   if (!live) { try { live = await az("louca", "live.giornata", { team_id: S.io.squadra_id }); } catch (e) { return; } }
   if (!live || !live.in_corso) { box.innerHTML = ""; return; }
-  const mio = S.io.squadra_id, la = live.partite.find((p) => mio && (p.casa.id === mio || p.tras.id === mio));
+  const mio = S.team || S.io.squadra_id, la = live.partite.find((p) => mio && (p.casa.id === mio || p.tras.id === mio));
   const lato = (x) => `<div class="lt">${logo(x.id, x.nome)}<b class="lp-sq" data-sq="${x.id}">${E(x.nome)}</b><div class="pt">${E(x.punti)}</div>
     <span class="g">${x.finito ? "finito" : [x.campo && `${x.campo} in campo`, x.giocare && `${x.giocare} da giocare`, x.rigiocare && `${x.rigiocare} ancora`].filter(Boolean).join(" · ")}${x.media ? ` · ${x.media} a media` : ""}</span></div>`;
   let h = "";
-  if (la) h += `<div class="cd live"><div class="cdt"><b>🔴 Il tuo live · G${live.numero}</b><span class="g">agg. ${E(live.ora)}</span></div>
+  if (la) h += `<div class="cd live"><div class="cdt"><b>🔴 ${mio === S.io.squadra_id ? "Il tuo live" : `Il live di ${E(nomeTeam(mio))}`} · G${live.numero}</b><span class="g">agg. ${E(live.ora)}</span></div>
       <div class="vs">${lato(la.casa)}<div class="vsm">${la.avanti ? `<span class="${la.avanti === nomeTeam(mio) ? "ok" : "ko"}">${la.avanti === nomeTeam(mio) ? "avanti" : "dietro"}</span>` : ""}</div>${lato(la.tras)}</div>
       ${la.nota ? `<div class="wa" style="font-size:12px;margin-top:4px">${E(la.nota)}</div>` : ""}
       ${puo("louca", "live.partita") ? `<div id="lp"><p class="g" style="margin:8px 0 0">Chiedo il dettaglio delle notti…</p></div>`
@@ -122,7 +212,7 @@ async function liveHome(live) {
 const LP = { lato: null, panca: false, d: null };
 async function livePartita() {
   const box = $("#lp"); if (!box) return;
-  try { LP.d = await az("louca", "live.partita", { team_id: S.io.squadra_id }); } catch (e) { box.innerHTML = `<p class="g">${E(e.message)}</p>`; return; }
+  try { LP.d = await az("louca", "live.partita", { team_id: S.team || S.io.squadra_id }); } catch (e) { box.innerHTML = `<p class="g">${E(e.message)}</p>`; return; }
   LP.lato = LP.d.mia;                                  // di default la tua squadra (Luca 23/12)
   vistaPartita(box, LP);
 }
@@ -133,7 +223,7 @@ function disegnaLivePartita() { const b = $("#lp"); if (b) vistaPartita(b, LP); 
 // si apre da sotto. Tocco su un punteggio: /prestazione di quella notte; sul giocatore la sua scheda; sul nome della
 // squadra la squadra (in Squadra).
 function vistaPartita(box, st) {
-  const d = st.d; if (!box || !d || !d.in_corso) { if (box) box.innerHTML = '<p class="g">Questa partita non è in corso.</p>'; return; }
+  const d = st.d; if (!box || !d || !(d.in_corso || d.calcolata)) { if (box) box.innerHTML = '<p class="g">Questa partita non è in corso.</p>'; return; }
   const [casa, fuori] = d.squadre[0].lato === "casa" ? [d.squadre[0], d.squadre[1]] : [d.squadre[1], d.squadre[0]];
   if (!st.lato) st.lato = casa.id;
   const sq = d.squadre.find((x) => x.id === st.lato) || casa, n = d.notti.length;
@@ -175,11 +265,12 @@ function apriSquadra(id) {                              // il nome di una squadr
 // le altre partite dalla Home e da Giornata: nel foglio, allo stesso modo (di default la squadra in casa).
 // v9.4.19 (Luca 24/12): in cima il tabellone, come quello del tuo live, coi nomi delle squadre che aprono la squadra; il
 // bottone Simula sta fuori dal riquadro che si ridisegna (prima spariva cambiando squadra o aprendo la panchina)
-async function apriPartita(team, titolo) {
+async function apriPartita(team, titolo, numero) {        // v9.4.21: numero per una giornata non in corso (dalla Home)
   apriFoglio(titolo, `<div id="lp-tab"></div><div id="lp-sim"></div><div id="lp-f"><p class="g">Chiedo la partita al bot…</p></div>`);
   const st = { lato: null, panca: false, d: null };
-  try { st.d = await az("louca", "live.partita", { team_id: team }); } catch (e) { const b = $("#lp-f"); if (b) b.innerHTML = `<p class="g">${E(e.message)}</p>`; return; }
+  try { st.d = await az("louca", "live.partita", numero ? { team_id: team, numero: +numero } : { team_id: team }); } catch (e) { const b = $("#lp-f"); if (b) b.innerHTML = `<p class="g">${E(e.message)}</p>`; return; }
   const b = $("#lp-f"); if (!b) return;
+  if (numero && !st.d.calcolata) { b.innerHTML = '<p class="g">Il bot non ha questa partita.</p>'; return; }
   tabellonePartita($("#lp-tab"), st.d);
   vistaPartita(b, st);
   const sim = $("#lp-sim");
@@ -191,14 +282,16 @@ async function apriPartita(team, titolo) {
 
 // il tabellone di una partita (dati di live.partita): logo, nome che apre la squadra, punti, record; in mezzo chi è avanti
 function tabellonePartita(box, d) {
-  if (!box || !d || !d.in_corso) return;
+  if (!box || !d || !(d.in_corso || d.calcolata)) return;
   const [casa, fuori] = d.squadre[0].lato === "casa" ? [d.squadre[0], d.squadre[1]] : [d.squadre[1], d.squadre[0]];
   const lato = (x) => `<div class="lt">${logo(x.id, x.nome)}<b class="lp-sq" data-sq="${E(x.id)}">${E(x.nome)} ›</b>
     <div class="pt">${E(x.punti || x.totale || "0")}</div><span class="g">${x.supp ? `supp. ${E(x.supp)} · ` : ""}${E(x.record || "")}${x.bonus ? ` · bonus ${E(x.bonus)}` : ""}</span></div>`;
-  const avanti = casa.vince ? casa : fuori.vince ? fuori : null;
+  const avanti = /da giocare/i.test(d.stato || "") ? null : casa.vince ? casa : fuori.vince ? fuori : null;   // v9.4.22: da giocare niente «avanti»
   box.innerHTML = `<div class="cd live" style="margin:0"><div class="cdt"><b>${E(d.titolo || "")}</b><span class="g">${E(d.stato || "")}</span></div>
-    <div class="vs">${lato(casa)}<div class="vsm">${avanti ? `<span class="${avanti.id === S.io.squadra_id ? "ok" : ""}">avanti</span><br><span class="g">${E(avanti.nome)}</span>` : "vs"}</div>${lato(fuori)}</div></div>`;
+    <div class="vs">${lato(casa)}<div class="vsm">${avanti ? `<span class="${avanti.id === S.io.squadra_id ? "ok" : ""}">avanti</span><br><span class="g">${E(avanti.nome)}</span>` : "vs"}</div>${lato(fuori)}</div>
+    <div class="chips" style="margin-top:8px">${chipDiretto("🖼 Immagine /partita", "louca", `/partita ${casa.nome}${d.in_corso || !d.numero ? "" : ` G${d.numero}`}`)}</div></div>`;
   box.querySelectorAll("[data-sq]").forEach((a) => a.onclick = () => apriSquadra(a.dataset.sq));
+  collegaChip(box);                                              // v9.4.20: l'immagine di /partita, come nel resto del bot
 }
 
 // v9.4.0 (Luca 23/12: «vedere comodamente le partite degli altri, con il live intero»): ogni partita si tocca e si

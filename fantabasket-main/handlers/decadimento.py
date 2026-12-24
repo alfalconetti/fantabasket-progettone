@@ -165,8 +165,8 @@ async def cb_dec_motivo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
             f"🏀 Giocatore: <b>{nome}</b>\n"
             f"📋 Motivo: {motivo_label}\n"
             + (f"✂️ {riga_cam_thomas(gid)}\n" if motivo_key == "cam_thomas" else "") + "\n"
-            f"<i>Il contratto verrà annullato senza impatto sui tagli gratuiti. "
-            f"Lo slot roster verrà liberato.</i>"
+            "<i>Il contratto verrà annullato senza impatto sui tagli gratuiti. "
+            "Lo slot roster verrà liberato.</i>"
         )
         kb = InlineKeyboardMarkup([[
             InlineKeyboardButton("✅ Approva", callback_data=f"dec_approva:{team_id}:{gid}:{motivo_key}"),
@@ -365,7 +365,7 @@ async def cb_dec_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"🏁 Confermi il decadimento del contratto di <b>{nome}</b> ({team['nome']})?\n"
             f"Motivo: {MOTIVI.get(motivo, motivo)}\n"
             + (f"✂️ {riga_cam_thomas(gid)}\n" if motivo == "cam_thomas" else "") + "\n"
-            f"<i>Contratto annullato senza impatto sui tagli gratuiti, slot roster liberato.</i>",
+            "<i>Contratto annullato senza impatto sui tagli gratuiti, slot roster liberato.</i>",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([[
                 InlineKeyboardButton("✅ Conferma", callback_data=f"decadm:ok:{team_id}:{gid}:{motivo}"),

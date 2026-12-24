@@ -83,10 +83,59 @@ def schieramenti_attuali(stagione: str, n: int) -> dict[str, dict]:
     return out
 
 
+def _squadra_schierata(t: str, s: dict, gioc: dict, scad, avvisi: list) -> dict:
+    """Quintetto e panchina di una squadra per il calcolo, con gli avvisi per gli admin (posti vuoti, panchina non
+    mandata, ceduti, doppi, senza id ESPN)."""
+    q = [_riga(s["quintetto"].get(r), r, gioc, f"Q-{r}") for r in RUOLI]
+    b = [_riga(x.get("giocatore_id"), x.get("ruolo"), gioc, f"P{i}") for i, x in enumerate(s["panchina"] or [], 1)]
+    nome = config.nome(t)
+    vuoti = [x["posto"] for x in q if not x["gid"]]
+    if vuoti:
+        avvisi.append(f"{nome}: quintetto incompleto ({', '.join(vuoti)}): 0 in quei ruoli")
+    if s["panchina"] is None:
+        avvisi.append(f"{nome}: panchina non mandata, si gioca senza supplementari (penalità: decidono gli admin)")
+    # ceduti prima della scadenza (registro dei movimenti): il panchinario esce e gli altri scalano,
+    # il titolare resta (fa fede Yahoo: lo correggono gli admin) ma c'è l'avviso (Luca, 18/10)
+    ced_p = rosa.ceduti(db.q, t, [x["gid"] for x in b if x["gid"]], scad) if scad else set()
+    for x in b:
+        if x["gid"] in ced_p:
+            x["ceduto"] = True
+    if ced_p:
+        avvisi.append(f"{nome}: in panchina ma ceduto prima della scadenza: "
+                      f"{', '.join(x['nome'] for x in b if x.get('ceduto'))} (tolto dalla panchina, gli altri scalano; "
+                      "penalità: decidono gli admin)")
+    ced_q = rosa.ceduti(db.q, t, [x["gid"] for x in q if x["gid"]], scad) if scad else set()
+    if ced_q:
+        avvisi.append(f"{nome}: titolare non più in squadra alla scadenza: "
+                      f"{', '.join(x['nome'] for x in q if x['gid'] in ced_q)} (contato com'è: correggere da Yahoo "
+                      "con /quintetto_admin)")
+    doppi = [x["nome"] for x in b if x["gid"] and x["gid"] in {y["gid"] for y in q if y["gid"]}]
+    if doppi:
+        avvisi.append(f"{nome}: titolare e anche in panchina: {', '.join(doppi)} (in panchina quella posizione vale 0, gli altri non scalano)")
+    senza = [x["nome"] for x in q + b if x["gid"] and not x["atleta"]]
+    if senza:
+        avvisi.append(f"{nome}: senza id ESPN, contano 0: {', '.join(senza)} (/espn_abbina)")
+    return {"quintetto": q, "panchina": b}
+
+
+def _risultato(p: dict, g: dict, squadre: dict, punti: dict, bonus: float, avvisi: list) -> dict:
+    sc = calcolo.punteggio_squadra(g, squadre[p["casa"]]["quintetto"], squadre[p["casa"]]["panchina"], punti)
+    st = calcolo.punteggio_squadra(g, squadre[p["trasferta"]]["quintetto"], squadre[p["trasferta"]]["panchina"], punti)
+    for t, s in ((p["casa"], sc), (p["trasferta"], st)):
+        avvisi += [f"{config.nome(t)}: {a}" for a in s["avvisi"]]
+    es = calcolo.esito(sc, st, bonus)
+    sup = es["punti_supplementari"]
+    return {"casa": p["casa"], "trasferta": p["trasferta"], "sc": sc, "st": st, "esito": es,
+            "punti_casa": es["regolamentari"][0], "punti_trasferta": es["regolamentari"][1],
+            "supp_casa": sup[0] if sup else None, "supp_trasferta": sup[1] if sup else None,
+            "supplementari": es["supplementari"], "vince": es["vince"]}
+
+
 def calcola(stagione: str, n: int, g: dict | None = None, sch: dict | None = None, stagione_nba: str | None = None,
             partite: list | None = None) -> dict:
     """Con g, sch e stagione_nba (solo /dev_prova_calcolo): una giornata finta, sulle partite NBA di
-    altri giorni e con gli schieramenti indicati; le medie dalla stagione NBA di quei giorni."""
+    altri giorni e con gli schieramenti indicati; le medie dalla stagione NBA di quei giorni.
+    (v9.4.20: divisa in funzioni più piccole, stesso risultato.)"""
     stagione_nba = stagione_nba or stagione
     g = g or db.giornata(stagione, n)
     if not g:
@@ -102,53 +151,11 @@ def calcola(stagione: str, n: int, g: dict | None = None, sch: dict | None = Non
     squadre: dict[str, dict] = {}
     for p in partite:
         for t in (p["casa"], p["trasferta"]):
-            s = sch.get(t, {"quintetto": {}, "panchina": None})
-            q = [_riga(s["quintetto"].get(r), r, gioc, f"Q-{r}") for r in RUOLI]
-            b = [_riga(x.get("giocatore_id"), x.get("ruolo"), gioc, f"P{i}") for i, x in enumerate(s["panchina"] or [], 1)]
-            nome = config.nome(t)
-            vuoti = [x["posto"] for x in q if not x["gid"]]
-            if vuoti:
-                avvisi.append(f"{nome}: quintetto incompleto ({', '.join(vuoti)}): 0 in quei ruoli")
-            if s["panchina"] is None:
-                avvisi.append(f"{nome}: panchina non mandata, si gioca senza supplementari (penalità: decidono gli admin)")
-            # ceduti prima della scadenza (registro dei movimenti): il panchinario esce e gli altri scalano,
-            # il titolare resta (fa fede Yahoo: lo correggono gli admin) ma c'è l'avviso (Luca, 18/10)
-            scad = g.get("prima_partita")
-            ced_p = rosa.ceduti(db.q, t, [x["gid"] for x in b if x["gid"]], scad) if scad else set()
-            for x in b:
-                if x["gid"] in ced_p:
-                    x["ceduto"] = True
-            if ced_p:
-                avvisi.append(f"{nome}: in panchina ma ceduto prima della scadenza: "
-                              f"{', '.join(x['nome'] for x in b if x.get('ceduto'))} (tolto dalla panchina, gli altri scalano; "
-                              "penalità: decidono gli admin)")
-            ced_q = rosa.ceduti(db.q, t, [x["gid"] for x in q if x["gid"]], scad) if scad else set()
-            if ced_q:
-                avvisi.append(f"{nome}: titolare non più in squadra alla scadenza: "
-                              f"{', '.join(x['nome'] for x in q if x['gid'] in ced_q)} (contato com'è: correggere da Yahoo "
-                              "con /quintetto_admin)")
-            doppi = [x["nome"] for x in b if x["gid"] and x["gid"] in {y["gid"] for y in q if y["gid"]}]
-            if doppi:
-                avvisi.append(f"{nome}: titolare e anche in panchina: {', '.join(doppi)} (in panchina quella posizione vale 0, gli altri non scalano)")
-            senza = [x["nome"] for x in q + b if x["gid"] and not x["atleta"]]
-            if senza:
-                avvisi.append(f"{nome}: senza id ESPN, contano 0: {', '.join(senza)} (/espn_abbina)")
-            squadre[t] = {"quintetto": q, "panchina": b}
+            squadre[t] = _squadra_schierata(t, sch.get(t, {"quintetto": {}, "panchina": None}), gioc, g.get("prima_partita"), avvisi)
     atleti = [x["atleta"] for s in squadre.values() for x in s["quintetto"] + s["panchina"] if x["atleta"]]
     punti = calcolo.punteggio_giocatori(stagione_nba, g, atleti)
     bonus = regole.bonus_casa(playoff=(g.get("tipo") == "playoff"))
-    risultati = []
-    for p in partite:
-        sc = calcolo.punteggio_squadra(g, squadre[p["casa"]]["quintetto"], squadre[p["casa"]]["panchina"], punti)
-        st = calcolo.punteggio_squadra(g, squadre[p["trasferta"]]["quintetto"], squadre[p["trasferta"]]["panchina"], punti)
-        for t, s in ((p["casa"], sc), (p["trasferta"], st)):
-            avvisi += [f"{config.nome(t)}: {a}" for a in s["avvisi"]]
-        es = calcolo.esito(sc, st, bonus)
-        risultati.append({"casa": p["casa"], "trasferta": p["trasferta"], "sc": sc, "st": st, "esito": es,
-                          "punti_casa": es["regolamentari"][0], "punti_trasferta": es["regolamentari"][1],
-                          "supp_casa": es["punti_supplementari"][0] if es["punti_supplementari"] else None,
-                          "supp_trasferta": es["punti_supplementari"][1] if es["punti_supplementari"] else None,
-                          "supplementari": es["supplementari"], "vince": es["vince"]})
+    risultati = [_risultato(p, g, squadre, punti, bonus, avvisi) for p in partite]
     return {"stagione": stagione, "giornata": g, "bonus": bonus, "squadre": squadre, "punti": punti,
             "risultati": risultati, "avvisi": avvisi, "dettaglio": _dettaglio(stagione_nba, g, atleti)}
 
@@ -185,7 +192,6 @@ def differenze(stagione: str, n: int, ris: list[dict]) -> list[str] | None:
     """Rispetto ai risultati già convalidati della giornata (Luca, 26/10: un ricalcolo aveva cambiato una
     partita ai supplementari e nessuno l'aveva detto): una riga per ogni partita con punti, supplementari o
     vincitore diversi. None se la giornata non era convalidata (niente da confrontare)."""
-    import html
     vecchi = {r["casa"]: r for r in (db.q("SELECT * FROM lega_risultati WHERE stagione = %s AND giornata = %s "
                                           "AND convalidato IS NOT NULL", (stagione, n), many=True) or [])}
     if not vecchi:
@@ -385,151 +391,173 @@ def _col(i: int) -> str:
     return s
 
 
+class _Griglia:
+    """Le matrici del tab «Calcolo GN» costruite riga per riga (v9.4.20: prima tutto dentro griglia)."""
+
+    def __init__(self, c: dict):
+        self.c, self.det = c, c["dettaglio"]
+        self.giorni = self.det["giorni"]
+        nd = self.nd = len(self.giorni)
+        self.COL = ["Squadra", "Posto", "Ruolo", "Giocatore", "NBA"] + [f"Notte {d:%d/%m}" for d in self.giorni] + \
+                   ["Media stagione", "Squadra NBA a media?"] + [f"Status {d:%d/%m}" for d in self.giorni] + \
+                   ["Indisponibile?", "Punteggio", "Come", "In campo", "Ordine suppl.", "Note"]
+        self.W = len(self.COL)
+        self.iN0 = 5                       # prima notte
+        self.iMED, self.iAM = self.iN0 + nd, self.iN0 + nd + 1
+        self.iS0 = self.iAM + 1
+        self.iIND = self.iS0 + nd
+        self.iPUN, self.iCOME, self.iCAMPO, self.iORD = self.iIND + 1, self.iIND + 2, self.iIND + 3, self.iIND + 4
+        self.L = {k: _col(v) for k, v in dict(N0=self.iN0, NN=self.iN0 + nd - 1, MED=self.iMED, AM=self.iAM, IND=self.iIND,
+                                               PUN=self.iPUN, CAMPO=self.iCAMPO, ORD=self.iORD).items()}
+        self.righe, self.sf, self.tx, self.pe, self.fo = [], [], [], [], []
+
+    def nuova(self, valori=None, sfondo=SF_BIANCO, colore=NERO, peso="normal", formato=""):
+        v = list(valori or []) + [""] * (self.W - len(valori or []))
+        self.righe.append(v[:self.W])
+        self.sf.append([sfondo] * self.W)
+        self.tx.append([colore] * self.W)
+        self.pe.append([peso] * self.W)
+        self.fo.append([formato] * self.W)
+        return len(self.righe)                      # numero di riga (1 = prima)
+
+    def intestazione(self) -> tuple[str, str]:
+        """Titolo, parametri (bonus casa e scarto, in blu), testata dei risultati e delle colonne; restituisce le celle
+        di bonus e scarto per le formule."""
+        c, g = self.c, self.c["giornata"]
+        titolo = f"Calcolo giornata {g['numero']} · stagione {c['stagione']} · notti {g['dal']:%d/%m}–{g['al']:%d/%m}"
+        if c.get("provvisorio"):                   # giornata in corso (formazioni_foglio.scrivi_parziale)
+            self.nuova([f"{titolo} · PROVVISORIO: {c['provvisorio']}"], sfondo=SF_PROVVISORIO, peso="bold")
+        else:
+            self.nuova([titolo], peso="bold")
+        r_par = self.nuova(["Bonus casa", c["bonus"], "Scarto minimo", regole.scarto_minimo(),
+                            "Dati del bot in blu, formule in nero: il foglio rifà i conti del bot. Le correzioni si fanno dal bot "
+                            "(/set_valid_status, quintetto e panchina della giornata), poi Ricalcola: il tab si riscrive."])
+        for i in (1, 3):
+            self.sf[-1][i], self.tx[-1][i] = SF_PARAM, BLU
+        return f"$B${r_par}", f"$D${r_par}"
+
+    def giocatore(self, t: str, nome_t: str, x: dict, s: dict, tit_atleti: set, in_campo: set, ordine: dict) -> None:
+        """La riga di un giocatore: notti, media, status, e le formule di punteggio e «come»."""
+        c, det, L = self.c, self.det, self.L
+        fadd = s["fadd"]
+        esce = fadd["esce"]["atleta"] if fadd else None
+        entra = fadd["entra"]["atleta"] if fadd else None
+        a = x["atleta"]
+        p = c["punti"].get(a, {"fp": 0.0, "come": "zero", "nota": "senza id ESPN" if x["gid"] else "vuoto"})
+        doppio = x["posto"].startswith("P") and (a in tit_atleti or x.get("ceduto"))
+        if doppio:              # niente notti: ceduto (fuori, senza ordine, gli altri scalano) o anche titolare
+            # (vale 0 ma tiene la sua posizione nell'ordine dei supplementari, Luca 23/10)
+            p = {"fp": 0.0, "come": "zero", "squadra": p.get("squadra"),
+                 "nota": ("ceduto prima della scadenza: tolto dalla panchina, gli altri scalano" if x.get("ceduto")
+                          else "anche titolare: in panchina questa posizione vale 0, gli altri non scalano")}
+        # le due colonne che la formula del punteggio usa, come le ha usate il bot:
+        # a media = la sua squadra non ha giocato (media, o 0 perché indisponibile)
+        zero_indisp = p["come"] == "zero" and p.get("nota", "").startswith("indisponibile")
+        a_media = p["come"] == "media" or zero_indisp
+        indisp = zero_indisp or (a is not None and a == esce)
+        nota = p.get("nota", "")
+        if a and a == esce:
+            nota = f"FADD: esce ({fadd['motivo']}), entra {fadd['entra']['nome']}. " + nota
+        if a and a == entra:
+            nota = f"FADD: entra al posto di {fadd['esce']['nome']}. " + nota
+        riga_n = len(self.righe) + 1
+        notti = [det["notti"].get(a, {}).get(d, "") if a and not doppio else "" for d in self.giorni]
+        stati = [det["status"].get(a, {}).get(d, "—") if a else "—" for d in self.giorni]
+        rn = f"{L['N0']}{riga_n}:{L['NN']}{riga_n}"
+        punteggio = (f'=IF(COUNT({rn})>0,ROUND(AVERAGE({rn})*8,0)/8,'
+                     f'IF(AND({L["AM"]}{riga_n}="sì",{L["IND"]}{riga_n}="no"),{L["MED"]}{riga_n},0))')
+        come = (f'=IF(COUNT({rn})>0,"partite",IF(AND({L["AM"]}{riga_n}="sì",{L["IND"]}{riga_n}="no"),"media","0"))')
+        valori = [nome_t, x["posto"], x["ruolo"] or "", x["nome"], p.get("squadra") or ""] + notti + \
+                 [det["medie"].get(a, 0.0) if a else 0.0, "sì" if a_media else "no"] + stati + \
+                 ["sì" if indisp else "no", punteggio, come,
+                  "sì" if a in in_campo and a and not doppio else "no",
+                  ordine.get(a, "") if a and x["posto"].startswith("P") and not x.get("ceduto") else "", nota.strip()]
+        fondo = SF_FADD if (a and a in (esce, entra)) else (SF_PANCA if x["posto"].startswith("P") else SF_BIANCO)
+        self.nuova(valori, sfondo=fondo, colore=BLU)
+        for i in (self.iPUN, self.iCOME):
+            self.tx[-1][i] = NERO
+        self.pe[-1][self.iPUN] = "bold"
+        for i in list(range(self.iN0, self.iN0 + self.nd)) + [self.iMED, self.iPUN]:
+            self.fo[-1][i] = "0.00"
+
+    def squadra(self, t: str, s: dict) -> tuple[int, int]:
+        """Le righe dei giocatori di una squadra; restituisce prima e ultima riga."""
+        squadra = self.c["squadre"][t]
+        in_campo = {x.get("atleta") for x in s["titolari"]}
+        # l'ordine dei supplementari: solo per le righe della panchina (un titolare che è anche in
+        # panchina ha lo stesso atleta: la sua riga da titolare non deve prendere il numero)
+        ordine = {x.get("atleta"): i for i, x in enumerate(s["panchina"], 1) if x.get("atleta")}
+        prima = len(self.righe) + 1
+        tit_atleti = {y["atleta"] for y in squadra["quintetto"] if y["atleta"]}
+        for x in squadra["quintetto"] + squadra["panchina"]:
+            self.giocatore(t, config.nome(t), x, s, tit_atleti, in_campo, ordine)
+        return prima, len(self.righe)
+
+    def conti(self, casa: str, tr: str, blocchi: tuple, BON: str, SCA: str, NP: int) -> tuple[int, int, int, int]:
+        """Totali, regolamentari, supplementari panchinaro per panchinaro e risultato, tutto in formule."""
+        (c1, c2), (t1, t2) = blocchi
+        P, Q, O = self.L["PUN"], self.L["CAMPO"], self.L["ORD"]
+        self.nuova()
+        r_tot = self.nuova(["", "", "", "Totale in campo", casa, f'=SUMIFS({P}{c1}:{P}{c2},{Q}{c1}:{Q}{c2},"sì")', "", tr,
+                            f'=SUMIFS({P}{t1}:{P}{t2},{Q}{t1}:{Q}{t2},"sì")'], sfondo=SF_TOT, peso="bold", formato="0.00")
+        r_reg = self.nuova(["", "", "", "Regolamentari (bonus casa alla squadra di casa)", "", f"=F{r_tot}+{BON}", "", "",
+                            f"=I{r_tot}", "Scarto", f"=F{len(self.righe) + 1}-I{len(self.righe) + 1}"], sfondo=SF_TOT, peso="bold",
+                           formato="0.00")
+        self.nuova(["", "", "", "Supplementari: un panchinaro a testa alla volta, in ordine"], peso="bold")
+        self.nuova(["", "", "", "Suppl.", f"+ {casa}", f"Tot. {casa}", "", f"+ {tr}", f"Tot. {tr}", "Scarto", "Decide?"],
+                   peso="bold")
+        prima_s = len(self.righe) + 1
+        for k2 in range(1, NP + 1):
+            rr_ = len(self.righe) + 1
+            gia = f"ABS($K${r_reg})>={SCA}" if k2 == 1 else f'OR(ABS($K${r_reg})>={SCA},COUNTIF(K{prima_s}:K{rr_ - 1},"sì")>0)'
+            self.nuova(["", "", "", k2, f"=SUMIFS({P}{c1}:{P}{c2},{O}{c1}:{O}{c2},{k2})",
+                        (f"=F{r_reg}+E{rr_}" if k2 == 1 else f"=F{rr_ - 1}+E{rr_}"), "",
+                        f"=SUMIFS({P}{t1}:{P}{t2},{O}{t1}:{O}{t2},{k2})",
+                        (f"=I{r_reg}+H{rr_}" if k2 == 1 else f"=I{rr_ - 1}+H{rr_}"),
+                        f"=F{rr_}-I{rr_}", f'=IF({gia},"",IF(ABS(J{rr_})>={SCA},"sì",""))'], formato="0.00")
+        ultima_s = len(self.righe)
+        r_es = len(self.righe) + 1
+        self.nuova(["", "", "", "Risultato", "Vince",
+                    f'=IF(ABS(K{r_reg})>={SCA},IF(K{r_reg}>0,"{casa}","{tr}"),IFERROR(IF(INDEX(J{prima_s}:J{ultima_s},'
+                    f'MATCH("sì",K{prima_s}:K{ultima_s},0))>0,"{casa}","{tr}"),"{tr}"))', "", "Suppl.",
+                    f'=IF(ABS(K{r_reg})>={SCA},0,IFERROR(MATCH("sì",K{prima_s}:K{ultima_s},0),{NP}))',
+                    "pari anche dopo tutta la panchina: vince la squadra in trasferta"], sfondo=SF_TOT, peso="bold")
+        self.nuova()
+        return r_reg, r_es, prima_s, ultima_s
+
+    def riquadro(self, k: int, rr: int, casa: str, tr: str, r_reg: int, r_es: int, prima_s: int, ultima_s: int) -> None:
+        """La riga della partita nel riquadro dei risultati in cima."""
+        i_r = rr - 1
+        self.righe[i_r][:9] = [k, casa, f"=F{r_reg}", tr, f"=I{r_reg}", f"=I{r_es}",
+                               f'=IF(F{rr}=0,"",INDEX(F{prima_s}:F{ultima_s},F{rr})-C{rr})',
+                               f'=IF(F{rr}=0,"",INDEX(I{prima_s}:I{ultima_s},F{rr})-E{rr})', f"=F{r_es}"]
+        for i in (2, 4, 6, 7):
+            self.fo[i_r][i] = "0.00"
+        for i in (2, 4, 5, 6, 7, 8):
+            self.tx[i_r][i] = VERDE
+
+
 def griglia(c: dict) -> dict:
     """{righe, sfondi, testi, pesi, formati, congela}: matrici della stessa forma per il gas. Niente
-    righe né colonne bloccate (congela a 0: sblocca anche i tab scritti dalle versioni prima)."""
-    g = c["giornata"]
-    det = c["dettaglio"]
-    giorni = det["giorni"]
-    nd = len(giorni)
-    # colonne
-    COL = ["Squadra", "Posto", "Ruolo", "Giocatore", "NBA"] + [f"Notte {d:%d/%m}" for d in giorni] + \
-          ["Media stagione", "Squadra NBA a media?"] + [f"Status {d:%d/%m}" for d in giorni] + \
-          ["Indisponibile?", "Punteggio", "Come", "In campo", "Ordine suppl.", "Note"]
-    W = len(COL)
-    iN0 = 5                       # prima notte
-    iMED, iAM = iN0 + nd, iN0 + nd + 1
-    iS0 = iAM + 1
-    iIND = iS0 + nd
-    iPUN, iCOME, iCAMPO, iORD = iIND + 1, iIND + 2, iIND + 3, iIND + 4
-    L = {k: _col(v) for k, v in dict(N0=iN0, NN=iN0 + nd - 1, MED=iMED, AM=iAM, IND=iIND, PUN=iPUN, CAMPO=iCAMPO,
-                                      ORD=iORD).items()}
-    righe, sf, tx, pe, fo = [], [], [], [], []
-
-    def nuova(valori=None, sfondo=SF_BIANCO, colore=NERO, peso="normal", formato=""):
-        v = list(valori or []) + [""] * (W - len(valori or []))
-        righe.append(v[:W])
-        sf.append([sfondo] * W)
-        tx.append([colore] * W)
-        pe.append([peso] * W)
-        fo.append([formato] * W)
-        return len(righe)                      # numero di riga (1 = prima)
-
-    titolo = f"Calcolo giornata {g['numero']} · stagione {c['stagione']} · notti {g['dal']:%d/%m}–{g['al']:%d/%m}"
-    if c.get("provvisorio"):                   # giornata in corso (formazioni_foglio.scrivi_parziale)
-        nuova([f"{titolo} · PROVVISORIO: {c['provvisorio']}"], sfondo=SF_PROVVISORIO, peso="bold")
-    else:
-        nuova([titolo], peso="bold")
-    r_par = nuova(["Bonus casa", c["bonus"], "Scarto minimo", regole.scarto_minimo(),
-                   "Dati del bot in blu, formule in nero: il foglio rifà i conti del bot. Le correzioni si fanno dal bot "
-                   "(/set_valid_status, quintetto e panchina della giornata), poi Ricalcola: il tab si riscrive."])
-    for i in (1, 3):
-        sf[-1][i], tx[-1][i] = SF_PARAM, BLU
-    BON, SCA = f"$B${r_par}", f"$D${r_par}"
+    righe né colonne bloccate (congela a 0: sblocca anche i tab scritti dalle versioni prima).
+    (v9.4.20: costruita da _Griglia, stesso risultato.)"""
+    G = _Griglia(c)
+    BON, SCA = G.intestazione()
     NP = regole.giocatori_panchina()           # supplementari: uno per panchinaro
-    nuova()
-    np = len(c["risultati"])
-    nuova(["Partita", "Casa", "Punti casa", "Trasferta", "Punti trasferta", "Suppl.", "Punti suppl. casa",
-                   "Punti suppl. trasferta", "Vince"], sfondo=SF_TESTA, colore="#ffffff", peso="bold")
-    righe_ris = [nuova() for _ in range(np)]
-    nuova()
-    nuova(COL, sfondo=SF_TESTA, colore="#ffffff", peso="bold")
-    r_testa = len(righe)
+    G.nuova()
+    G.nuova(["Partita", "Casa", "Punti casa", "Trasferta", "Punti trasferta", "Suppl.", "Punti suppl. casa",
+             "Punti suppl. trasferta", "Vince"], sfondo=SF_TESTA, colore="#ffffff", peso="bold")
+    righe_ris = [G.nuova() for _ in range(len(c["risultati"]))]
+    G.nuova()
+    G.nuova(G.COL, sfondo=SF_TESTA, colore="#ffffff", peso="bold")
     for k, (r, rr) in enumerate(zip(c["risultati"], righe_ris), 1):
         casa, tr = config.nome(r["casa"]), config.nome(r["trasferta"])
-        nuova([f"Partita {k}: {casa} (casa) – {tr}"], sfondo=SF_PART, peso="bold")
-        blocchi = {}
-        for t, s in ((r["casa"], r["sc"]), (r["trasferta"], r["st"])):
-            nome_t = config.nome(t)
-            fadd = s["fadd"]
-            esce = fadd["esce"]["atleta"] if fadd else None
-            entra = fadd["entra"]["atleta"] if fadd else None
-            in_campo = {x.get("atleta") for x in s["titolari"]}
-            # l'ordine dei supplementari: solo per le righe della panchina (un titolare che è anche in
-            # panchina ha lo stesso atleta: la sua riga da titolare non deve prendere il numero)
-            ordine = {x.get("atleta"): i for i, x in enumerate(s["panchina"], 1) if x.get("atleta")}
-            prima = len(righe) + 1
-            tit_atleti = {y["atleta"] for y in c["squadre"][t]["quintetto"] if y["atleta"]}
-            for x in c["squadre"][t]["quintetto"] + c["squadre"][t]["panchina"]:
-                a = x["atleta"]
-                p = c["punti"].get(a, {"fp": 0.0, "come": "zero", "nota": "senza id ESPN" if x["gid"] else "vuoto"})
-                doppio = x["posto"].startswith("P") and (a in tit_atleti or x.get("ceduto"))
-                if doppio:              # niente notti: ceduto (fuori, senza ordine, gli altri scalano) o anche titolare
-                    # (vale 0 ma tiene la sua posizione nell'ordine dei supplementari, Luca 23/10)
-                    p = {"fp": 0.0, "come": "zero", "squadra": p.get("squadra"),
-                         "nota": ("ceduto prima della scadenza: tolto dalla panchina, gli altri scalano" if x.get("ceduto")
-                                  else "anche titolare: in panchina questa posizione vale 0, gli altri non scalano")}
-                # le due colonne che la formula del punteggio usa, come le ha usate il bot:
-                # a media = la sua squadra non ha giocato (media, o 0 perché indisponibile)
-                zero_indisp = p["come"] == "zero" and p.get("nota", "").startswith("indisponibile")
-                a_media = p["come"] == "media" or zero_indisp
-                indisp = zero_indisp or (a is not None and a == esce)
-                nota = p.get("nota", "")
-                if a and a == esce:
-                    nota = f"FADD: esce ({fadd['motivo']}), entra {fadd['entra']['nome']}. " + nota
-                if a and a == entra:
-                    nota = f"FADD: entra al posto di {fadd['esce']['nome']}. " + nota
-                riga_n = len(righe) + 1
-                notti = [det["notti"].get(a, {}).get(d, "") if a and not doppio else "" for d in giorni]
-                stati = [det["status"].get(a, {}).get(d, "—") if a else "—" for d in giorni]
-                nba = p.get("squadra") or ""
-                rn = f"{L['N0']}{riga_n}:{L['NN']}{riga_n}"
-                punteggio = (f'=IF(COUNT({rn})>0,ROUND(AVERAGE({rn})*8,0)/8,'
-                             f'IF(AND({L["AM"]}{riga_n}="sì",{L["IND"]}{riga_n}="no"),{L["MED"]}{riga_n},0))')
-                come = (f'=IF(COUNT({rn})>0,"partite",IF(AND({L["AM"]}{riga_n}="sì",{L["IND"]}{riga_n}="no"),"media","0"))')
-                valori = [nome_t, x["posto"], x["ruolo"] or "", x["nome"], nba] + notti + \
-                         [det["medie"].get(a, 0.0) if a else 0.0, "sì" if a_media else "no"] + stati + \
-                         ["sì" if indisp else "no", punteggio, come,
-                          "sì" if a in in_campo and a and not doppio else "no",
-                          ordine.get(a, "") if a and x["posto"].startswith("P") and not x.get("ceduto") else "", nota.strip()]
-                fondo = SF_FADD if (a and a in (esce, entra)) else (SF_PANCA if x["posto"].startswith("P") else SF_BIANCO)
-                nuova(valori, sfondo=fondo, colore=BLU)
-                for i in (iPUN, iCOME):
-                    tx[-1][i] = NERO
-                pe[-1][iPUN] = "bold"
-                for i in list(range(iN0, iN0 + nd)) + [iMED, iPUN]:
-                    fo[-1][i] = "0.00"
-            blocchi[t] = (prima, len(righe))
-        (c1, c2), (t1, t2) = blocchi[r["casa"]], blocchi[r["trasferta"]]
-        P, Q, O = L["PUN"], L["CAMPO"], L["ORD"]
-        nuova()
-        r_tot = nuova(["", "", "", "Totale in campo", casa, f'=SUMIFS({P}{c1}:{P}{c2},{Q}{c1}:{Q}{c2},"sì")', "", tr,
-                       f'=SUMIFS({P}{t1}:{P}{t2},{Q}{t1}:{Q}{t2},"sì")'], sfondo=SF_TOT, peso="bold", formato="0.00")
-        r_reg = nuova(["", "", "", "Regolamentari (bonus casa alla squadra di casa)", "", f"=F{r_tot}+{BON}", "", "",
-                       f"=I{r_tot}", "Scarto", f"=F{len(righe) + 1}-I{len(righe) + 1}"], sfondo=SF_TOT, peso="bold",
-                      formato="0.00")
-        nuova(["", "", "", "Supplementari: un panchinaro a testa alla volta, in ordine"], peso="bold")
-        nuova(["", "", "", "Suppl.", f"+ {casa}", f"Tot. {casa}", "", f"+ {tr}", f"Tot. {tr}", "Scarto", "Decide?"],
-              peso="bold")
-        prima_s = len(righe) + 1
-        for k2 in range(1, NP + 1):
-            rr_ = len(righe) + 1
-            gia = f"ABS($K${r_reg})>={SCA}" if k2 == 1 else f'OR(ABS($K${r_reg})>={SCA},COUNTIF(K{prima_s}:K{rr_ - 1},"sì")>0)'
-            nuova(["", "", "", k2, f"=SUMIFS({P}{c1}:{P}{c2},{O}{c1}:{O}{c2},{k2})",
-                   (f"=F{r_reg}+E{rr_}" if k2 == 1 else f"=F{rr_ - 1}+E{rr_}"), "",
-                   f"=SUMIFS({P}{t1}:{P}{t2},{O}{t1}:{O}{t2},{k2})",
-                   (f"=I{r_reg}+H{rr_}" if k2 == 1 else f"=I{rr_ - 1}+H{rr_}"),
-                   f"=F{rr_}-I{rr_}", f'=IF({gia},"",IF(ABS(J{rr_})>={SCA},"sì",""))'], formato="0.00")
-        ultima_s = len(righe)
-        r_es = len(righe) + 1
-        nuova(["", "", "", "Risultato", "Vince",
-               f'=IF(ABS(K{r_reg})>={SCA},IF(K{r_reg}>0,"{casa}","{tr}"),IFERROR(IF(INDEX(J{prima_s}:J{ultima_s},'
-               f'MATCH("sì",K{prima_s}:K{ultima_s},0))>0,"{casa}","{tr}"),"{tr}"))', "", "Suppl.",
-               f'=IF(ABS(K{r_reg})>={SCA},0,IFERROR(MATCH("sì",K{prima_s}:K{ultima_s},0),{NP}))',
-               "pari anche dopo tutta la panchina: vince la squadra in trasferta"], sfondo=SF_TOT, peso="bold")
-        nuova()
-        # riquadro dei risultati in cima
-        i_r = rr - 1
-        righe[i_r][:9] = [k, casa, f"=F{r_reg}", tr, f"=I{r_reg}", f"=I{r_es}",
-                          f'=IF(F{rr}=0,"",INDEX(F{prima_s}:F{ultima_s},F{rr})-C{rr})',
-                          f'=IF(F{rr}=0,"",INDEX(I{prima_s}:I{ultima_s},F{rr})-E{rr})', f"=F{r_es}"]
-        for i in (2, 4, 6, 7):
-            fo[i_r][i] = "0.00"
-        for i in (2, 4, 5, 6, 7, 8):
-            tx[i_r][i] = VERDE
-    return {"righe": righe, "sfondi": sf, "testi": tx, "pesi": pe, "formati": fo,
-            "congela": {"righe": 0, "colonne": 0}, "nome": nome_tab(g, c.get("stagione")),
-            "colonne": {"punteggio": iPUN}}
+        G.nuova([f"Partita {k}: {casa} (casa) – {tr}"], sfondo=SF_PART, peso="bold")
+        blocchi = (G.squadra(r["casa"], r["sc"]), G.squadra(r["trasferta"], r["st"]))
+        G.riquadro(k, rr, casa, tr, *G.conti(casa, tr, blocchi, BON, SCA, NP))
+    return {"righe": G.righe, "sfondi": G.sf, "testi": G.tx, "pesi": G.pe, "formati": G.fo,
+            "congela": {"righe": 0, "colonne": 0}, "nome": nome_tab(c["giornata"], c.get("stagione")),
+            "colonne": {"punteggio": G.iPUN}}
 
 
 def payload_foglio(gr: dict) -> dict:

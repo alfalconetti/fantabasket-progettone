@@ -198,6 +198,61 @@ def format_dt_short(s: str) -> str:
 
 # ── formattazione messaggio canale ────────────────────────────────────────────
 
+def _footer_chiusa(asta: dict, offerte: list, teams_map: dict, corrente: str) -> str:
+    is_rfa = asta["tipo"] == "RFA"
+    ore = 12 if is_rfa else 48
+    ultima = f"\n🕐 Ultima offerta: {format_dt(offerte[-1]['timestamp'])}" if offerte else ""
+    if asta["offerente_team_id"]:
+        team_nome = teams_map.get(asta["offerente_team_id"], asta["offerente_team_id"])
+        return (
+            f"{corrente}{ultima}\n\n"
+            f"🔒 <b>ASTA CHIUSA</b>\n"
+            f"⏳ <b>{team_nome}</b> ha {ore}h per scegliere gli anni del contratto\n"
+            f"<i>(dalla chiusura: {format_dt(asta['conclusa_at'])})</i>"
+        )
+    else:
+        prop_nome = teams_map.get(asta["squadra_proprietaria"], "") if asta["squadra_proprietaria"] else ""
+        return (
+            f"{corrente}\n\n"
+            f"🔒 <b>ASTA CHIUSA — nessuna offerta</b>\n"
+            f"⏳ {prop_nome} può firmare o lasciare andare il giocatore"
+        )
+
+
+def _footer_pareggio(asta: dict, teams_map: dict, corrente: str) -> str:
+    anni = int(asta["anni_offerti"]) if asta["anni_offerti"] else None
+    anni_label = str(anni) if anni else "?"
+    prop_nome = teams_map.get(asta["squadra_proprietaria"], "") if asta["squadra_proprietaria"] else ""
+    auto = ("\n⏰ <i>Tempo scaduto: il vincitore non ha scelto gli anni, minimi per fascia d'ufficio</i>"
+            if "anni_automatici" in asta.keys() and asta["anni_automatici"] else "")
+    return (
+        f"{corrente} × {anni_label} ann{'o' if anni == 1 else 'i'}{auto}\n\n"
+        f"⚖️ <b>IN ATTESA DI PAREGGIO</b>\n"
+        f"⏳ <b>{prop_nome}</b> ha 24h per decidere se pareggiare\n"
+        f"<i>(dalla chiusura: {format_dt(asta['conclusa_at'])})</i>"
+    )
+
+
+def _footer_conclusa(asta: dict, offerte: list, teams_map: dict) -> str:
+    """Chi ha firmato davvero (col pareggio il proprietario) e a quanto; aste vecchie: il vincitore."""
+    k = asta.keys()
+    # chi ha firmato davvero (col pareggio il proprietario) e a quanto; aste vecchie: il vincitore
+    chi_firma = (asta["team_firma"] if "team_firma" in k and asta["team_firma"] else asta["offerente_team_id"])
+    importo_f = (asta["importo_firma"] if "importo_firma" in k and asta["importo_firma"] else asta["offerta_corrente"])
+    team_firma = teams_map.get(chi_firma, chi_firma) if chi_firma else "?"
+    pareggio = (" (pareggio)" if asta["tipo"] == "RFA" and asta["offerente_team_id"] and chi_firma
+                and chi_firma == asta["squadra_proprietaria"] and chi_firma != asta["offerente_team_id"] else "")
+    anni_c = asta["anni_contratto"] if asta["anni_contratto"] else "?"
+    firmato = f"\n✍️ Firmato: {format_dt(asta['firmato_at'])}" if asta["firmato_at"] else ""
+    ultima = f"\n🕐 Ultima offerta: {format_dt(offerte[-1]['timestamp'])}" if offerte else ""
+    note = (asta["note_tempo"] or "").splitlines() if "note_tempo" in k else []
+    tempo = "".join(f"\n⏰ <i>Tempo scaduto: {x}</i>" for x in note)
+    return (
+        f"💰 <b>{importo_f}M × {anni_c} ann{'o' if anni_c == 1 else 'i'} — {team_firma}{pareggio}</b>"
+        f"{tempo}{ultima}{firmato}\n\n✅ <b>CONTRATTO FIRMATO</b>"
+    )
+
+
 def build_canale_message(asta: dict, offerte: list, teams_map: dict, aperta_da: str = None) -> str:
     tipo_label = "🔴 RFA" if asta["tipo"] == "RFA" else "🟢 FREE AGENCY"
 
@@ -230,64 +285,16 @@ def build_canale_message(asta: dict, offerte: list, teams_map: dict, aperta_da: 
 
     stato = asta["stato"]
     if stato == "APERTA":
-        ultima = ""
-        if offerte:
-            ultima = f"\n🕐 Ultima offerta: {format_dt_short(offerte[-1]['timestamp'])}"
+        ultima = f"\n🕐 Ultima offerta: {format_dt_short(offerte[-1]['timestamp'])}" if offerte else ""
         footer = f"{corrente}{ultima}\n⏰ Scade: {format_dt(asta['scade_at'])}"
-
     elif stato == "CHIUSA":
-        is_rfa = asta["tipo"] == "RFA"
-        ore = 12 if is_rfa else 48
-        ultima = f"\n🕐 Ultima offerta: {format_dt(offerte[-1]['timestamp'])}" if offerte else ""
-        if asta["offerente_team_id"]:
-            team_nome = teams_map.get(asta["offerente_team_id"], asta["offerente_team_id"])
-            footer = (
-                f"{corrente}{ultima}\n\n"
-                f"🔒 <b>ASTA CHIUSA</b>\n"
-                f"⏳ <b>{team_nome}</b> ha {ore}h per scegliere gli anni del contratto\n"
-                f"<i>(dalla chiusura: {format_dt(asta['conclusa_at'])})</i>"
-            )
-        else:
-            prop_nome = teams_map.get(asta["squadra_proprietaria"], "") if asta["squadra_proprietaria"] else ""
-            footer = (
-                f"{corrente}\n\n"
-                f"🔒 <b>ASTA CHIUSA — nessuna offerta</b>\n"
-                f"⏳ {prop_nome} può firmare o lasciare andare il giocatore"
-            )
-
+        footer = _footer_chiusa(asta, offerte, teams_map, corrente)
     elif stato == "PAREGGIO":
-        anni = int(asta["anni_offerti"]) if asta["anni_offerti"] else None
-        anni_label = str(anni) if anni else "?"
-        prop_nome = teams_map.get(asta["squadra_proprietaria"], "") if asta["squadra_proprietaria"] else ""
-        auto = ("\n⏰ <i>Tempo scaduto: il vincitore non ha scelto gli anni, minimi per fascia d'ufficio</i>"
-                if "anni_automatici" in asta.keys() and asta["anni_automatici"] else "")
-        footer = (
-            f"{corrente} × {anni_label} ann{'o' if anni == 1 else 'i'}{auto}\n\n"
-            f"⚖️ <b>IN ATTESA DI PAREGGIO</b>\n"
-            f"⏳ <b>{prop_nome}</b> ha 24h per decidere se pareggiare\n"
-            f"<i>(dalla chiusura: {format_dt(asta['conclusa_at'])})</i>"
-        )
-
+        footer = _footer_pareggio(asta, teams_map, corrente)
     elif stato == "ANNULLATA":
         footer = f"{corrente}\n\n❌ <b>ASTA ANNULLATA</b>"
-
     else:  # CONCLUSA
-        k = asta.keys()
-        # chi ha firmato davvero (col pareggio il proprietario) e a quanto; aste vecchie: il vincitore
-        chi_firma = (asta["team_firma"] if "team_firma" in k and asta["team_firma"] else asta["offerente_team_id"])
-        importo_f = (asta["importo_firma"] if "importo_firma" in k and asta["importo_firma"] else asta["offerta_corrente"])
-        team_firma = teams_map.get(chi_firma, chi_firma) if chi_firma else "?"
-        pareggio = (" (pareggio)" if asta["tipo"] == "RFA" and asta["offerente_team_id"] and chi_firma
-                    and chi_firma == asta["squadra_proprietaria"] and chi_firma != asta["offerente_team_id"] else "")
-        anni_c = asta["anni_contratto"] if asta["anni_contratto"] else "?"
-        firmato = f"\n✍️ Firmato: {format_dt(asta['firmato_at'])}" if asta["firmato_at"] else ""
-        ultima = f"\n🕐 Ultima offerta: {format_dt(offerte[-1]['timestamp'])}" if offerte else ""
-        note = (asta["note_tempo"] or "").splitlines() if "note_tempo" in k else []
-        tempo = "".join(f"\n⏰ <i>Tempo scaduto: {x}</i>" for x in note)
-        footer = (
-            f"💰 <b>{importo_f}M × {anni_c} ann{'o' if anni_c == 1 else 'i'} — {team_firma}{pareggio}</b>"
-            f"{tempo}{ultima}{firmato}\n\n✅ <b>CONTRATTO FIRMATO</b>"
-        )
+        footer = _footer_conclusa(asta, offerte, teams_map)
 
     sep = "━━━━━━━━━━━━━━━━━━"
     return f"{header}\n{sep}\n\n{storico}\n\n{sep}\n{footer}"

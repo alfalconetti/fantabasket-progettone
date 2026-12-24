@@ -116,18 +116,12 @@ def _lato_stagione(d: dict, npo: dict | None) -> dict:
             "best": p[bi]["fp"] if bi is not None else None, "bi": bi, "worst": p[wi]["fp"] if wi is not None else None, "wi": wi}
 
 
-def dati_stagione(gid_a: int, gid_b: int, stagione: str | None = None, periodo=None) -> dict | None:
-    """Il JSON per confronto.typ, modo «stagione» (v7.9.7, Luca 15/11: solo linee, come /rendimento sul viola). None
-    se uno dei due non ha partite."""
-    da, db_ = R.dati_stagione(gid_a, stagione, periodo, distr=False), R.dati_stagione(gid_b, stagione, periodo, distr=False)   # v7.20.2: col periodo
-    if not da or not db_:
-        return None
-    giorni = sorted({x["giorno"] for x in da["partite"] + db_["partite"]})
-    g0, g1 = date.fromisoformat(giorni[0]), date.fromisoformat(giorni[-1])
-    # v7.20.2 (Luca, 21/11): a cavallo di due stagioni l'estate non occupa spazio: ogni stagione è un tratto
-    # dell'asse (dalla prima all'ultima partita dei due), in mezzo una banda grigia «off-season» larga OFF dell'asse
+def _asse_tratti(partite: list) -> tuple[list, dict, float, list]:
+    """v7.20.2 (Luca, 21/11): a cavallo di due stagioni l'estate non occupa spazio: ogni stagione è un tratto
+    dell'asse (dalla prima all'ultima partita dei due), in mezzo una banda grigia «off-season» larga OFF dell'asse.
+    Restituisce (tratti, inizio di ogni tratto, quota per giorno, bande off-season)."""
     tratti = {}
-    for x in da["partite"] + db_["partite"]:
+    for x in partite:
         t = tratti.setdefault(x["stagione"], [x["giorno"], x["giorno"]])
         t[0], t[1] = min(t[0], x["giorno"]), max(t[1], x["giorno"])
     tratti = [(st_, date.fromisoformat(t[0]), date.fromisoformat(t[1])) for st_, t in sorted(tratti.items())]
@@ -141,7 +135,11 @@ def dati_stagione(gid_a: int, gid_b: int, stagione: str | None = None, periodo=N
     offseason = [{"x0": round(inizio[a_][0] + max((inizio[a_][2] - inizio[a_][1]).days, 1) * quota, 4),
                   "x1": round(inizio[b_][0], 4), "lbl": R_PER.stagione_txt(b_)}
                  for (a_, _1, _2), (b_, _3, _4) in zip(tratti, tratti[1:])]
+    return tratti, inizio, quota, offseason
 
+
+def _x_di(tratti: list, inizio: dict, quota: float):
+    """La posizione sull'asse (0–1) di un giorno."""
     def xf(g) -> float:
         g = g if isinstance(g, date) else date.fromisoformat(g)
         st_ = next((s_ for s_, t0, t1 in tratti if t0 <= g <= t1), None)
@@ -150,10 +148,10 @@ def dati_stagione(gid_a: int, gid_b: int, stagione: str | None = None, periodo=N
         x0_, t0, t1 = inizio[st_]
         g = min(max(g, t0), t1)
         return round(x0_ + (g - t0).days * quota, 4)
+    return xf
 
-    def punti(d):
-        return [{"x": xf(x["giorno"]), "fp": x["fp"], "post": x["tipo"] == "post", "mobile": x["mobile"], "st": x["stagione"]}
-                for x in d["partite"]]
+
+def _mesi_e_date(tratti: list, giorni: list, xf) -> tuple[list, list]:
     mesi, date_x = [], []
     for st_, t0, t1 in tratti:
         prima = None
@@ -170,25 +168,44 @@ def dati_stagione(gid_a: int, gid_b: int, stagione: str | None = None, periodo=N
                 if t0 < dd <= t1:
                     date_x.append({"x": xf(dd), "lbl": f"{gg}/{dd.month}"})
             m0 = (m0.replace(day=28) + __import__("datetime").timedelta(days=4)).replace(day=1)
-    vals = [x["fp"] for x in da["partite"] + db_["partite"] if x["fp"] is not None]
-    lo, hi, passo_y = R._asse(vals)
+    return mesi, date_x
+
+
+def _nostri_playoff_asse(tratti: list, xf) -> tuple[list, list]:
     npos, fanta_tutte = [], []
     for st_, t0, t1 in tratti:
         npo = R.nostri_playoff(st_)
         if npo and npo["al"] >= t0 and npo["dal"] <= t1:
             npos.append(npo)
             fanta_tutte.append({"x0": xf(max(npo["dal"], t0)), "x1": xf(min(npo["al"], t1)), "lbl": f"P1–P{npo['n']}"})
+    return npos, fanta_tutte
+
+
+def _minuti_medi(gid: int, d: dict):
+    r = L.q("""SELECT AVG(t.minuti)::float AS m FROM nba_tabellini t JOIN nba_partite p ON p.espn_id = t.partita
+               JOIN giocatori g ON g.espn_id = t.atleta
+               WHERE g.id = %s AND p.stagione = ANY(%s) AND p.tipo = ANY(%s) AND t.giocato
+                 AND NOT (t.fp = 0 AND t.minuti = 0) AND p.data_et BETWEEN %s AND %s""",
+            (gid, d["stagioni"], list(G.TIPI), d["partite"][0]["giorno"], d["partite"][-1]["giorno"]), one=True)
+    return (r or {}).get("m")
+
+
+def _testa_a_testa(da: dict, db_: dict) -> dict:
+    """v7.28.3 (Luca, 24/11): sera per sera, tra quelle in cui hanno giocato tutti e due, chi ha fatto di più."""
+    sa = {x["giorno"]: x["fp"] for x in da["partite"] if x["fp"] is not None}
+    sb = {x["giorno"]: x["fp"] for x in db_["partite"] if x["fp"] is not None}
+    insieme = sorted(set(sa) & set(sb))
+    va, vb = sum(sa[g] > sb[g] for g in insieme), sum(sb[g] > sa[g] for g in insieme)
+    pari = len(insieme) - va - vb
+    return {"t": "Testa a testa", "a": str(va) if insieme else "—", "b": str(vb) if insieme else "—",
+            "m": _meglio(va, vb) if insieme else "",
+            "s": (f"sere vinte · {len(insieme)} insieme" + (f", {pari} pari" if pari else "")) if insieme
+                 else "mai in campo la stessa sera"}
+
+
+def _riquadri_e_tabella(da: dict, db_: dict, a: dict, b: dict, npos: list, col_periodo: bool, mia, mib) -> tuple[list, list]:
     npo = npos[0] if len(npos) == 1 else None
-    a, b = _lato_stagione(da, npos), _lato_stagione(db_, npos)
-    fanta = fanta_tutte[0] if fanta_tutte else None
-    minuti = lambda gid, d: L.q("""SELECT AVG(t.minuti)::float AS m FROM nba_tabellini t JOIN nba_partite p ON p.espn_id = t.partita
-                                JOIN giocatori g ON g.espn_id = t.atleta
-                                WHERE g.id = %s AND p.stagione = ANY(%s) AND p.tipo = ANY(%s) AND t.giocato
-                                  AND NOT (t.fp = 0 AND t.minuti = 0) AND p.data_et BETWEEN %s AND %s""",
-                                (gid, d["stagioni"], list(G.TIPI), d["partite"][0]["giorno"], d["partite"][-1]["giorno"]), one=True)
-    mia, mib = (minuti(gid_a, da) or {}).get("m"), (minuti(gid_b, db_) or {}).get("m")
     freccia = lambda x: ("▲" if x["u5"] >= x["media"] else "▼") if x["u5"] is not None and x["media"] is not None else "–"
-    col_periodo = bool(periodo and (periodo.dal or periodo.al or periodo.ultime))
     riq = [{"t": "Nel periodo" if col_periodo else "Fantamedia", "a": _cifra(a["media"]), "b": _cifra(b["media"]), "m": _meglio(a["media"], b["media"]),
             "s": f"{_partite(len(a['reg']))} · {_partite(len(b['reg']))}"},
            {"t": "Ultime 5", "a": _cifra(a["u5"]), "b": _cifra(b["u5"]), "m": _meglio(a["u5"], b["u5"]),
@@ -205,39 +222,57 @@ def dati_stagione(gid_a: int, gid_b: int, stagione: str | None = None, periodo=N
         riq.append(peggiore)
     riq.insert(2, {"t": "Migliore", "a": _cifra(a["best"]), "b": _cifra(b["best"]), "m": _meglio(a["best"], b["best"]),
                    "s": f"{_quando(da, a['bi'])} · {_quando(db_, b['bi'])}"})
-    # v7.28.3 (Luca, 24/11): sera per sera, tra quelle in cui hanno giocato tutti e due, chi ha fatto di più
-    sa = {x["giorno"]: x["fp"] for x in da["partite"] if x["fp"] is not None}
-    sb = {x["giorno"]: x["fp"] for x in db_["partite"] if x["fp"] is not None}
-    insieme = sorted(set(sa) & set(sb))
-    va, vb = sum(sa[g] > sb[g] for g in insieme), sum(sb[g] > sa[g] for g in insieme)
-    pari = len(insieme) - va - vb
-    riq.append({"t": "Testa a testa", "a": str(va) if insieme else "—", "b": str(vb) if insieme else "—",
-                "m": _meglio(va, vb) if insieme else "",
-                "s": (f"sere vinte · {len(insieme)} insieme" + (f", {pari} pari" if pari else "")) if insieme
-                     else "mai in campo la stessa sera"})
+    riq.append(_testa_a_testa(da, db_))
     if a["post"] or b["post"]:
         pa, pb = _media(a["post"]), _media(b["post"])
         tab.append({"t": "Play-in e playoff NBA", "a": f"{_cifra(pa)} ({len(a['post'])})", "b": f"{_cifra(pb)} ({len(b['post'])})",
                     "m": _meglio(pa, pb)})
     tab.append({"t": "Minuti a partita", "a": f"{mia:.1f}".replace(".", ",") if mia else "—",
                 "b": f"{mib:.1f}".replace(".", ",") if mib else "—", "m": _meglio(mia, mib)})
+    return riq, tab
+
+
+def _titolo_periodo(titolo: str, periodo, da: dict, db_: dict) -> str:
+    """v7.20.2: il periodo com'è davvero nei dati."""
+    primo = R.primo_dato()
+    if periodo.ultime:
+        pochi = [(d_["nome"], d_["giocate"]) for d_ in (da, db_) if d_["giocate"] < periodo.ultime]
+        return titolo + f" · ultime {periodo.ultime} partite giocate di ognuno" + (
+            "".join(f" ({n_}: solo {k_} nei dati del bot)" for n_, k_ in pochi))
+    return titolo + " · " + R_PER.descrizione_vera(periodo, 0, primo)
+
+
+def dati_stagione(gid_a: int, gid_b: int, stagione: str | None = None, periodo=None) -> dict | None:
+    """Il JSON per confronto.typ, modo «stagione» (v7.9.7, Luca 15/11: solo linee, come /rendimento sul viola). None
+    se uno dei due non ha partite. (v9.4.20: divisa in funzioni più piccole, stesso risultato.)"""
+    da, db_ = R.dati_stagione(gid_a, stagione, periodo, distr=False), R.dati_stagione(gid_b, stagione, periodo, distr=False)   # v7.20.2: col periodo
+    if not da or not db_:
+        return None
+    tutte = da["partite"] + db_["partite"]
+    giorni = sorted({x["giorno"] for x in tutte})
+    tratti, inizio, quota, offseason = _asse_tratti(tutte)
+    xf = _x_di(tratti, inizio, quota)
+
+    def punti(d):
+        return [{"x": xf(x["giorno"]), "fp": x["fp"], "post": x["tipo"] == "post", "mobile": x["mobile"], "st": x["stagione"]}
+                for x in d["partite"]]
+    mesi, date_x = _mesi_e_date(tratti, giorni, xf)
+    lo, hi, passo_y = R._asse([x["fp"] for x in tutte if x["fp"] is not None])
+    npos, fanta_tutte = _nostri_playoff_asse(tratti, xf)
+    a, b = _lato_stagione(da, npos), _lato_stagione(db_, npos)
+    fanta = fanta_tutte[0] if fanta_tutte else None
+    col_periodo = bool(periodo and (periodo.dal or periodo.al or periodo.ultime))
+    riq, tab = _riquadri_e_tabella(da, db_, a, b, npos, col_periodo, _minuti_medi(gid_a, da), _minuti_medi(gid_b, db_))
     # play-in e playoff NBA: dove iniziano, in ogni stagione
     post_x = []
     for st_, _t0, _t1 in tratti:
-        xx = [xf(x["giorno"]) for x in da["partite"] + db_["partite"] if x["tipo"] == "post" and x["stagione"] == st_]
+        xx = [xf(x["giorno"]) for x in tutte if x["tipo"] == "post" and x["stagione"] == st_]
         if xx:
             post_x.append(min(xx))
     tieni = ("nome", "iniziali", "foto", "sotto", "contratto")
-    stagioni = [t[0] for t in tratti]
-    titolo = R_PER.stagioni_txt(stagioni).capitalize()
-    if col_periodo:                                       # v7.20.2: il periodo com'è davvero nei dati
-        primo = R.primo_dato()
-        if periodo.ultime:
-            pochi = [(d_["nome"], d_["giocate"]) for d_ in (da, db_) if d_["giocate"] < periodo.ultime]
-            titolo += f" · ultime {periodo.ultime} partite giocate di ognuno" + (
-                "".join(f" ({n_}: solo {k_} nei dati del bot)" for n_, k_ in pochi))
-        else:
-            titolo += " · " + R_PER.descrizione_vera(periodo, 0, primo)
+    titolo = R_PER.stagioni_txt([t[0] for t in tratti]).capitalize()
+    if col_periodo:
+        titolo = _titolo_periodo(titolo, periodo, da, db_)
     return {"modo": "stagione", "titolo": titolo, "offseason": offseason, "fanta_tutte": fanta_tutte,
             "post_inizi": post_x,
             "media_lbl": "media del periodo (regular season e play-in)" if col_periodo else "media della stagione (regular season e play-in, come /player)",

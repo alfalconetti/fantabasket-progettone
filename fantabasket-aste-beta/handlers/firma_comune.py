@@ -102,6 +102,82 @@ async def _concludi_rfa_senza_contratto(context, asta_id: int):
 
 # ── registrazione firma finale ────────────────────────────────────────────────
 
+def _sposta_cap(asta: dict, team_id: str, importo: int) -> None:
+    """FA: cap e slot a chi firma. RFA: il vecchio compenso torna libero al proprietario, poi cap e slot a chi firma
+    (il giocatore RFA non occupava slot)."""
+    if asta["tipo"] == "FA":
+        tm.scala_cap_slot(team_id, importo)
+        import utils as _utils
+        _utils.segna_giocatore_firmato(asta["giocatore"])
+        return
+    if asta["vecchio_compenso"]:
+        import pg_client as _pg
+        tm.libera_cap(asta["squadra_proprietaria"], asta["vecchio_compenso"],
+                      nome_giocatore=asta["giocatore"], giocatore_id=_pg.id_giocatore_asta(asta))
+    tm.scala_cap_slot(team_id, importo)
+
+
+async def _ruolo_firma(context, asta: dict, team_id: str, stagione, ruolo, nota_tempo):
+    """Ruolo (FA in regular season): scelto dal GM, imposto dalla regola dei 60 giorni, oppure estratto se il GM non
+    ha risposto in tempo. Restituisce (ruolo, riga per l'annuncio)."""
+    import pg_client
+    riga = ""
+    try:
+        from shared import ruoli_core as core
+        gid = pg_client.id_giocatore_asta(asta) or pg_client.trova_o_crea_giocatore(asta["giocatore"])
+        nota = ""
+        fisso = core.ruolo_riacquisto(pg_client.q, gid, team_id)
+        if fisso:
+            ruolo, nota = fisso, " (regola dei 60 giorni)"
+        elif ruolo is None:
+            ruolo = core.estrai_ruolo(pg_client.q, team_id, stagione, gid)
+            nota = ((" (⏰ estratto: tempo scaduto)" if nota_tempo else " (estratto)") if ruolo else "")
+        if ruolo:
+            core.registra_ruolo(pg_client.q, gid, team_id, ruolo, stagione, "post_firma")
+            return ruolo, f"\n🎽 Ruolo: <b>{ruolo}</b>{nota}"
+        riga = "\n🎽 Ruolo: da assegnare (posizioni eleggibili mancanti)"
+        await _notifica_admin_group(
+            context, f"⚠️ {asta['giocatore']} firmato da {team_id} senza ruolo: posizioni eleggibili "
+                     f"mancanti. Impostale con /set_posizioni_eleggibili e assegna il ruolo dal bot main.")
+        return ruolo, riga
+    except Exception as e:
+        await _log_warn(context, f"Registrazione ruolo firma {asta['giocatore']} fallita: {e}")
+        return None, riga
+
+
+def _azione_registro(asta: dict, pareggiato: bool, per_conto: bool) -> str:
+    if asta["tipo"] == "RFA" and pareggiato and not asta["offerente_team_id"]:
+        azione = "RFA rifirmato senza offerte"
+    elif asta["tipo"] == "RFA" and pareggiato:
+        azione = "RFA pareggiato"
+    elif asta["tipo"] == "RFA":
+        azione = "firma RFA (pareggio non esercitato)"
+    else:
+        azione = "firma dopo l'asta FA"
+    return azione + (" per conto della squadra" if per_conto else "")    # /firma_per_conto: un admin al posto del GM
+
+
+def _testo_annuncio(asta: dict, team: dict | None, team_id: str, importo: int, anni: int, pareggiato: bool,
+                    riga_ruolo: str, riga_tempo: str) -> str:
+    """L'annuncio della firma sul canale principale."""
+    team_nome = team["nome"] if team else team_id
+    gm_nome = team.get("gm_nome", "") if team else ""
+    soldi = f"💰 {importo}M × {anni} ann{'o' if anni == 1 else 'i'}"
+    firma_label = f"🖊️ {gm_nome} firma" if gm_nome else "🖊️ Firma"
+    if asta["tipo"] == "RFA" and pareggiato and not asta["offerente_team_id"]:
+        # Nessuna offerta: il proprietario rifirma (non è un pareggio)
+        return f"🖊️ <b>{team_nome} rifirma {asta['giocatore']}</b> (RFA senza offerte)\n{soldi}"
+    if asta["tipo"] == "RFA" and pareggiato:
+        return f"⚖️ <b>{team_nome} pareggia {asta['giocatore']}</b>\n{soldi}"
+    if asta["tipo"] == "RFA":
+        # Proprietario non ha pareggiato — firma il vincitore
+        team_prop = tm.get_team_by_id(asta["squadra_proprietaria"])
+        team_prop_nome = team_prop["nome"] if team_prop else "il proprietario"
+        return (f"❌ {team_prop_nome} non pareggia\n"
+                f"<b>{firma_label} {asta['giocatore']}</b> con <b>{team_nome}</b>\n{soldi}{riga_tempo}")
+    return f"<b>{firma_label} {asta['giocatore']}</b> con <b>{team_nome}</b>\n{soldi}{riga_ruolo}{riga_tempo}"
+
+
 async def _registra_firma_finale(
     context, asta_id: int, anni: int, team_id: str,
     query=None, importo_override: int = None, pareggiato: bool = False,
@@ -117,6 +193,7 @@ async def _registra_firma_finale(
 
     Quando qualcosa è stato deciso d'ufficio perché è scaduto il tempo (anni di penale, anni
     minimi RFA, pareggio non deciso, ruolo estratto), l'annuncio sul canale lo dice: ⏰ Tempo scaduto.
+    (v9.4.20: divisa in funzioni più piccole, stesso comportamento.)
     """
     asta = db.get_asta(asta_id)
     if not asta:
@@ -125,19 +202,7 @@ async def _registra_firma_finale(
     importo = importo_override if importo_override is not None else asta["offerta_corrente"]
     now     = datetime.now(timezone.utc).isoformat()
     stagione = utils.load_globals().get("stagione_corrente", "2025")
-
-    if asta["tipo"] == "FA":
-        tm.scala_cap_slot(team_id, importo)
-        import utils as _utils
-        _utils.segna_giocatore_firmato(asta["giocatore"])
-    else:
-        # RFA: libera sempre il vecchio compenso dal proprietario
-        if asta["vecchio_compenso"]:
-            import pg_client as _pg
-            tm.libera_cap(asta["squadra_proprietaria"], asta["vecchio_compenso"],
-                          nome_giocatore=asta["giocatore"], giocatore_id=_pg.id_giocatore_asta(asta))
-        # scala cap e slot a chi firma (il giocatore RFA non occupava slot)
-        tm.scala_cap_slot(team_id, importo)
+    _sposta_cap(asta, team_id, importo)
 
     # Scrivi firma su PostgreSQL
     import pg_client
@@ -145,32 +210,9 @@ async def _registra_firma_finale(
                                      giocatore_id=pg_client.id_giocatore_asta(asta))
     if not ok_pg:
         logger.warning("Firma PG fallita per %s — verificare manualmente.", asta["giocatore"])
-
-    # Ruolo (FA in regular season): scelto dal GM, imposto dalla regola dei 60 giorni,
-    # oppure estratto se il GM non ha risposto in tempo
     riga_ruolo = ""
     if ok_pg and _ruoli_attivi(asta):
-        try:
-            from shared import ruoli_core as core
-            gid = pg_client.id_giocatore_asta(asta) or pg_client.trova_o_crea_giocatore(asta["giocatore"])
-            nota = ""
-            fisso = core.ruolo_riacquisto(pg_client.q, gid, team_id)
-            if fisso:
-                ruolo, nota = fisso, " (regola dei 60 giorni)"
-            elif ruolo is None:
-                ruolo = core.estrai_ruolo(pg_client.q, team_id, stagione, gid)
-                nota = ((" (⏰ estratto: tempo scaduto)" if nota_tempo else " (estratto)") if ruolo else "")
-            if ruolo:
-                core.registra_ruolo(pg_client.q, gid, team_id, ruolo, stagione, "post_firma")
-                riga_ruolo = f"\n🎽 Ruolo: <b>{ruolo}</b>{nota}"
-            else:
-                riga_ruolo = "\n🎽 Ruolo: da assegnare (posizioni eleggibili mancanti)"
-                await _notifica_admin_group(
-                    context, f"⚠️ {asta['giocatore']} firmato da {team_id} senza ruolo: posizioni eleggibili "
-                             f"mancanti. Impostale con /set_posizioni_eleggibili e assegna il ruolo dal bot main.")
-        except Exception as e:
-            ruolo = None
-            await _log_warn(context, f"Registrazione ruolo firma {asta['giocatore']} fallita: {e}")
+        ruolo, riga_ruolo = await _ruolo_firma(context, asta, team_id, stagione, ruolo, nota_tempo)
 
     db.registra_contratto(
         asta_id=asta_id, giocatore=asta["giocatore"],
@@ -187,75 +229,31 @@ async def _registra_firma_finale(
                      note_tempo=scaduti)
     # registro: chi ha deciso (il GM che conferma) o il job (tempo scaduto, preimpostazioni)
     chi = user or (query.from_user if query is not None else None)
-    if asta["tipo"] == "RFA" and pareggiato and not asta["offerente_team_id"]:
-        azione = "RFA rifirmato senza offerte"
-    elif asta["tipo"] == "RFA" and pareggiato:
-        azione = "RFA pareggiato"
-    elif asta["tipo"] == "RFA":
-        azione = "firma RFA (pareggio non esercitato)"
-    else:
-        azione = "firma dopo l'asta FA"
-    if per_conto:                                   # /firma_per_conto: un admin al posto del GM
-        azione += " per conto della squadra"
     from registro import segna_asta
-    await segna_asta(context.bot, chi, ("admin" if per_conto else "gm") if chi else "sistema", azione, asta, team_id,
+    await segna_asta(context.bot, chi, ("admin" if per_conto else "gm") if chi else "sistema",
+                     _azione_registro(asta, pareggiato, per_conto), asta, team_id,
                      prima="asta", dopo=f"{importo}M × {anni}" + (f", {ruolo}" if ruolo else ""),
                      nota="; ".join(scaduti) or None)
 
     await _aggiorna_canale(context, asta_id)
-
-    team      = tm.get_team_by_id(team_id)
-    team_nome = team["nome"] if team else team_id
-    gm_nome   = team.get("gm_nome", "") if team else ""
+    team = tm.get_team_by_id(team_id)
 
     # Annuncio nel canale principale lega
     main_channel_id = utils.load_globals().get("main_channel_id")
     if main_channel_id:
         try:
-            if asta["tipo"] == "RFA" and pareggiato and not asta["offerente_team_id"]:
-                # Nessuna offerta: il proprietario rifirma (non è un pareggio)
-                testo_main = (
-                    f"🖊️ <b>{team_nome} rifirma {asta['giocatore']}</b> (RFA senza offerte)\n"
-                    f"💰 {importo}M × {anni} ann{'o' if anni==1 else 'i'}"
-                )
-            elif asta["tipo"] == "RFA" and pareggiato:
-                # Proprietario ha pareggiato
-                testo_main = (
-                    f"⚖️ <b>{team_nome} pareggia {asta['giocatore']}</b>\n"
-                    f"💰 {importo}M × {anni} ann{'o' if anni==1 else 'i'}"
-                )
-            elif asta["tipo"] == "RFA" and not pareggiato:
-                # Proprietario non ha pareggiato — firma il vincitore
-                team_prop = tm.get_team_by_id(asta["squadra_proprietaria"])
-                team_prop_nome = team_prop["nome"] if team_prop else "il proprietario"
-                firma_label = f"🖊️ {gm_nome} firma" if gm_nome else "🖊️ Firma"
-                testo_main = (
-                    f"❌ {team_prop_nome} non pareggia\n"
-                    f"<b>{firma_label} {asta['giocatore']}</b> con <b>{team_nome}</b>\n"
-                    f"💰 {importo}M × {anni} ann{'o' if anni==1 else 'i'}"
-                    f"{riga_tempo}"
-                )
-            else:
-                # FA normale
-                firma_label = f"🖊️ {gm_nome} firma" if gm_nome else "🖊️ Firma"
-                testo_main = (
-                    f"<b>{firma_label} {asta['giocatore']}</b> con <b>{team_nome}</b>\n"
-                    f"💰 {importo}M × {anni} ann{'o' if anni==1 else 'i'}"
-                    f"{riga_ruolo}{riga_tempo}"
-                )
             await context.bot.send_message(
                 chat_id=main_channel_id,
-                text=testo_main,
+                text=_testo_annuncio(asta, team, team_id, importo, anni, pareggiato, riga_ruolo, riga_tempo),
                 parse_mode="HTML",
             )
         except Exception as e:
             await _log_warn(context, f"Annuncio firma canale principale fallito: {e}")
 
     # notifica watcher della firma
-    team_nome_w = team["nome"] if team else team_id
     await _notifica_watchers(
         context, asta_id,
-        f"✅ <b>{asta['giocatore']}</b> firmato con <b>{team_nome_w}</b>\n"
+        f"✅ <b>{asta['giocatore']}</b> firmato con <b>{team['nome'] if team else team_id}</b>\n"
         f"💰 {importo}M × {anni} ann{'o' if anni==1 else 'i'}"
     )
 
@@ -264,7 +262,6 @@ async def _registra_firma_finale(
 
     # Segnala al bot main di risincronizzare i fogli Google
     try:
-        import pg_client
         pg_client.accoda_sync_gas(f"firma {asta['giocatore']} → {team_id}")
     except Exception as e:
         logger.warning("Accodamento sync GAS fallito: %s", e)

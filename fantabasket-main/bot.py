@@ -9,7 +9,7 @@ import traceback
 
 from telegram import Update
 from shared import rete_telegram  # v8.29.0: errori di connessione riprovati, tempi più larghi
-from telegram.ext import ApplicationBuilder, TypeHandler, CommandHandler, ContextTypes
+from telegram.ext import TypeHandler, CommandHandler, ContextTypes
 
 import database as db
 import settings
@@ -362,132 +362,33 @@ def _solo_privato_viste(handlers: list) -> list:
     return handlers
 
 
-def main():
-    db.init_db()
-    db.migrate_db()
-    from handlers import penalita as _pen
-    _pen.migra()
-    logger.info("DB inizializzato e migrato.")
-
-    token = _read_secret("BOT_TOKEN_FILE")
-    app   = rete_telegram.costruttore(token).post_stop(post_stop).post_init(post_init).post_shutdown(backup_shutdown).build()
-
-    # comandi admin e dev solo in privato e nel gruppo admin (Luca, 31/10): prima di tutto il resto
-    # solo per la lega (Luca, 31/10): GM, admin e dev in privato, solo i gruppi e i canali della lega
-    from shared import solo_lega
-    from handlers import accesso
-    solo_lega.installa(app, richiesta=accesso.richiedi)
-    from shared import solo_gruppo_admin
-    import comandi
-    solo_gruppo_admin.installa(app, comandi.comandi_pubblici(), lambda: settings.load_globals().get("admin_group_id"))
-
-    # /annulla globale — group=-1 per intercettare prima di qualsiasi ConversationHandler
-    app.add_handler(CommandHandler("annulla", cmd_annulla_globale), group=-1)
-    from shared import pagine as PG                       # v7.25.0: i «Quale?» a pagine e di chi ha cercato
-    for h, gr in PG.handlers():
-        app.add_handler(h, group=gr)
-    app.add_handler(CommandHandler("sync_sheets", cmd_sync_sheets))
-
+def _gruppi_handler() -> list:
+    """Le funzioni che danno gli handler dei moduli, nell'ordine in cui si registrano (conta: il primo che prende
+    un aggiornamento lo tiene). v9.4.20: prima un «for h in …: app.add_handler(h)» per modulo, dentro main."""
     from handlers.nav import get_handlers as nav_handlers   # ✖️ Chiudi, valido per tutti i menu (v6.1.0)
-    for h in nav_handlers():
-        app.add_handler(h)
-    for h in menu_handlers():
-        app.add_handler(h)
-    for h in trade_handlers():
-        app.add_handler(h)
-    for h in tagli_handlers():
-        app.add_handler(h)
     from handlers.annulla_azioni import get_handlers as annulla_handlers   # v7.20.2: annulla taglio, firme registrate
-    for h in annulla_handlers():
-        app.add_handler(h)
-    for h in rookie_handlers():
-        app.add_handler(h)
     from handlers.draft import get_handlers as draft_handlers   # v7.27.0: il draft
-    for h in draft_handlers():
-        app.add_handler(h)
     from handlers.lottery import get_handlers as lottery_handlers   # v7.27.1: sanzioni e lottery
-    for h in lottery_handlers():
-        app.add_handler(h)
-    for h in _solo_privato_viste(roster_handlers()):
-        app.add_handler(h)
-    for h in myteam_handlers():
-        app.add_handler(h)
-    for h in _solo_privato_viste(team_diff_handlers()):
-        app.add_handler(h)
-    for h in _solo_privato_viste(carriera_handlers()):
-        app.add_handler(h)
-    for h in _solo_privato_viste(trova_trade_handlers()):
-        app.add_handler(h)
-    for h in _solo_privato_viste(pick_handlers()):
-        app.add_handler(h)
     from handlers.watchlist import get_handlers as watch_handlers     # v7.8.0: la watchlist, solo in privato
-    for h in watch_handlers():
-        app.add_handler(h)
-    for h in lega_handlers():                 # /player, /status, /calendario: solo in privato (nei gruppi loucabot)
-        app.add_handler(h)
-    for h in admin_panel_handlers():
-        app.add_handler(h)
-    for h in dev_player_handlers():
-        app.add_handler(h)
-    for h in palette_handlers():
-        app.add_handler(h)
-    for h in dpe_handlers():
-        app.add_handler(h)
-    for h in decadimento_handlers():
-        app.add_handler(h)
-    for h in posizioni_handlers():
-        app.add_handler(h)
-    for h in ruoli_handlers():
-        app.add_handler(h)
-    for h in ruoli_rs_handlers():
-        app.add_handler(h)
-    for h in cambi_ruolo_handlers():
-        app.add_handler(h)
-    for h in _solo_privato_viste(penalita_handlers()):
-        app.add_handler(h)
-    for h in gruppo_audit_handlers():                 # v7.29.0
-        app.add_handler(h)
-    for h in report_ruoli_handlers():
-        app.add_handler(h)
-    for h in report_dati_handlers():
-        app.add_handler(h)
-    for h in registro_handlers():
-        app.add_handler(h)
-    for h in dieci_giorni_handlers():
-        app.add_handler(h)
-    for h in bref_handlers():
-        app.add_handler(h)
-    for h in nascite_handlers():
-        app.add_handler(h)
-    for h in spalmature_handlers():
-        app.add_handler(h)
-    for h in coerenza_handlers():
-        app.add_handler(h)
     from handlers.salute import get_handlers as salute_handlers          # v7.43.0
-    for h in salute_handlers():
-        app.add_handler(h)
-    for h in stagione_handlers():
-        app.add_handler(h)
-    for h in rinnovi_handlers():
-        app.add_handler(h)
+    return [nav_handlers, menu_handlers, trade_handlers, tagli_handlers, annulla_handlers, rookie_handlers, draft_handlers,
+            lottery_handlers, lambda: _solo_privato_viste(roster_handlers()), myteam_handlers, lambda: _solo_privato_viste(team_diff_handlers()),
+            lambda: _solo_privato_viste(carriera_handlers()), lambda: _solo_privato_viste(trova_trade_handlers()), lambda: _solo_privato_viste(pick_handlers()),
+            watch_handlers,
+            lega_handlers,                 # /player, /status, /calendario: solo in privato (nei gruppi loucabot)
+            admin_panel_handlers, dev_player_handlers, palette_handlers, dpe_handlers, decadimento_handlers,
+            posizioni_handlers, ruoli_handlers, ruoli_rs_handlers, cambi_ruolo_handlers, lambda: _solo_privato_viste(penalita_handlers()),
+            gruppo_audit_handlers,         # v7.29.0
+            report_ruoli_handlers, report_dati_handlers, registro_handlers, dieci_giorni_handlers, bref_handlers,
+            nascite_handlers, spalmature_handlers, coerenza_handlers, salute_handlers, stagione_handlers, rinnovi_handlers,
+            dev_handlers,
+            ospiti_handlers,               # v8.8.0
+            amministratori_handlers,       # v8.9.0
+            genealogia_handlers]           # v8.11.0
 
-    for h in dev_handlers():
-        app.add_handler(h)
-    for h in ospiti_handlers():                  # v8.8.0
-        app.add_handler(h)
-    for h in amministratori_handlers():          # v8.9.0
-        app.add_handler(h)
-    for h in genealogia_handlers():              # v8.11.0
-        app.add_handler(h)
 
-    app.add_handler(CommandHandler("backup", cmd_backup))
-    app.add_handler(CommandHandler("reboot", cmd_reboot))
-    # /settings e «⚙️ Impostazioni» del pannello admin: in fondo, così il suo «scrivi il valore» non
-    # prende mai il testo destinato a un'altra conversazione in corso
-    for h in impostazioni_handlers():
-        app.add_handler(h)
-    app.add_error_handler(error_handler)
-
+def _pianifica_job(app, token: str) -> None:
+    """I job periodici e giornalieri (v9.4.20: prima dentro main, stesso ordine)."""
     # Healthcheck ogni 5 minuti (solo se configurato)
     if os.environ.get("HEALTHCHECK_URL"):
         app.job_queue.run_repeating(_ping_healthcheck, interval=300, first=30)
@@ -570,6 +471,47 @@ def main():
     giorn("scadenza_diritti", _ora("scadenza_diritti"), check_scadenza_diritti)
     from datetime import timedelta as _td
     app.job_queue.run_repeating(SENTINELLA.job, interval=_td(minutes=5), first=300)   # v7.49.0: Telegram giù col bot acceso
+
+
+def main():
+    db.init_db()
+    db.migrate_db()
+    from handlers import penalita as _pen
+    _pen.migra()
+    logger.info("DB inizializzato e migrato.")
+
+    token = _read_secret("BOT_TOKEN_FILE")
+    app   = rete_telegram.costruttore(token).post_stop(post_stop).post_init(post_init).post_shutdown(backup_shutdown).build()
+
+    # comandi admin e dev solo in privato e nel gruppo admin (Luca, 31/10): prima di tutto il resto
+    # solo per la lega (Luca, 31/10): GM, admin e dev in privato, solo i gruppi e i canali della lega
+    from shared import solo_lega
+    from handlers import accesso
+    solo_lega.installa(app, richiesta=accesso.richiedi)
+    from shared import solo_gruppo_admin
+    import comandi
+    solo_gruppo_admin.installa(app, comandi.comandi_pubblici(), lambda: settings.load_globals().get("admin_group_id"))
+
+    # /annulla globale — group=-1 per intercettare prima di qualsiasi ConversationHandler
+    app.add_handler(CommandHandler("annulla", cmd_annulla_globale), group=-1)
+    from shared import pagine as PG                       # v7.25.0: i «Quale?» a pagine e di chi ha cercato
+    for h, gr in PG.handlers():
+        app.add_handler(h, group=gr)
+    app.add_handler(CommandHandler("sync_sheets", cmd_sync_sheets))
+
+    for gruppo in _gruppi_handler():
+        for h in gruppo():
+            app.add_handler(h)
+
+    app.add_handler(CommandHandler("backup", cmd_backup))
+    app.add_handler(CommandHandler("reboot", cmd_reboot))
+    # /settings e «⚙️ Impostazioni» del pannello admin: in fondo, così il suo «scrivi il valore» non
+    # prende mai il testo destinato a un'altra conversazione in corso
+    for h in impostazioni_handlers():
+        app.add_handler(h)
+    app.add_error_handler(error_handler)
+
+    _pianifica_job(app, token)
 
     app.add_handler(TypeHandler(Update, _guest_handler), group=99)
 

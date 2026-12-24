@@ -35,7 +35,7 @@ import tempfile
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as K, Update
+from telegram import Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes
 
 import database as db
@@ -129,51 +129,62 @@ def _ref(r: dict) -> str:
     return f" · {r['trade_ref']}" if r.get("trade_ref") else ""
 
 
+def _nome_squadra(t) -> str:
+    return (tm.get_team_by_id(t) or {}).get("nome", t) if t else "—"
+
+
+def _evento_diritti(r: dict, tipo: str, draft: str):
+    if tipo == "iniziale":
+        return ("draft", "Draft", r["team_id_a"], (draft or "diritti rookie") + " · diritti all'avvio del bot")
+    if tipo in ("traded", "trade"):
+        return ("trade", "Trade diritti", r["team_id_a"], f"diritti rookie da {_nome_squadra(r['team_id_da'])}" + _ref(r))
+    if tipo == "rookie_diritti_scaduti":
+        return ("scadenza", "Diritti scaduti", None, f"diritti di {_nome_squadra(r['team_id_da'])} scaduti senza firma")
+    return None
+
+
+def _evento_contratto(r: dict, tipo: str, nota: str, rookie: dict, draft: str):
+    """Un movimento di un contratto (avvio, firma, rookie, trade, taglio, scadenza, rinnovo, 10-day) come evento."""
+    nome = _nome_squadra
+    iniziale = tipo in ("signed", "firma", "iniziale") and "migrazione iniziale" in nota.lower() or tipo == "iniziale"
+    if iniziale and r.get("tipo_contratto") == "rookie" and rookie and str(rookie.get("anno_draft")) == str(DAL.year):
+        # rookie del draft di quest'anno già sotto contratto all'avvio: si parte dal draft (Luca, 23/10)
+        return ("draft", "Draft", r["team_id_a"], f"{draft} · {_contratto(r)}")
+    if iniziale:
+        return ("avvio", "All'avvio", r["team_id_a"], "in rosa quando è nato il bot" + (f" · {_contratto(r)}" if _contratto(r) else "")
+                + (f" (firmato nel {_stag(r['stagione_firma'])})" if r.get("stagione_firma") else ""))
+    if tipo in ("signed", "firma"):
+        asta = bool(re.search(r"\bast[ae]\b", nota.lower()))      # «Firma FA bot aste — …», «asta vinta»
+        return ("firma", "Firma FA" if asta else "Firma", r["team_id_a"], ("asta vinta: " if asta else "") + (_contratto(r) or "contratto"))
+    semplici = {
+        "rookie_firma": lambda: ("rookie", "Firma rookie", r["team_id_a"], (draft + " · " if draft else "") + (_contratto(r) or "contratto rookie")),
+        "traded": lambda: ("trade", "Trade", r["team_id_a"], f"da {nome(r['team_id_da'])}" + _ref(r)),
+        "cut": lambda: ("taglio", "Taglio", None, f"tagliato da {nome(r['team_id_da'])}"),
+        "decadimento": lambda: ("scadenza", "Decaduto", None, f"da {nome(r['team_id_da'])}"),
+        "expired": lambda: ("scadenza", "Contratto finito", None, f"da {nome(r['team_id_da'])}"),
+        "renewed": lambda: ("rinnovo", "Rinnovo", r["team_id_a"] or r["team_id_da"], _contratto(r) or "rinnovato"),
+        "10day_firma": lambda: ("10-day", "10-day", r["team_id_a"], "contratto di 10 giorni"),
+        "10day_scadenza": lambda: ("scadenza", "Fine 10-day", None, f"finito il 10-day con {nome(r['team_id_da'])}"),
+    }
+    sinonimi = {"trade": "traded", "taglio": "cut", "decaduto": "decadimento"}
+    f = semplici.get(sinonimi.get(tipo, tipo))
+    return f() if f else None
+
+
 def eventi_fanta(gid: int) -> list[dict]:
-    """[{quando, tipo, etichetta, titolo, dettaglio, sq (dopo l'evento: dict o None = free agent)}]."""
+    """[{quando, tipo, etichetta, titolo, dettaglio, sq (dopo l'evento: dict o None = free agent)}].
+    (v9.4.20: divisa in funzioni più piccole, stesso risultato.)"""
     mov = db.movimenti_carriera(gid, datetime.combine(DAL, datetime.min.time(), tzinfo=ROMA))
     # trade annullate: l'annullamento e la trade originale (stesso trade_id) spariscono insieme
     annullate = {r["trade_id"] for r in mov if r["trade_id"] and (r.get("note") or "").upper().startswith("ANNULLAMENTO")}
     rookie = db._q("SELECT * FROM rookie WHERE giocatore_id = %s ORDER BY id DESC LIMIT 1", (gid,), one=True) or {}
     draft = (f"Draft {rookie['anno_draft']}, {rookie['round']}° giro #{rookie['pick_numero']}" if rookie.get("anno_draft") else "")
-    nome = lambda t: (tm.get_team_by_id(t) or {}).get("nome", t) if t else "—"
     out = []
     for r in mov:
         if r["trade_id"] in annullate and r["tipo"] in ("traded", "trade"):
             continue
         tipo, nota = r["tipo"], (r.get("note") or "")
-        ev = None
-        if r["oggetto"] == "diritti":
-            if tipo == "iniziale":
-                ev = ("draft", "Draft", r["team_id_a"], (draft or "diritti rookie") + " · diritti all'avvio del bot")
-            elif tipo in ("traded", "trade"):
-                ev = ("trade", "Trade diritti", r["team_id_a"], f"diritti rookie da {nome(r['team_id_da'])}" + _ref(r))
-            elif tipo == "rookie_diritti_scaduti":
-                ev = ("scadenza", "Diritti scaduti", None, f"diritti di {nome(r['team_id_da'])} scaduti senza firma")
-        elif ((tipo in ("signed", "firma", "iniziale") and "migrazione iniziale" in nota.lower() or tipo == "iniziale")
-              and r.get("tipo_contratto") == "rookie" and rookie and str(rookie.get("anno_draft")) == str(DAL.year)):
-            # rookie del draft di quest'anno già sotto contratto all'avvio: si parte dal draft (Luca, 23/10)
-            ev = ("draft", "Draft", r["team_id_a"], f"{draft} · {_contratto(r)}")
-        elif tipo in ("signed", "firma", "iniziale") and "migrazione iniziale" in nota.lower() or tipo == "iniziale":
-            ev = ("avvio", "All'avvio", r["team_id_a"], "in rosa quando è nato il bot" + (f" · {_contratto(r)}" if _contratto(r) else "")
-                  + (f" (firmato nel {_stag(r['stagione_firma'])})" if r.get("stagione_firma") else ""))
-        elif tipo in ("signed", "firma"):
-            asta = bool(re.search(r"\bast[ae]\b", nota.lower()))      # «Firma FA bot aste — …», «asta vinta»
-            ev = ("firma", "Firma FA" if asta else "Firma", r["team_id_a"], ("asta vinta: " if asta else "") + (_contratto(r) or "contratto"))
-        elif tipo == "rookie_firma":
-            ev = ("rookie", "Firma rookie", r["team_id_a"], (draft + " · " if draft else "") + (_contratto(r) or "contratto rookie"))
-        elif tipo in ("traded", "trade"):
-            ev = ("trade", "Trade", r["team_id_a"], f"da {nome(r['team_id_da'])}" + _ref(r))
-        elif tipo in ("cut", "taglio"):
-            ev = ("taglio", "Taglio", None, f"tagliato da {nome(r['team_id_da'])}")
-        elif tipo in ("decadimento", "decaduto", "expired"):
-            ev = ("scadenza", "Decaduto" if tipo != "expired" else "Contratto finito", None, f"da {nome(r['team_id_da'])}")
-        elif tipo == "renewed":
-            ev = ("rinnovo", "Rinnovo", r["team_id_a"] or r["team_id_da"], _contratto(r) or "rinnovato")
-        elif tipo == "10day_firma":
-            ev = ("10-day", "10-day", r["team_id_a"], "contratto di 10 giorni")
-        elif tipo == "10day_scadenza":
-            ev = ("scadenza", "Fine 10-day", None, f"finito il 10-day con {nome(r['team_id_da'])}")
+        ev = _evento_diritti(r, tipo, draft) if r["oggetto"] == "diritti" else _evento_contratto(r, tipo, nota, rookie, draft)
         if ev:
             out.append({"quando": r["timestamp"], "tipo": ev[0], "etichetta": ev[1], "team": ev[2], "dettaglio": ev[3]})
     for d in db._q("SELECT * FROM dpe WHERE giocatore_id = %s AND timestamp >= %s ORDER BY timestamp", (gid, DAL), many=True) or []:

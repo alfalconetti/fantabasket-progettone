@@ -171,33 +171,98 @@ def badge(r: dict, stagione: list[dict], tutte: list[dict]) -> list[str]:
     return out[:3]                                       # non più di una riga
 
 
+def _notte(fp: float, giorno: date) -> dict:
+    """Quanti hanno fatto più fantapunti quella notte e quanti erano in campo (v7.41.0: in klra coi fantapunti del sistema)."""
+    if NU.attivo():
+        tutti_n = L.q("""SELECT t.* FROM nba_tabellini t JOIN nba_partite p ON p.espn_id = t.partita
+                         WHERE p.data_et = %s AND p.tipo = ANY(%s) AND t.giocato""", (giorno, list(TIPI)), many=True) or []
+        return {"sopra": sum(1 for x in tutti_n if NU.fp(x) > fp), "tutti": len(tutti_n)}
+    return L.q("""SELECT COUNT(*) FILTER (WHERE t.fp > %s) AS sopra, COUNT(*) AS tutti FROM nba_tabellini t
+                  JOIN nba_partite p ON p.espn_id = t.partita WHERE p.data_et = %s AND p.tipo = ANY(%s) AND t.giocato""",
+               (fp, giorno, list(TIPI)), one=True)
+
+
+def _riquadri_notte(r: dict, fp: float, st: list, pr: list, giorno: date) -> list[dict]:
+    """Fantapunti, posto nella notte, e (v7.31.1-2) lo scarto sulla media fino a quella notte e su quella della stagione."""
+    pos = 1 + sum(1 for x in st if NU.fp(x) > fp)
+    notte = _notte(fp, giorno)
+    media = sum(NU.fp(x) for x in st) / len(st) if st else fp
+    media_p = sum(NU.fp(x) for x in pr) / len(pr) if pr else None
+    pt = lambda k: f"{k} partit{'a' if k == 1 else 'e'}"
+    rq_prima = ({"t": "Sulla media fino a lì", "v": _segno(fp - media_p, 1), "s": f"media {_n(media_p)} in {pt(len(pr))}"}
+                if pr else {"t": "Sulla media fino a lì", "v": "—", "s": "la prima partita della stagione"})
+    rq_stag = {"t": "Sulla media stagione", "v": _segno(fp - media, 1), "s": f"media {_n(media)} in {pt(len(st))}"}
+    return [{"t": "Fantapunti", "v": _n(fp), "s": f"{pos}ª migliore della stagione" if len(st) > 1 else "la prima della stagione"},
+            {"t": "Della notte", "v": f"{notte['sopra'] + 1}°", "s": f"su {notte['tutti']} in campo"},
+            rq_prima, rq_stag]
+
+
+def _tabella_e_tiri(r: dict, st: list, pr: list) -> tuple[list, list, list]:
+    """Le statistiche della notte contro le medie fino a lì e della stagione; i tiri."""
+    def colonna(gg):
+        return {k: (sum(_val(x, k) for x in gg) / len(gg) if gg else None) for _, k in COLONNE}
+
+    def cella(k, m):
+        if m is None:
+            return {"m": "—", "d": "", "buono": True}
+        return {"m": _n(m, 1), "d": _segno(_val(r, k) - m, 1), "buono": (_val(r, k) - m) * (-1 if k in MENO_E_MEGLIO else 1) >= 0}
+
+    def pc(gg, m, a):
+        return _pct(sum(float(x[m] or 0) for x in gg), sum(float(x[a] or 0) for x in gg)) if gg else "—"
+    mp, ms = colonna(pr), colonna(st)
+    medie = [f"Fino a lì ({len(pr)})", f"Stagione ({len(st)})"]
+    tabella = [{"t": t, "v": str(int(_val(r, k))), "righe": [cella(k, mp[k]), cella(k, ms[k])]} for t, k in COLONNE]
+    tiri = [{"t": t, "v": f"{r[m]}/{r[a]}", "s": f"{_pct(r[m], r[a])} · fino a lì {pc(pr, m, a)} · stagione {pc(st, m, a)}"}
+            for t, m, a in (("Tiri dal campo", "fgm", "fga"), ("Da tre", "tpm", "tpa"), ("Liberi", "ftm", "fta"))]
+    return medie, tabella, tiri
+
+
+def _voci(r: dict, fp: float, pesi: dict) -> tuple[list, str]:
+    """Da dove vengono i fantapunti, voce per voce, e la riga se il totale non torna (sistema di klra, correzione a mano)."""
+    voci = [{"n": n, "q": int(r[k] or 0), "p": round(float(pesi.get(k, 0)) * float(r[k] or 0), 2)} for k, n in VOCI if pesi.get(k)]
+    voci = [v for v in voci if v["p"]]
+    voci.sort(key=lambda v: (v["p"] < 0, -abs(v["p"])))
+    m = max([abs(v["p"]) for v in voci] or [1])
+    out = [{**v, "w": abs(v["p"]) / m, "pt": ("+" if v["p"] > 0 else "−") + _n(abs(v["p"]))} for v in voci]
+    somma = round(sum(v["p"] for v in voci), 2)
+    correzione = ""
+    if abs(somma - fp) > 0.001:
+        correzione = (f"col sistema: {_n(somma)} dalle statistiche, {_n(fp)} con bonus e regole del sistema" if NU.attivo()
+                      else f"corretto a mano dagli admin: dal tabellino {_n(somma)}")
+    return out, correzione
+
+
+def _testa(g: dict, r: dict | None, p: dict, sq, giorno: date, foto_di, gid: int, motivo: str) -> dict:
+    """L'intestazione: nome, foto, partita, esito, titolare e minuti."""
+    casa = p.get("casa") == sq
+    avv = p.get("trasferta") if casa else p.get("casa")
+    pn, pa = (p.get("punti_casa"), p.get("punti_trasferta")) if casa else (p.get("punti_trasferta"), p.get("punti_casa"))
+    esito = f"{'V' if pn > pa else 'S'} {pn}–{pa}" if pn is not None and pa is not None else ""
+    giocato = bool(r and r["giocato"])
+    f = foto_di(gid) if foto_di else None
+    nomi = [x for x in (g["nome_common"] or "").split() if x]
+    return {"nome": g["nome_common"], "iniziali": "".join(x[0] for x in nomi[:2]).upper(),
+            "foto": os.path.abspath(f) if f and os.path.exists(f) else "",
+            "sq": sq or "", "contro": ("vs " if casa else "@ ") + (avv or "?"),
+            "data": f"{GIORNI[giorno.weekday()]} {giorno:%d/%m/%Y}",
+            "sotto": " · ".join(x for x in ((("Titolare" if r["titolare"] else "Dalla panchina") + f" · {r['minuti']} minuti") if giocato else "",
+                                            TIPO.get(p.get("tipo"), "")) if x),
+            "esito": esito, "vinta": bool(pn is not None and pa is not None and pn > pa),
+            "punteggio": f"{p.get('casa')} {p.get('punti_casa')} · {p.get('trasferta')} {p.get('punti_trasferta')}" if esito else "",
+            "giocato": giocato, "motivo": motivo, "badge": [], "riquadri": [], "tabella": [], "tiri": [], "voci": [], "totale": "",
+            "correzione": "", "prima": "", "dopo": ""}
+
+
 def dati(gid: int, r: dict | None, giorno: date, rr: list[dict], foto_di=None, motivo: str = "") -> dict:
-    """I dati di prestazione.typ per la notte `giorno`: `r` la riga di tabellino (None se non a referto)."""
+    """I dati di prestazione.typ per la notte `giorno`: `r` la riga di tabellino (None se non a referto).
+    (v9.4.20: divisa in funzioni più piccole, stesso risultato.)"""
     g = L.q("SELECT id, nome_common, espn_id FROM giocatori WHERE id = %s", (gid,), one=True)
     atleta = g["espn_id"]
     sq = r["squadra"] if r else squadra_al(atleta, rr, giorno)
     p = (L.q("SELECT * FROM nba_partite WHERE espn_id = %s", (r["partita"],), one=True) if r else partita_squadra(sq, giorno)) or {}
-    casa = p.get("casa") == sq
-    avv = p.get("trasferta") if casa else p.get("casa")
-    pn, pa = (p.get("punti_casa"), p.get("punti_trasferta")) if casa else (p.get("punti_trasferta"), p.get("punti_casa"))
-    esito = ""
-    if pn is not None and pa is not None:
-        esito = f"{'V' if pn > pa else 'S'} {pn}–{pa}"
-    giocato = bool(r and r["giocato"])
     stag = p.get("stagione")
     st = [x for x in giocate(rr) if x["stagione"] == stag]
-    f = foto_di(gid) if foto_di else None
-    nomi = [x for x in (g["nome_common"] or "").split() if x]
-    d = {"nome": g["nome_common"], "iniziali": "".join(x[0] for x in nomi[:2]).upper(),
-         "foto": os.path.abspath(f) if f and os.path.exists(f) else "",
-         "sq": sq or "", "contro": ("vs " if casa else "@ ") + (avv or "?"),
-         "data": f"{GIORNI[giorno.weekday()]} {giorno:%d/%m/%Y}",
-         "sotto": " · ".join(x for x in ((("Titolare" if r["titolare"] else "Dalla panchina") + f" · {r['minuti']} minuti") if giocato else "",
-                                         TIPO.get(p.get("tipo"), "")) if x),
-         "esito": esito, "vinta": bool(pn is not None and pa is not None and pn > pa),
-         "punteggio": f"{p.get('casa')} {p.get('punti_casa')} · {p.get('trasferta')} {p.get('punti_trasferta')}" if esito else "",
-         "giocato": giocato, "motivo": motivo, "badge": [], "riquadri": [], "tabella": [], "tiri": [], "voci": [], "totale": "",
-         "correzione": "", "prima": "", "dopo": ""}
+    d = _testa(g, r, p, sq, giorno, foto_di, gid, motivo)
     fa = fanta(gid, giorno, p.get("inizio"))
     # v7.31.2 (Luca, 26/11): la squadra del fantabasket in evidenza, in una fascia sua sotto i riquadri
     d["fanta"] = {"squadra": fa["squadra"] or "svincolato", "giornata": fa["giornata"], "ruolo": fa["ruolo"]}
@@ -206,58 +271,20 @@ def dati(gid: int, r: dict | None, giorno: date, rr: list[dict], foto_di=None, m
         d["prima"] = f"Prima: {_breve(prima['data_et'])} {_contro(prima)} · {_n(NU.fp(prima))} fp"
     if dopo:
         d["dopo"] = f"Dopo: {_breve(dopo['data_et'])} {_contro(dopo)} · {_n(NU.fp(dopo))} fp"
-    if not giocato:
+    if not d["giocato"]:
         d["riquadri"] = [{"t": "Fantapunti", "v": "0", "s": motivo}]
         return d
     fp = NU.fp(r)
-    pos = 1 + sum(1 for x in st if NU.fp(x) > fp)
-    if NU.attivo():                                  # v7.41.0, klra: la notte coi fantapunti del sistema
-        tutti_n = L.q("""SELECT t.* FROM nba_tabellini t JOIN nba_partite p ON p.espn_id = t.partita
-                         WHERE p.data_et = %s AND p.tipo = ANY(%s) AND t.giocato""", (giorno, list(TIPI)), many=True) or []
-        notte = {"sopra": sum(1 for x in tutti_n if NU.fp(x) > fp), "tutti": len(tutti_n)}
-    else:
-        notte = L.q("""SELECT COUNT(*) FILTER (WHERE t.fp > %s) AS sopra, COUNT(*) AS tutti FROM nba_tabellini t
-                       JOIN nba_partite p ON p.espn_id = t.partita WHERE p.data_et = %s AND p.tipo = ANY(%s) AND t.giocato""",
-                    (fp, giorno, list(TIPI)), one=True)
-    media = sum(NU.fp(x) for x in st) / len(st) if st else fp
-    # v7.31.1 (Luca, 26/11): il confronto sia con la media di tutta la stagione sia con quella fino a quella notte
     pr = [x for x in st if x["inizio"] < r["inizio"]]
-    media_p = sum(NU.fp(x) for x in pr) / len(pr) if pr else None
-    # v7.31.2: due riquadri, la media fino a quella notte e quella di tutta la stagione
-    pt = lambda k: f"{k} partit{'a' if k == 1 else 'e'}"
-    rq_prima = ({"t": "Sulla media fino a lì", "v": _segno(fp - media_p, 1), "s": f"media {_n(media_p)} in {pt(len(pr))}"}
-                if pr else {"t": "Sulla media fino a lì", "v": "—", "s": "la prima partita della stagione"})
-    rq_stag = {"t": "Sulla media stagione", "v": _segno(fp - media, 1), "s": f"media {_n(media)} in {pt(len(st))}"}
-    d["riquadri"] = [
-        {"t": "Fantapunti", "v": _n(fp), "s": f"{pos}ª migliore della stagione" if len(st) > 1 else "la prima della stagione"},
-        {"t": "Della notte", "v": f"{notte['sopra'] + 1}°", "s": f"su {notte['tutti']} in campo"},
-        rq_prima, rq_stag]
+    d["riquadri"] = _riquadri_notte(r, fp, st, pr, giorno)
     d["badge"] = badge(r, st, giocate(rr))
-    def colonna(gg):
-        return {k: (sum(_val(x, k) for x in gg) / len(gg) if gg else None) for _, k in COLONNE}
-    def cella(k, m):
-        if m is None:
-            return {"m": "—", "d": "", "buono": True}
-        return {"m": _n(m, 1), "d": _segno(_val(r, k) - m, 1), "buono": (_val(r, k) - m) * (-1 if k in MENO_E_MEGLIO else 1) >= 0}
-    mp, ms = colonna(pr), colonna(st)
-    d["medie"] = [f"Fino a lì ({len(pr)})", f"Stagione ({len(st)})"]
-    d["tabella"] = [{"t": t, "v": str(int(_val(r, k))), "righe": [cella(k, mp[k]), cella(k, ms[k])]} for t, k in COLONNE]
-    def pc(gg, m, a):
-        return _pct(sum(float(x[m] or 0) for x in gg), sum(float(x[a] or 0) for x in gg)) if gg else "—"
-    d["tiri"] = [{"t": t, "v": f"{r[m]}/{r[a]}", "s": f"{_pct(r[m], r[a])} · fino a lì {pc(pr, m, a)} · stagione {pc(st, m, a)}"}
-                 for t, m, a in (("Tiri dal campo", "fgm", "fga"), ("Da tre", "tpm", "tpa"), ("Liberi", "ftm", "fta"))]
+    d["medie"], d["tabella"], d["tiri"] = _tabella_e_tiri(r, st, pr)
     pesi = NU.pesi()                                  # v7.41.0: in klra i pesi del sistema
     d["composizione"] = composizione(r, st, pesi)
-    voci = [{"n": n, "q": int(r[k] or 0), "p": round(float(pesi.get(k, 0)) * float(r[k] or 0), 2)} for k, n in VOCI if pesi.get(k)]
-    voci = [v for v in voci if v["p"]]
-    voci.sort(key=lambda v: (v["p"] < 0, -abs(v["p"])))
-    m = max([abs(v["p"]) for v in voci] or [1])
-    d["voci"] = [{**v, "w": abs(v["p"]) / m, "pt": ("+" if v["p"] > 0 else "−") + _n(abs(v["p"]))} for v in voci]
-    somma = round(sum(v["p"] for v in voci), 2)
+    d["voci"], correzione = _voci(r, fp, pesi)
     d["totale"] = _n(fp)
-    if abs(somma - fp) > 0.001:
-        d["correzione"] = (f"col sistema: {_n(somma)} dalle statistiche, {_n(fp)} con bonus e regole del sistema" if NU.attivo()
-                           else f"corretto a mano dagli admin: dal tabellino {_n(somma)}")
+    if correzione:
+        d["correzione"] = correzione
     return d
 
 

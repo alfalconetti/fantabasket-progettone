@@ -25,7 +25,6 @@ schema elenco → scheda con gli effetti → conferma, e tutto insieme in /admin
 - rinnovo rookie III-IV (`rrann:`): via il contratto nuovo, torna quello rookie di prima (x0), solo nella stagione.
 """
 import logging
-from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as K

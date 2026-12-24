@@ -20,7 +20,6 @@ import json
 import os
 from datetime import date, datetime, timezone
 
-from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as K
 
 from shared import giocatore as G
 from shared import lettura as L
@@ -323,23 +322,9 @@ def distribuzione(vals: list[float], media: float, atleta: str, stagione: str | 
             "testo": testo, "lega": lega, "ruolo": ruolo}
 
 
-def dati_stagione(gid: int, stagione: str | None = None, periodo=None, distr: bool = True) -> dict | None:
-    """Il JSON per rendimento.typ, la stagione partita per partita. Con `periodo` (shared.periodo.Periodo, v7.20.2) solo
-    le partite del periodo, anche a cavallo di due stagioni (una linea dove inizia la nuova), con accanto la fantamedia
-    della stagione principale (quella con più partite nel periodo, a parità la più recente)."""
-    from shared import periodo as PER
-    stagione = stagione or L.stagione()
-    g = L.q("SELECT nome_common, espn_id FROM giocatori WHERE id = %s", (gid,), one=True)
-    if not g or not g.get("espn_id"):
-        return None
-    col_periodo = bool(periodo and (periodo.dal or periodo.al or periodo.ultime))
-    if col_periodo:
-        tab = nel_periodo(partite_tutte(g["espn_id"]), periodo)
-    else:
-        tab = [{**r, "stagione": stagione} for r in partite(g["espn_id"], stagione)]
-    if not tab:
-        return None
-    mov = movimenti(gid)
+def _partite_stagione(tab: list, mov) -> tuple[list, list, list]:
+    """Una voce per partita (punti, squadra del fanta di quel giorno, medie progressiva e delle ultime 5), più i
+    fantapunti di regular season/play-in e di playoff NBA."""
     out, contano, reg, post = [], [], [], []
     for r in tab:
         conta = L.conta(r)
@@ -353,13 +338,16 @@ def dati_stagione(gid: int, stagione: str | None = None, periodo=None, distr: bo
                     "prog": round(sum(contano) / len(contano), 3) if fp is not None else None,
                     "mobile": round(sum(contano[-5:]) / 5, 3) if fp is not None and len(contano) >= 5 else None,
                     "data": r["data_et"], "avv": avv, "stagione": r["stagione"]})
-    n = len(out)
-    passo = max(1, round(n / 8))
+    passo = max(1, round(len(out) / 8))
     for i, p in enumerate(out):
         giorno = p.pop("data")
         p["giorno"] = giorno.isoformat()                 # per /confronto: le partite dei due giocatori allineate per data
         p["data_lbl"] = f"{giorno:%d/%m}" if i % passo == 0 else ""
-    # fasce: periodi consecutivi nella stessa squadra del fantabasket
+    return out, reg, post
+
+
+def _fasce(out: list) -> list[dict]:
+    """Periodi consecutivi nella stessa squadra del fantabasket, con la media e le partite di ognuno."""
     fasce = []
     for i, p in enumerate(out):
         if fasce and fasce[-1]["sq"] == p["sq"]:
@@ -370,6 +358,105 @@ def dati_stagione(gid: int, stagione: str | None = None, periodo=None, distr: bo
         v = [p["fp"] for p in out[f["da"]:f["a"] + 1] if p["fp"] is not None]
         f["media"] = _t(sum(v) / len(v)) if v else "—"
         f["g"] = len(v)
+    return fasce
+
+
+def _riquadri(out: list, giocate: list, media: float, ha_media: bool, sotto: list, bi, stagioni: list) -> list[dict]:
+    """I quattro riquadri della testata (v7.6.2): fantamedia, ultime 5, migliore, peggiore."""
+    ult = [out[i]["fp"] for i in giocate[-5:]]
+    u5 = sum(ult) / len(ult) if ult else 0.0
+    wi = min(giocate, key=lambda i: out[i]["fp"], default=None)
+    quando = lambda i: f"vs {out[i]['avv']} · {date.fromisoformat(out[i]['giorno']):%d/%m}" + (
+        f"/{out[i]['giorno'][2:4]}" if len(stagioni) > 1 else "")
+    sotto_fm = sotto[0] + (f" · {sotto[1]}" if len(sotto) > 2 else "")
+    return [{"t": "Fantamedia", "v": _t(media) if ha_media else "—", "s": sotto_fm},
+            {"t": "Ultime 5", "v": _t(u5) if ult else "—",
+             "s": ("▲ sopra la media" if u5 >= media else "▼ sotto la media") if ult else ""},
+            {"t": "Migliore", "v": _t(out[bi]["fp"]) if bi is not None else "—", "s": quando(bi) if bi is not None else ""},
+            {"t": "Peggiore", "v": _t(out[wi]["fp"]) if wi is not None else "—", "s": quando(wi) if wi is not None else ""}]
+
+
+def _sotto(tab: list, reg: list, post: list, out: list, bi) -> list[str]:
+    sotto = [f"{len(reg)} partite su {sum(1 for r in tab if r['tipo'] in G.TIPI)}"]
+    if post or any(r["tipo"] == 3 for r in tab):
+        sotto.append(f"playoff {_t(sum(post) / len(post)) if post else '—'} ({len(post)})")
+    if bi is not None:
+        sotto.append(f"migliore {_t(out[bi]['fp'])}")
+    return sotto
+
+
+def _nostri_playoff_nel_grafico(out: list, stagioni: list, riquadri: list) -> tuple[dict | None, list]:
+    """v7.9.7 (Luca, 15/11): i nostri playoff, fascia gialla e riquadro al posto del peggiore se ci ha giocato
+    (v7.20.2: una fascia per ogni stagione del periodo). Cambia `riquadri` sul posto."""
+    fanta_tutte, dentro_tutti, nn = [], [], []
+    for st_ in stagioni:
+        npo = nostri_playoff(st_)
+        if not npo:
+            continue
+        dentro = [i for i, p in enumerate(out) if npo["dal"].isoformat() <= p["giorno"] <= npo["al"].isoformat()]
+        if dentro:
+            fanta_tutte.append({"da": dentro[0], "a": dentro[-1], "n": npo["n"]})
+            dentro_tutti += dentro
+            nn.append(npo["n"])
+    v = [out[i]["fp"] for i in dentro_tutti if out[i]["fp"] is not None]
+    if v:
+        riquadri[3] = {"t": "Nei nostri playoff", "v": _t(sum(v) / len(v)),
+                       "s": (f"P1–P{nn[0]} · " if len(nn) == 1 else "") + _partite_txt(len(v))}
+    return (fanta_tutte[0] if fanta_tutte else None), fanta_tutte
+
+
+def _asse_x(out: list) -> tuple[list, list]:
+    """I mesi sull'asse e, v7.16.0 (Luca, 16/11), la data di una partita ogni 5, non attaccata all'inizio di un mese."""
+    mesi, prima = [], None
+    for i, p in enumerate(out):
+        m = p["giorno"][:7]
+        if m != prima:
+            mesi.append({"i": i, "lbl": MESI[int(m[5:7])]})
+            prima = m
+    date_x = [{"i": i, "lbl": f"{p['giorno'][8:10]}/{p['giorno'][5:7]}"} for i, p in enumerate(out)
+              if i % 5 == 2 and all(abs(i - m["i"]) > 1 for m in mesi)]
+    return mesi, date_x
+
+
+def _riquadro_periodo(tab: list, espn_id, n_p: int, media: float, ha_media: bool) -> dict:
+    """Col periodo il primo riquadro: la media nel periodo e quella della stagione principale."""
+    from shared import periodo as PER
+    princ = stagione_principale(tab)
+    rs = [NU.fp(r) for r in partite(espn_id, princ) if r["tipo"] in G.TIPI and L.conta(r)]
+    return {"t": "Nel periodo", "v": _t(media) if ha_media else "—",
+            "s": f"{_partite_txt(n_p)} · {PER.stagione_txt(princ)}: {_t(sum(rs) / len(rs)) if rs else '—'}"}
+
+
+def _distribuzione_grafico(distr: bool, col_periodo: bool, base: list, media: float, espn_id, out: list, stagione: str, tipi):
+    """v7.24.0: la distribuzione delle partite che fanno la media grande e il decile nella lega nello stesso tratto
+    (la stagione, o i giorni del periodo). /confronto non la disegna (distr=False): niente giro sulla lega."""
+    if not distr:
+        return None
+    if col_periodo:
+        return distribuzione(base, media, espn_id, dal=date.fromisoformat(out[0]["giorno"]),
+                             al=date.fromisoformat(out[-1]["giorno"]), tipi=tipi)
+    return distribuzione(base, media, espn_id, stagione=stagione, tipi=tipi)
+
+
+def dati_stagione(gid: int, stagione: str | None = None, periodo=None, distr: bool = True) -> dict | None:
+    """Il JSON per rendimento.typ, la stagione partita per partita. Con `periodo` (shared.periodo.Periodo, v7.20.2) solo
+    le partite del periodo, anche a cavallo di due stagioni (una linea dove inizia la nuova), con accanto la fantamedia
+    della stagione principale (quella con più partite nel periodo, a parità la più recente).
+    (v9.4.20: divisa in funzioni più piccole, stesso risultato.)"""
+    from shared import periodo as PER
+    stagione = stagione or L.stagione()
+    g = L.q("SELECT nome_common, espn_id FROM giocatori WHERE id = %s", (gid,), one=True)
+    if not g or not g.get("espn_id"):
+        return None
+    col_periodo = bool(periodo and (periodo.dal or periodo.al or periodo.ultime))
+    if col_periodo:
+        tab = nel_periodo(partite_tutte(g["espn_id"]), periodo)
+    else:
+        tab = [{**r, "stagione": stagione} for r in partite(g["espn_id"], stagione)]
+    if not tab:
+        return None
+    out, reg, post = _partite_stagione(tab, movimenti(gid))
+    fasce = _fasce(out)
     squadre = {s: _info_squadra(None if s == "_libero" else s) for s in {p["sq"] for p in out}}
     vals = [p["fp"] for p in out if p["fp"] is not None]
     lo, hi, passo_y = _asse(vals)
@@ -381,74 +468,24 @@ def dati_stagione(gid: int, stagione: str | None = None, periodo=None, distr: bo
                                                                           or out[i - 1]["stagione"] != p["stagione"])]
     i_post = post_inizi[0] if post_inizi else None
     media = sum(reg) / len(reg) if reg else (sum(vals) / len(vals) if vals else 0.0)
-    sotto = [f"{len(reg)} partite su {sum(1 for r in tab if r['tipo'] in G.TIPI)}"]
-    if post or any(r["tipo"] == 3 for r in tab):
-        sotto.append(f"playoff {_t(sum(post) / len(post)) if post else '—'} ({len(post)})")
-    if bi is not None:
-        sotto.append(f"migliore {_t(out[bi]['fp'])}")
-    # v7.6.2 (Luca, 11/11): i riquadri della testata, i mesi sull'asse, la media della stagione tratteggiata
+    ha_media = bool(reg or vals)
+    sotto = _sotto(tab, reg, post, out, bi)
     giocate = [i for i, p in enumerate(out) if p["fp"] is not None]
-    ult = [out[i]["fp"] for i in giocate[-5:]]
-    u5 = sum(ult) / len(ult) if ult else 0.0
-    wi = min(giocate, key=lambda i: out[i]["fp"], default=None)
-    quando = lambda i: f"vs {out[i]['avv']} · {date.fromisoformat(out[i]['giorno']):%d/%m}" + (
-        f"/{out[i]['giorno'][2:4]}" if len(stagioni) > 1 else "")
-    sotto_fm = sotto[0] + (f" · {sotto[1]}" if len(sotto) > 2 else "")
-    riquadri = [{"t": "Fantamedia", "v": _t(media) if reg or vals else "—", "s": sotto_fm},
-                {"t": "Ultime 5", "v": _t(u5) if ult else "—",
-                 "s": ("▲ sopra la media" if u5 >= media else "▼ sotto la media") if ult else ""},
-                {"t": "Migliore", "v": _t(out[bi]["fp"]) if bi is not None else "—", "s": quando(bi) if bi is not None else ""},
-                {"t": "Peggiore", "v": _t(out[wi]["fp"]) if wi is not None else "—", "s": quando(wi) if wi is not None else ""}]
+    riquadri = _riquadri(out, giocate, media, ha_media, sotto, bi, stagioni)
     titolo = PER.stagioni_txt(stagioni).capitalize()
     media_lbl = "media della stagione"
     if col_periodo:                                       # v7.20.2: col periodo, titolo che dice il vero
-        princ = stagione_principale(tab)
-        rs = [NU.fp(r) for r in partite(g["espn_id"], princ) if r["tipo"] in G.TIPI and L.conta(r)]
-        n_p = len(reg) if reg else len(vals)
-        riquadri[0] = {"t": "Nel periodo", "v": _t(media) if reg or vals else "—",
-                       "s": f"{_partite_txt(n_p)} · {PER.stagione_txt(princ)}: {_t(sum(rs) / len(rs)) if rs else '—'}"}
+        riquadri[0] = _riquadro_periodo(tab, g["espn_id"], len(reg) if reg else len(vals), media, ha_media)
         titolo += " · " + PER.descrizione_vera(periodo, len(giocate), primo_dato())
         media_lbl = "media del periodo"
-    # v7.9.7 (Luca, 15/11): i nostri playoff, fascia gialla e riquadro al posto del peggiore se ci ha giocato
-    # (v7.20.2: una fascia per ogni stagione del periodo)
-    fanta_tutte, dentro_tutti, nn = [], [], []
-    for st_ in stagioni:
-        npo = nostri_playoff(st_)
-        if not npo:
-            continue
-        dentro = [i for i, p in enumerate(out) if npo["dal"].isoformat() <= p["giorno"] <= npo["al"].isoformat()]
-        if dentro:
-            fanta_tutte.append({"da": dentro[0], "a": dentro[-1], "n": npo["n"]})
-            dentro_tutti += dentro
-            nn.append(npo["n"])
-    fanta = fanta_tutte[0] if fanta_tutte else None
-    v = [out[i]["fp"] for i in dentro_tutti if out[i]["fp"] is not None]
-    if v:
-        riquadri[3] = {"t": "Nei nostri playoff", "v": _t(sum(v) / len(v)),
-                       "s": (f"P1–P{nn[0]} · " if len(nn) == 1 else "") + _partite_txt(len(v))}
-    mesi, prima = [], None
-    for i, p in enumerate(out):
-        m = p["giorno"][:7]
-        if m != prima:
-            mesi.append({"i": i, "lbl": MESI[int(m[5:7])]})
-            prima = m
-    # v7.16.0 (Luca, 16/11): più riferimenti sull'asse: la data di una partita ogni 5, non attaccata all'inizio di un mese
-    date_x = [{"i": i, "lbl": f"{p['giorno'][8:10]}/{p['giorno'][5:7]}"} for i, p in enumerate(out)
-              if i % 5 == 2 and all(abs(i - m["i"]) > 1 for m in mesi)]
-    # v7.24.0: la distribuzione delle partite che fanno la media grande (regular season e play-in, o tutte se non ce
-    # ne sono), e il decile nella lega nello stesso tratto: la stagione, o i giorni del periodo
-    base = reg or vals
-    if not distr:                                        # /confronto non la disegna: niente giro sulla lega
-        distr = None
-    elif col_periodo:
-        distr = distribuzione(base, media, g["espn_id"], dal=date.fromisoformat(out[0]["giorno"]),
-                              al=date.fromisoformat(out[-1]["giorno"]), tipi=G.TIPI if reg else TIPI_TUTTE)
-    else:
-        distr = distribuzione(base, media, g["espn_id"], stagione=stagione, tipi=G.TIPI if reg else TIPI_TUTTE)
+    fanta, fanta_tutte = _nostri_playoff_nel_grafico(out, stagioni, riquadri)
+    mesi, date_x = _asse_x(out)
+    # la distribuzione: regular season e play-in, o tutte se non ce ne sono
+    distr = _distribuzione_grafico(distr, col_periodo, reg or vals, media, g["espn_id"], out, stagione, G.TIPI if reg else TIPI_TUTTE)
     return {"modo": "stagione", **_testata(gid, g["nome_common"], etichetta=True), "distr": distr,
             "riquadri": riquadri, "mesi": mesi, "date": date_x, "media_val": media, "giocate": len(giocate),
             "y_barre": max(40, int(-(-(max(vals, default=0) + 6) // 10) * 10)),
-            "titolo": titolo, "media_lbl": media_lbl, "media_big": _t(media) if reg or vals else "—",
+            "titolo": titolo, "media_lbl": media_lbl, "media_big": _t(media) if ha_media else "—",
             "media_sotto": " · ".join(sotto), "partite": out, "squadre": squadre, "fasce": fasce, "fanta": fanta,
             "fanta_tutte": fanta_tutte, "stagioni": stagioni, "stagioni_sep": sep, "post_inizi": post_inizi,
             "y_min": lo, "y_max": hi, "y_passo": passo_y, "post": i_post,

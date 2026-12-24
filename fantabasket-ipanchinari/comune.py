@@ -2,7 +2,7 @@
 from telegram import LinkPreviewOptions
 import html
 import logging
-from datetime import datetime, time as dtime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import config

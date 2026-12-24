@@ -103,11 +103,9 @@ def sinergia(con: list[float], senza: list[float]) -> float:
     return d * len(senza) / (len(senza) + RESTRINGI)
 
 
-def main():
-    s = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] != "-" else config.stagione()
-    serie, nomi = carica(s)
-    per = periodi_in_squadra(serie)
-    # storia per squadra: per ogni partita giocata da X, chi della squadra mancava (era in squadra e non ha giocato)
+def _prova_onesta(serie: list, per: dict) -> tuple[dict, list, list, int, int]:
+    """Storia per squadra (per ogni partita giocata da X, chi della squadra mancava: era in squadra e non ha giocato)
+    e, partita per partita, l'errore della previsione senza e con le sinergie viste solo nelle partite prima."""
     storia: dict = {}                                     # (x, sq) → [(fp, frozenset dei mancanti)]
     err_base, err_sin, n_usate, n_con_sinergia = [], [], 0, 0
     cum: dict = {}                                        # atleta → [somma fp, somma minuti, partite] fino a qui
@@ -120,9 +118,7 @@ def main():
                 base = pesata([f for f, _m in h])
                 tot = 0.0
                 for y in mancanti:                         # la sinergia con y, solo dalle partite prima
-                    con = [f for f, m in h if y not in m]
-                    senza = [f for f, m in h if y in m]
-                    tot += sinergia(con, senza)
+                    tot += sinergia([f for f, m in h if y not in m], [f for f, m in h if y in m])
                 tot = max(-TETTO, min(TETTO, tot))
                 err_base.append(fp - base)
                 err_sin.append(fp - base - tot)
@@ -132,32 +128,48 @@ def main():
             storia.setdefault((x, sq), []).append((fp, mancanti))
             c = cum.setdefault(x, [0.0, 0.0, 0])
             c[0] += fp; c[1] += mi; c[2] += 1
-    print(f"Stagione {s}: {len(serie)} partite di squadra. Assenti: solo chi non è a referto ed era della rotazione "
-          f"(almeno {MIN_MINUTI:.0f} minuti e {MIN_FP:.0f} fantapunti di media); soglia {SOGLIA_T:.0f} volte l'errore.\n")
-    print(f"1. PROVA ONESTA: {n_usate} partite di giocatori con almeno un compagno assente (dalla {MIN_PRIMA + 1}ª), "
-          f"in {n_con_sinergia} c'era una sinergia chiara già prima")
-    if err_base:
-        sub = [(b, c) for b, c in zip(err_base, err_sin) if b != c]
-        print("   previsione                         errore medio assoluto   errore quadratico medio   distorsione")
-        for nome, e in (("media pesata (/xpartita adesso)", err_base), ("media pesata + sinergie", err_sin)):
+    return storia, err_base, err_sin, n_usate, n_con_sinergia
+
+
+def _stampa_errori(err_base: list, err_sin: list) -> None:
+    sub = [(b, c) for b, c in zip(err_base, err_sin) if b != c]
+    print("   previsione                         errore medio assoluto   errore quadratico medio   distorsione")
+    for nome, e in (("media pesata (/xpartita adesso)", err_base), ("media pesata + sinergie", err_sin)):
+        print(f"   {nome:<35} {statistics.mean(abs(v) for v in e):>10.2f}   {math.sqrt(statistics.mean(v * v for v in e)):>22.2f}"
+              f"   {statistics.mean(e):>+11.2f}")
+    if sub:
+        print(f"   solo le {len(sub)} partite in cui la sinergia c'era:")
+        for nome, e in (("media pesata (/xpartita adesso)", [b for b, _c in sub]), ("media pesata + sinergie", [c for _b, c in sub])):
             print(f"   {nome:<35} {statistics.mean(abs(v) for v in e):>10.2f}   {math.sqrt(statistics.mean(v * v for v in e)):>22.2f}"
                   f"   {statistics.mean(e):>+11.2f}")
-        if sub:
-            print(f"   solo le {len(sub)} partite in cui la sinergia c'era:")
-            for nome, e in (("media pesata (/xpartita adesso)", [b for b, _c in sub]), ("media pesata + sinergie", [c for _b, c in sub])):
-                print(f"   {nome:<35} {statistics.mean(abs(v) for v in e):>10.2f}   {math.sqrt(statistics.mean(v * v for v in e)):>22.2f}"
-                      f"   {statistics.mean(e):>+11.2f}")
-    # 2. le sinergie di adesso, su tutta la stagione
+
+
+def _sinergie_adesso(storia: dict) -> list:
+    """Le sinergie chiare su tutta la stagione: (forza, valore, x, y, squadra, partite senza, media con, media senza)."""
     trovate = []
     for (x, sq), h in storia.items():
-        compagni = {y for _f, m in h for y in m}
-        for y in compagni:
+        for y in {y for _f, m in h for y in m}:
             con = [f for f, m in h if y not in m]
             senza = [f for f, m in h if y in m]
             v = sinergia(con, senza)
             if v:
                 trovate.append((abs(v), v, x, y, sq, len(senza), statistics.mean(con), statistics.mean(senza)))
     trovate.sort(reverse=True)
+    return trovate
+
+
+def main():
+    """(v9.4.20: divisa in funzioni più piccole, stessa stampa.)"""
+    s = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] != "-" else config.stagione()
+    serie, nomi = carica(s)
+    storia, err_base, err_sin, n_usate, n_con_sinergia = _prova_onesta(serie, periodi_in_squadra(serie))
+    print(f"Stagione {s}: {len(serie)} partite di squadra. Assenti: solo chi non è a referto ed era della rotazione "
+          f"(almeno {MIN_MINUTI:.0f} minuti e {MIN_FP:.0f} fantapunti di media); soglia {SOGLIA_T:.0f} volte l'errore.\n")
+    print(f"1. PROVA ONESTA: {n_usate} partite di giocatori con almeno un compagno assente (dalla {MIN_PRIMA + 1}ª), "
+          f"in {n_con_sinergia} c'era una sinergia chiara già prima")
+    if err_base:
+        _stampa_errori(err_base, err_sin)
+    trovate = _sinergie_adesso(storia)
     print(f"\n2. LE SINERGIE CHIARE DI ADESSO: {len(trovate)} coppie (le prime 25; tra parentesi le medie con e senza, "
           "e quante partite senza)")
     for _a, v, x, y, sq, n, mc, ms in trovate[:25]:

@@ -85,8 +85,8 @@ async def cb_edit_add(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
         nome = team["nome"] if team else sq["team_id"]
         kb_rows.append([
             InlineKeyboardButton(f"🏀 {nome} — Giocatori", callback_data=f"edit_tipo:g:{trade_id}:{sq['team_id']}"),
-            InlineKeyboardButton(f"🎯 Pick",               callback_data=f"edit_tipo:p:{trade_id}:{sq['team_id']}"),
-            InlineKeyboardButton(f"📋 Diritti",            callback_data=f"edit_tipo:d:{trade_id}:{sq['team_id']}"),
+            InlineKeyboardButton("🎯 Pick",               callback_data=f"edit_tipo:p:{trade_id}:{sq['team_id']}"),
+            InlineKeyboardButton("📋 Diritti",            callback_data=f"edit_tipo:d:{trade_id}:{sq['team_id']}"),
         ])
     kb_rows.append([InlineKeyboardButton("← Indietro", callback_data=f"edit_back:{trade_id}")])
 

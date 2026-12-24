@@ -295,6 +295,107 @@ async def cmd_cambio_ruolo(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.effective_message.reply_text(testo, parse_mode="HTML", reply_markup=kb)
 
 
+# v9.4.20: cb_cambio divisa per passo (g giocatore, r tipo di cambio, cf conferma dell'ordinario, do esecuzione)
+
+def _giocatore_ruoli(team_id: str, gid: int):
+    return next((x for x in roster_ruoli(team_id) if x["gid"] == gid), None)
+
+
+async def _cc_giocatore(query, p: str, team_id: str, gid: int):
+    g = _giocatore_ruoli(team_id, gid)
+    indietro = [InlineKeyboardButton("← Indietro", callback_data=f"{p}:t:{team_id}")]
+    if not g or not g["ruolo"]:
+        await query.edit_message_text("Questo giocatore non ha ancora un ruolo ufficiale: va prima dichiarato.",
+                                      reply_markup=InlineKeyboardMarkup([indietro]))
+        return
+    altri = [r for r in eleggibili(gid) if r != g["ruolo"]]
+    erm = ruoli_erminio(gid)
+    testo = (f"🔁 <b>{g['nome']}</b> — ruolo attuale <b>{g['ruolo']}</b>\n"
+             f"Eleggibile: {', '.join(eleggibili(gid)) or 'nessuna posizione registrata'}")
+    if erm:
+        testo += f"\n✨ Ruoli aggiunti (Erminio): {', '.join(sorted(erm))}"
+    if not altri:
+        testo += "\n\nNessun altro ruolo disponibile."
+    kb = [[InlineKeyboardButton(r + (" ✨" if r in erm else ""), callback_data=f"{p}:r:{team_id}:{gid}:{r}")
+           for r in altri]] if altri else []
+    kb.append(indietro)
+    await query.edit_message_text(testo, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(kb))
+
+
+def _etichetta_tipo(k: str, team_id: str, admin_mode: bool, rimasti_dpe: int) -> str:
+    return {"o": f"Ordinario ({ordinari_usati(team_id)}/{regole.max_cambi_ordinari()})", "e": "✨ Erminio (ruolo aggiunto)",
+            "s": "⏳ Saedro (10 day)" + ("" if admin_mode else " — richiedi"), "f": "🛠 Forzato admin",
+            "d": f"🏥 Extra DPE (gratuito, {rimasti_dpe} disponibil{'e' if rimasti_dpe == 1 else 'i'})",
+            "c": "🏅 Cambio Cup (premio, uno a stagione)"}[k]
+
+
+async def _cc_tipi(query, p: str, team_id: str, gid: int, nuovo: str, admin_mode: bool):
+    """La scelta del tipo di cambio, con quali sono possibili e perché no."""
+    g = _giocatore_ruoli(team_id, gid)
+    erminio = nuovo in ruoli_erminio(gid)
+    rimasti_dpe, ruoli_dpe = dpe_extra(team_id)
+    tipi = ((["c"] if cup_disponibile(team_id) else []) + (["d"] if rimasti_dpe and nuovo in ruoli_dpe else [])
+            + (["e", "s"] if erminio else ["o", "s"]) + (["f"] if admin_mode else []))
+    righe, kb = [f"🔁 <b>{g['nome'] if g else gid}</b>: {g['ruolo'] if g else '?'} → <b>{nuovo}</b>\n"], []
+    for k in tipi:
+        errori, avvisi = verifica(team_id, gid, nuovo, TIPI[k], admin_mode)
+        stato = "❌ " + errori[0] if errori else ("⚠️ " + avvisi[0] if avvisi else "✅ possibile")
+        righe.append(f"• <b>{(ETICHETTE[TIPI[k]][:1].upper() + ETICHETTE[TIPI[k]][1:])}</b>: {stato}")
+        if not errori:
+            passo = "cf" if k == "o" else "do"
+            kb.append([InlineKeyboardButton(_etichetta_tipo(k, team_id, admin_mode, rimasti_dpe),
+                                            callback_data=f"{p}:{passo}:{team_id}:{gid}:{nuovo}:{k}")])
+    kb.append([InlineKeyboardButton("← Indietro", callback_data=f"{p}:g:{team_id}:{gid}")])
+    await query.edit_message_text("\n".join(righe), parse_mode="HTML", reply_markup=InlineKeyboardMarkup(kb))
+
+
+async def _cc_conferma(query, p: str, team_id: str, gid: int, nuovo: str):
+    g = _giocatore_ruoli(team_id, gid)
+    n = ordinari_usati(team_id) + 1
+    await query.edit_message_text(
+        f"Confermi il <b>cambio ordinario</b> {g['nome'] if g else gid}: {g['ruolo'] if g else '?'} → <b>{nuovo}</b>?\n"
+        f"Userai il cambio <b>{n}/{regole.max_cambi_ordinari()}</b> di questa stagione.",
+        parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([[
+            InlineKeyboardButton("✅ Confermo", callback_data=f"{p}:do:{team_id}:{gid}:{nuovo}:o"),
+            InlineKeyboardButton("← Indietro", callback_data=f"{p}:r:{team_id}:{gid}:{nuovo}"),
+        ]]))
+
+
+async def _cc_richiesta_saedro(query, context, team_id: str, gid: int, nuovo: str):
+    if not db.apri_richiesta("saedro", gid, team_id):
+        await query.edit_message_text("⏳ C'è già una richiesta di Saedro in attesa per questo giocatore: "
+                                      "aspetta la risposta degli admin.")
+        return
+    await _richiedi_saedro(context.bot, team_id, gid, nuovo, query.from_user)
+    from handlers.registro import segna
+    await segna(context.bot, query.from_user, "gm", "Saedro chiesta", squadre=team_id, giocatore_id=gid,
+                oggetto=(db.get_giocatore(gid) or {}).get("nome_common", str(gid)), dopo=f"{nuovo} se approvata")
+    await query.edit_message_text("📨 Richiesta di Saedro inviata agli admin. Ti arriva un messaggio quando decidono.")
+
+
+async def _cc_esegui(query, context, p: str, team_id: str, gid: int, nuovo: str, tipo: str, admin_mode: bool):
+    if tipo == "forzato_admin" and not admin_mode:
+        return
+    errori, _ = verifica(team_id, gid, nuovo, tipo, admin_mode)
+    if errori:
+        await query.edit_message_text("❌ " + "\n❌ ".join(errori),
+                                      reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("← Indietro", callback_data=f"{p}:g:{team_id}:{gid}")]]))
+        return
+    if tipo == "saedro" and not admin_mode:
+        await _cc_richiesta_saedro(query, context, team_id, gid, nuovo)
+        return
+    chi = f" — {query.from_user.first_name or 'admin'}" if admin_mode else ""
+    if tipo == "saedro":   # Saedro diretta dell'admin: chiude l'eventuale richiesta del GM
+        db.chiudi_richiesta("saedro", gid, "approvata", query.from_user.first_name or "admin")
+    esito = await _esegui(context.bot, team_id, gid, nuovo, tipo, chi, user=query.from_user,
+                          veste="admin" if admin_mode else "gm")
+    await query.edit_message_text(esito, parse_mode="HTML",
+                                  reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔁 Altri cambi", callback_data=f"{p}:t:{team_id}")]]))
+    if admin_mode:
+        await _ai_gm(context.bot, team_id, f"🛠 Un admin ha registrato un cambio ruolo: {esito[2:]}")
+
+
 async def cb_cambio(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     uid = query.from_user.id
@@ -317,96 +418,17 @@ async def cb_cambio(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.answer(motivo, show_alert=True)
         return
     await query.answer()
-
     if azione == "t":
         testo, kb = _vista_team(team_id, admin_mode)
         await query.edit_message_text(testo, parse_mode="HTML", reply_markup=kb)
-
     elif azione == "g":
-        gid = int(parti[3])
-        g = next((x for x in roster_ruoli(team_id) if x["gid"] == gid), None)
-        indietro = [InlineKeyboardButton("← Indietro", callback_data=f"{p}:t:{team_id}")]
-        if not g or not g["ruolo"]:
-            await query.edit_message_text("Questo giocatore non ha ancora un ruolo ufficiale: va prima dichiarato.",
-                                          reply_markup=InlineKeyboardMarkup([indietro]))
-            return
-        altri = [r for r in eleggibili(gid) if r != g["ruolo"]]
-        erm = ruoli_erminio(gid)
-        testo = (f"🔁 <b>{g['nome']}</b> — ruolo attuale <b>{g['ruolo']}</b>\n"
-                 f"Eleggibile: {', '.join(eleggibili(gid)) or 'nessuna posizione registrata'}")
-        if erm:
-            testo += f"\n✨ Ruoli aggiunti (Erminio): {', '.join(sorted(erm))}"
-        if not altri:
-            testo += "\n\nNessun altro ruolo disponibile."
-        kb = [[InlineKeyboardButton(r + (" ✨" if r in erm else ""), callback_data=f"{p}:r:{team_id}:{gid}:{r}")
-               for r in altri]] if altri else []
-        kb.append(indietro)
-        await query.edit_message_text(testo, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(kb))
-
+        await _cc_giocatore(query, p, team_id, int(parti[3]))
     elif azione == "r":                                   # scelta del tipo di cambio
-        gid, nuovo = int(parti[3]), parti[4]
-        g = next((x for x in roster_ruoli(team_id) if x["gid"] == gid), None)
-        erminio = nuovo in ruoli_erminio(gid)
-        rimasti_dpe, ruoli_dpe = dpe_extra(team_id)
-        tipi = ((["c"] if cup_disponibile(team_id) else []) + (["d"] if rimasti_dpe and nuovo in ruoli_dpe else [])
-                + (["e", "s"] if erminio else ["o", "s"]) + (["f"] if admin_mode else []))
-        righe, kb = [f"🔁 <b>{g['nome'] if g else gid}</b>: {g['ruolo'] if g else '?'} → <b>{nuovo}</b>\n"], []
-        for k in tipi:
-            errori, avvisi = verifica(team_id, gid, nuovo, TIPI[k], admin_mode)
-            stato = "❌ " + errori[0] if errori else ("⚠️ " + avvisi[0] if avvisi else "✅ possibile")
-            righe.append(f"• <b>{(ETICHETTE[TIPI[k]][:1].upper() + ETICHETTE[TIPI[k]][1:])}</b>: {stato}")
-            if not errori:
-                label = {"o": f"Ordinario ({ordinari_usati(team_id)}/{regole.max_cambi_ordinari()})", "e": "✨ Erminio (ruolo aggiunto)",
-                         "s": "⏳ Saedro (10 day)" + ("" if admin_mode else " — richiedi"), "f": "🛠 Forzato admin",
-                         "d": f"🏥 Extra DPE (gratuito, {rimasti_dpe} disponibil{'e' if rimasti_dpe == 1 else 'i'})",
-                         "c": "🏅 Cambio Cup (premio, uno a stagione)"}[k]
-                passo = "cf" if k == "o" else "do"
-                kb.append([InlineKeyboardButton(label, callback_data=f"{p}:{passo}:{team_id}:{gid}:{nuovo}:{k}")])
-        kb.append([InlineKeyboardButton("← Indietro", callback_data=f"{p}:g:{team_id}:{gid}")])
-        await query.edit_message_text("\n".join(righe), parse_mode="HTML", reply_markup=InlineKeyboardMarkup(kb))
-
+        await _cc_tipi(query, p, team_id, int(parti[3]), parti[4], admin_mode)
     elif azione == "cf":                                  # conferma del cambio ordinario
-        gid, nuovo = int(parti[3]), parti[4]
-        g = next((x for x in roster_ruoli(team_id) if x["gid"] == gid), None)
-        n = ordinari_usati(team_id) + 1
-        await query.edit_message_text(
-            f"Confermi il <b>cambio ordinario</b> {g['nome'] if g else gid}: {g['ruolo'] if g else '?'} → <b>{nuovo}</b>?\n"
-            f"Userai il cambio <b>{n}/{regole.max_cambi_ordinari()}</b> di questa stagione.",
-            parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton("✅ Confermo", callback_data=f"{p}:do:{team_id}:{gid}:{nuovo}:o"),
-                InlineKeyboardButton("← Indietro", callback_data=f"{p}:r:{team_id}:{gid}:{nuovo}"),
-            ]]))
-
+        await _cc_conferma(query, p, team_id, int(parti[3]), parti[4])
     elif azione == "do":
-        gid, nuovo, tipo = int(parti[3]), parti[4], TIPI[parti[5]]
-        if tipo == "forzato_admin" and not admin_mode:
-            return
-        errori, _ = verifica(team_id, gid, nuovo, tipo, admin_mode)
-        if errori:
-            await query.edit_message_text("❌ " + "\n❌ ".join(errori),
-                                          reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("← Indietro", callback_data=f"{p}:g:{team_id}:{gid}")]]))
-            return
-        if tipo == "saedro" and not admin_mode:
-            if not db.apri_richiesta("saedro", gid, team_id):
-                await query.edit_message_text("⏳ C'è già una richiesta di Saedro in attesa per questo giocatore: "
-                                              "aspetta la risposta degli admin.")
-                return
-            await _richiedi_saedro(context.bot, team_id, gid, nuovo, query.from_user)
-            from handlers.registro import segna
-            await segna(context.bot, query.from_user, "gm", "Saedro chiesta", squadre=team_id, giocatore_id=gid,
-                        oggetto=(db.get_giocatore(gid) or {}).get("nome_common", str(gid)), dopo=f"{nuovo} se approvata")
-            await query.edit_message_text("📨 Richiesta di Saedro inviata agli admin. Ti arriva un messaggio quando decidono.")
-            return
-        chi = f" — {query.from_user.first_name or 'admin'}" if admin_mode else ""
-        if tipo == "saedro":   # Saedro diretta dell'admin: chiude l'eventuale richiesta del GM
-            db.chiudi_richiesta("saedro", gid, "approvata", query.from_user.first_name or "admin")
-        esito = await _esegui(context.bot, team_id, gid, nuovo, tipo, chi, user=query.from_user,
-                              veste="admin" if admin_mode else "gm")
-        await query.edit_message_text(esito, parse_mode="HTML",
-                                      reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔁 Altri cambi", callback_data=f"{p}:t:{team_id}")]]))
-        if admin_mode:
-            await _ai_gm(context.bot, team_id, f"🛠 Un admin ha registrato un cambio ruolo: {esito[2:]}")
+        await _cc_esegui(query, context, p, team_id, int(parti[3]), parti[4], TIPI[parti[5]], admin_mode)
 
 
 async def _richiedi_saedro(bot, team_id: str, gid: int, nuovo: str, user):

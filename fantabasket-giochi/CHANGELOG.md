@@ -228,3 +228,7 @@
 ## v48 (2026-12-24, progettone v9.4.18)
 
 - Gli errori lasciati andare in una riga al giorno sul canale log dei giochi (09:55, solo se ce ne sono; restano contati anche nel report della salute delle 19:30); log di Docker con un tetto (5 × 20 MB).
+
+## v49 (2026-12-24, progettone v9.4.20)
+
+- Funzioni più piccole, stesso risultato: `impostazioni._valida` (provato con 153.000 impostazioni a caso, uguali) e `salute.numeri`; `q()` da `shared/query.py`.

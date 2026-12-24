@@ -202,8 +202,16 @@ t = config.squadre()[0]['id']
 p = A.squadra_panchina({'team_id': t, **({'numero': n} if n else {})}, {})
 cx = A.contesto({'team_id': t}, {})
 print('ESITO', json.dumps({'q': sorted(q), 'nq': len(q['squadre']), 'chiavi': sorted(q['squadre'][0]) if q['squadre'] else [],
-                           'p': sorted(p), 'ruoli': p['ruoli'], 'gp': p['giocatori_panchina'],
+                           'p': sorted(p), 'ruoli': p['ruoli'], 'gp': p['giocatori_panchina'], 'sb': p['solo_bot'],
                            'cx': cx}, default=str))
+""",
+    "fantabasket-main": """
+import database
+database.init_db() if hasattr(database, 'init_db') else None
+from handlers import dashboard_azioni as A
+d = A.gestione_controlli({}, {})
+print('ESITO', json.dumps({'k': sorted(d), 'tutti': len(d['da_sistemare']) + len(d['info']) + len(d['a_posto']),
+                           'righe_ok': all(x['n'] >= len(x['righe']) and len(x['righe']) <= 40 for x in d['da_sistemare'] + d['info'])}, default=str))
 """,
     "fantabasket-loucabot": """
 import dashboard_azioni as A, db, config
@@ -214,7 +222,41 @@ c = A.giornata_calcolo({'numero': g[-1]['numero']} if g else {}, {})
 k = A.lega_classifica({}, {})
 lv = A.live_giornata({}, {})
 lp = A.live_partita({'team_id': config.squadre()[0]['id']}, {})
-print('ESITO', json.dumps({'lv': lv, 'lp': lp, 'c': sorted(c), 'notti': len(c.get('notti') or []), 'giorni': ((g[-1]['al'] - g[-1]['dal']).days + 1) if g else 0,
+pu = A.partita_ultima({'team_id': config.squadre()[0]['id']}, {})
+pu0 = A.partita_ultima({}, {})
+# v9.4.21: le giornate della Home e di Giornata su una stagione finta (2099): G1 convalidata il 10/01, G2 dal 12/01, G3 dopo
+import datetime as DT, json as J, calendario
+from zoneinfo import ZoneInfo
+vera = config.stagione
+config.stagione = lambda: "2099"
+sq = [t["id"] for t in config.squadre()][:4]
+db.q("DELETE FROM lega_giornate WHERE stagione = '2099'"); db.q("DELETE FROM lega_partite WHERE stagione = '2099'"); db.q("DELETE FROM lega_calcoli WHERE stagione = '2099'")
+for n, dal in ((1, DT.date(2099, 1, 8)), (2, DT.date(2099, 1, 12)), (3, DT.date(2099, 1, 15))):
+    db.q("INSERT INTO lega_giornate (stagione, numero, dal, al, prima_partita) VALUES ('2099', %s, %s, %s, %s)",
+         (n, dal, dal + DT.timedelta(days=2), DT.datetime.combine(dal, DT.time(19), ZoneInfo("America/New_York"))))
+    db.q("INSERT INTO lega_partite (stagione, giornata, casa, trasferta) VALUES ('2099', %s, %s, %s), ('2099', %s, %s, %s)", (n, sq[0], sq[1], n, sq[2], sq[3]))
+ris = [{"casa": sq[0], "trasferta": sq[1], "punti_casa": 400.5, "punti_trasferta": 380, "supp_casa": None, "supp_trasferta": None, "supplementari": False, "vince": "casa"},
+       {"casa": sq[2], "trasferta": sq[3], "punti_casa": 350, "punti_trasferta": 390, "supp_casa": None, "supp_trasferta": None, "supplementari": False, "vince": "trasferta"}]
+db.q("INSERT INTO lega_calcoli (stagione, giornata, stato, risultati, convalidato) VALUES ('2099', 1, 'convalidata', %s, %s)",
+     (J.dumps(ris), DT.datetime(2099, 1, 11, 9, tzinfo=DT.timezone.utc)))
+db.q("INSERT INTO lega_live (stagione, giornata, chiuso) VALUES ('2099', 1, NOW()) ON CONFLICT DO NOTHING") if db.q("SELECT to_regclass('lega_live') AS t", one=True)["t"] else None
+roma = lambda *a: DT.datetime(*a, tzinfo=ZoneInfo("Europe/Rome"))
+hg = {k: A.home_giornate({"team_id": sq[0]}, {}, adesso=t) for k, t in
+      (("dopo_conv", roma(2099, 1, 11, 12)), ("prima_16", roma(2099, 1, 12, 15)), ("dopo_16", roma(2099, 1, 12, 17)))}
+riass = {k: {"live": v.get("live"), "fatta": (v.get("fatta") or {}).get("numero"), "fstato": (v.get("fatta") or {}).get("stato"),
+             "prossima": (v.get("prossima") or {}).get("numero"), "pstato": (v.get("prossima") or {}).get("stato"),
+             "pp": bool((v.get("prossima") or {}).get("prossima")), "righe": len((v.get("fatta") or v.get("prossima") or {}).get("partite") or []),
+             "punti": ((v.get("fatta") or {}).get("partite") or [{}])[0].get("casa", {}).get("punti"),
+             "ora": v.get("ora_nuova")} for k, v in hg.items()}
+gv = A.giornata_vista({"numero": 1, "team_id": sq[0]}, {})
+gvs = {"numeri": gv["numeri"], "stato": gv["vista"]["stato"], "righe": len(gv["vista"]["partite"])}
+try:
+    A.giornata_vista({"numero": 99}, {}); gvs["errore"] = False
+except ValueError:
+    gvs["errore"] = True
+db.q("DELETE FROM lega_giornate WHERE stagione = '2099'"); db.q("DELETE FROM lega_partite WHERE stagione = '2099'"); db.q("DELETE FROM lega_calcoli WHERE stagione = '2099'")
+config.stagione = vera
+print('ESITO', json.dumps({'lv': lv, 'lp': lp, 'pu': pu, 'pu0': pu0, 'hg': riass, 'gv': gvs, 'c': sorted(c), 'notti': len(c.get('notti') or []), 'giorni': ((g[-1]['al'] - g[-1]['dal']).days + 1) if g else 0,
                            'k': len(k['squadre']), 'kc': k.get('conference'), 'squadre': len(config.squadre())}, default=str))
 """,
     "fantabasket-giochi": """
@@ -230,17 +272,24 @@ print('ESITO', json.dumps({'r': r, 'fuori': fuori, 't': sorted(t), 'm': sorted(m
 }
 for cartella, codice in PROVA.items():
     pr = subprocess.run([sys.executable, "-c", "import json\n" + codice], cwd=os.path.join(ROOT, cartella),
-                        env={**os.environ, "PYTHONPATH": ".:.."}, capture_output=True, text=True, timeout=120)
+                        env={**os.environ, "PYTHONPATH": ".:..", **({"PG_URL": os.environ.get("PG_URL") or os.environ.get("DATABASE_URL", "")}
+                                                                    if cartella == "fantabasket-main" else {})},
+                        capture_output=True, text=True, timeout=120)
     if "ESITO " not in pr.stdout:
         ok(False, f"{cartella}: {(pr.stdout + pr.stderr)[-1200:]}")
         continue
     e = json.loads(pr.stdout.split("ESITO ", 1)[1])
+    if cartella == "fantabasket-main":
+        ok(e["k"] == ["a_posto", "da_sistemare", "fase", "fase_nome", "info"] and e["tutti"] >= 10 and e["righe_ok"],
+           f"v9.4.24: gestione.controlli (i controlli di /report_dati divisi in da sistemare, da sapere, a posto) {e}")
+        continue
     if "ipanchinari" in cartella:
         ok(e["q"] == ["adesso", "chiusa", "giornata", "squadre"] and e["nq"] > 0
            and e["chiavi"] == ["controllo", "gm_nome", "id", "nome", "panchina", "problemi", "quintetto", "solo_bot"],
            f"IPanchinari giornata.quintetti: una riga per squadra con quintetto, panchina, controllo, problemi {e}")
         ok({"giocatori", "quintetto", "panchina", "soprannomi", "aperta"} <= set(e["p"]) and e["ruoli"] == ["PG", "SG", "SF", "PF", "C"]
            and e["gp"] == 5, "IPanchinari squadra.panchina: roster, quintetto per ruolo, panchina, soprannomi")
+        ok(e["sb"] in (True, False), "v9.4.20 squadra.panchina dice se la squadra è «solo bot» (le scelte cambiano)")
         cx = e["cx"]
         ok(set(cx["panchina"]) >= {"aperta"} and ("scadenza" in cx["panchina"] if cx["panchina"]["aperta"] else "motivo" in cx["panchina"])
            and "quintetto" in cx, f"IPanchinari contesto.giornata: panchina e quintetto aperti con la scadenza, o chiusi col motivo {cx['panchina']}")
@@ -256,6 +305,19 @@ for cartella, codice in PROVA.items():
         lp = e["lp"]
         ok("in_corso" in lp and (not lp["in_corso"] or (lp["notti_data"] and lp["mia"] and all("foto" not in r and "gid" in r for sq in lp["squadre"] for r in sq["righe"]))),
            f"v9.4.13: live.partita (i dati di /partita della sua partita, senza file di foto) {str(lp)[:160]}")
+        pu = e["pu"]
+        ok(e["pu0"] == {"calcolata": False} and "calcolata" in pu and (not pu["calcolata"] or (pu["numero"] and pu["mia"] and pu["squadre"]
+           and all("logo" not in sq and all("foto" not in r for r in sq["righe"]) for sq in pu["squadre"]))),
+           f"v9.4.20: partita.ultima (l'ultima giornata calcolata della squadra, senza file; senza squadra niente) {str(pu)[:160]}")
+        h = e["hg"]
+        ok(h["dopo_conv"]["fatta"] == 1 and h["dopo_conv"]["fstato"] == "convalidata" and h["dopo_conv"]["prossima"] == 2
+           and h["dopo_conv"]["pstato"] == "da_giocare" and h["dopo_conv"]["pp"] and h["dopo_conv"]["righe"] == 2 and h["dopo_conv"]["punti"] == 400.5,
+           f"v9.4.21: dopo la convalida in Home la convalidata (risultati) e la prossima {h['dopo_conv']}")
+        ok(h["prima_16"]["fatta"] == 1 and h["prima_16"]["prossima"] == 2, f"v9.4.21: fino all'ora della giornata nuova tutte e due {h['prima_16']}")
+        ok(h["dopo_16"]["fatta"] is None and h["dopo_16"]["prossima"] == 2 and h["dopo_16"]["ora"] == "16:00",
+           f"v9.4.21: dopo le 16 (partita_nuova) solo la prossima {h['dopo_16']}")
+        ok(e["gv"]["numeri"] == [1, 2, 3] and e["gv"]["stato"] == "convalidata" and e["gv"]["righe"] == 2 and e["gv"]["errore"],
+           f"v9.4.21: giornata.vista (i numeri, una giornata vecchia come in Home, una che non c'è) {e['gv']}")
     if "giochi" in cartella:
         ok(e["r"]["dentro"] and "saldo" in e["r"] and {"aperto", "motivo", "aperte"} <= set(e["r"]["schedine"]) and "colonne" in e["r"]["toto"]
            and e["fuori"] == {"dentro": False}, f"QF Games giochi.riassunto: saldo, schedine e toto per chi gioca, niente per gli altri {e['r']}")

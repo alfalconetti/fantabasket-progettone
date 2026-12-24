@@ -776,7 +776,7 @@ def menu_testo(uid: int) -> tuple[str, InlineKeyboardMarkup]:
     ok, motivo = aperto()
     pp = partite()
     b = bozza(uid)
-    t = [f"🎟 <b>Fantaschedine</b>" + (f" · giornata {pp[0]['giornata']}" if pp else ""),
+    t = ["🎟 <b>Fantaschedine</b>" + (f" · giornata {pp[0]['giornata']}" if pp else ""),
          f"Saldo: <b>{_fs(saldo(uid))}</b> fantasoldi" + (f" (+{_fs(nuovi)} di ricarica)" if nuovi else "")]
     if not attivo():
         t.append("<i>Si gioca in regular season.</i>")

@@ -432,7 +432,6 @@ async def cb_set_posizioni(update: Update, context: ContextTypes.DEFAULT_TYPE):
 @solo_privato
 async def cmd_data_erminio(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Data in cui Yahoo ha aggiunto l'ultima posizione del giocatore (finestra Erminio di 14 giorni)."""
-    from datetime import date
     if not _is_admin(update.effective_user.id):
         await update.effective_message.reply_text("⛔ Comando riservato agli admin.")
         return

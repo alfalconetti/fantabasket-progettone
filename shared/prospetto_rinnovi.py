@@ -140,9 +140,62 @@ def _nota_fine_scala(contratto_id: int) -> str | None:
     return r["note"] if r else None
 
 
+def _rinnovabile_normale(c: dict, m: str, off: int, stagione: int, residui: int):
+    """Un contratto normale: (base, motivo, testo Doncic) se è rinnovabile all'offseason, se no (None, None, None)."""
+    sf, anni, imp = int(c["stagione_firma"]), int(c["anni_originali"]), int(c["importo"])
+    if residui == 1 and sf < off:
+        return imp, (f"{imp}x{anni - (stagione - sf)} oggi → x1" if m != "reale" else "appena diventato x1"), None
+    if m == "reale" and residui == 0 and anni == 0 and sf == off:
+        nota = _nota_fine_scala(c["id"])
+        return imp, "ex rookie, uscito dal IV anno", (nota.replace("Fine rookie scale: ", "") + " (già applicata)" if nota else None)
+    return None, None, None
+
+
+def _fm_migliore(fm_prima: dict, gid, fm):
+    return max([v for v in (fm_prima.get(gid), fm) if v is not None], default=None)
+
+
+def _rookie_quarto_anno(m: str, imp: int, fmx):
+    """Rookie al IV anno (→ x0 a fine scala): base del rinnovo e testo della Doncic d'ufficio."""
+    if m == "senza":
+        return None, "Doncic d'ufficio sulla fantamedia del III e IV anno: si saprà a fine stagione"
+    d = doncic(fmx)
+    base = max(imp, d or 0)
+    if d and d > imp:
+        return base, (f"fantamedia migliore di III e IV anno {formula_doncic(fmx)}. Doncic d'ufficio: da "
+                      f"{imp}x1 a {base}x0, e da {base} si calcola il rinnovo")
+    return base, ((f"fantamedia migliore di III e IV anno {_num(fmx)}: niente Doncic"
+                   if fmx is not None else "nessuna fantamedia: niente Doncic") + f". Resta {imp}x0")
+
+
+def _rookie_secondo_anno(c: dict, m: str, imp: int, fmx) -> dict:
+    """Rookie a fine II anno: scala del III o Doncic."""
+    if m == "senza":
+        return {"nome": c["nome_common"], "come": "scala III o Doncic: si saprà a fine stagione", "nuovo": "—"}
+    s3 = importo_scala(c["pick_numero"], 2) or 0
+    d = doncic(fmx)
+    nuovo = d if d and d > s3 else s3
+    come = (f"{imp}x{'1' if m != 'reale' else '0'} → scala III {s3}"
+            + (f" o Doncic (fm {formula_doncic(fmx)})" if d else
+               (f" (fm {_num(fmx)}: niente Doncic)" if fmx is not None else "")))
+    return {"nome": c["nome_common"], "come": come, "nuovo": f"{nuovo}x2"}
+
+
+def _peso_cap(c: dict, m: str, k, imp: int) -> int:
+    """Quanto pesa sul cap dell'offseason un contratto ancora in corso lì (la rookie scale del II e del IV anno con
+    l'importo della tabella)."""
+    if c["tipo"] == "rookie" and c.get("pick_numero") and m != "reale":
+        if k == 1:
+            return importo_scala(c["pick_numero"], 1) or imp
+        if k == 3:
+            return max(imp, importo_scala(c["pick_numero"], 3) or 0)
+    return imp
+
+
 def calcola(team_id: str, fase: str, stagione: int) -> dict:
     """Il prospetto della squadra: `off` = la stagione dell'offseason dei rinnovi (quella dopo, se non siamo ai
-    rinnovi), i rinnovabili con base e opzioni, i rookie a fine II anno, il cap di quella stagione."""
+    rinnovi), i rinnovabili con base e opzioni, i rookie a fine II anno, il cap di quella stagione.
+    (v9.4.20: divisa in funzioni più piccole, stesso risultato.)"""
     m = modo(fase)
     off = stagione if m == "reale" else stagione + 1
     cc = _contratti(team_id)
@@ -152,61 +205,25 @@ def calcola(team_id: str, fase: str, stagione: int) -> dict:
     fm_prima = fantamedie(gids, off - 2) if m != "senza" else {}
     righe, rookie, cap = [], [], 0
     for c in cc:
-        sf, anni, imp = int(c["stagione_firma"]), int(c["anni_originali"]), int(c["importo"])
-        residui = anni - (off - sf)
+        imp = int(c["importo"])
+        residui = int(c["anni_originali"]) - (off - int(c["stagione_firma"]))
         gid = c["giocatore_id"]
         fm = fm_off.get(gid)
         k = off - int(c["anno_firma"]) if c.get("anno_firma") else None        # anno di scala all'offseason (0 = I)
         base, doncic_txt, motivo = None, None, None
         if c["tipo"] == "normale" and c["id"] not in rfa:
-            if residui == 1 and sf < off:
-                base, motivo = imp, (f"{imp}x{anni - (stagione - sf)} oggi → x1" if m != "reale" else "appena diventato x1")
-            elif m == "reale" and residui == 0 and anni == 0 and sf == off:
-                base, motivo = imp, "ex rookie, uscito dal IV anno"
-                nota = _nota_fine_scala(c["id"])
-                doncic_txt = nota.replace("Fine rookie scale: ", "") + " (già applicata)" if nota else None
+            base, motivo, doncic_txt = _rinnovabile_normale(c, m, off, stagione, residui)
         elif c["tipo"] == "rookie" and k == 4 and residui <= 0 and m != "reale":
-            motivo = f"rookie al IV anno ({imp}x1) → x0 a fine scala"
-            if m == "senza":
-                base = None
-                doncic_txt = "Doncic d'ufficio sulla fantamedia del III e IV anno: si saprà a fine stagione"
-            else:
-                fmx = max([v for v in (fm_prima.get(gid), fm) if v is not None], default=None)
-                d = doncic(fmx)
-                base = max(imp, d or 0)
-                if d and d > imp:
-                    doncic_txt = (f"fantamedia migliore di III e IV anno {formula_doncic(fmx)}. Doncic d'ufficio: da "
-                                  f"{imp}x1 a {base}x0, e da {base} si calcola il rinnovo")
-                else:
-                    doncic_txt = ((f"fantamedia migliore di III e IV anno {_num(fmx)}: niente Doncic"
-                                   if fmx is not None else "nessuna fantamedia: niente Doncic") + f". Resta {imp}x0")
-            righe.append(_riga(c, base, 0, fm, motivo, doncic_txt, m, True))
+            base, doncic_txt = _rookie_quarto_anno(m, imp, _fm_migliore(fm_prima, gid, fm))
+            righe.append(_riga(c, base, 0, fm, f"rookie al IV anno ({imp}x1) → x0 a fine scala", doncic_txt, m, True))
             continue
         elif c["tipo"] == "rookie" and k == 2 and residui <= 0 and c["id"] not in rfa:
-            if m == "senza":
-                rookie.append({"nome": c["nome_common"], "come": "scala III o Doncic: si saprà a fine stagione", "nuovo": "—"})
-            else:
-                s3 = importo_scala(c["pick_numero"], 2) or 0
-                fmx = max([v for v in (fm_prima.get(gid), fm) if v is not None], default=None)
-                d = doncic(fmx)
-                nuovo = d if d and d > s3 else s3
-                come = (f"{imp}x{'1' if m != 'reale' else '0'} → scala III {s3}"
-                        + (f" o Doncic (fm {formula_doncic(fmx)})" if d else
-                           (f" (fm {_num(fmx)}: niente Doncic)" if fmx is not None else "")))
-                rookie.append({"nome": c["nome_common"], "come": come, "nuovo": f"{nuovo}x2"})
+            rookie.append(_rookie_secondo_anno(c, m, imp, _fm_migliore(fm_prima, gid, fm)))
         if base is not None:
-            righe.append(_riga(c, base, 1 if motivo != "ex rookie, uscito dal IV anno" else 0, fm, motivo, doncic_txt,
-                               m, motivo == "ex rookie, uscito dal IV anno"))
-        # cap della stagione dell'offseason, senza rinnovi: i contratti ancora in corso lì (la rookie scale del
-        # II e del IV anno con l'importo della tabella)
-        if residui >= 1:
-            peso = imp
-            if c["tipo"] == "rookie" and c.get("pick_numero") and m != "reale":
-                if k == 1:
-                    peso = importo_scala(c["pick_numero"], 1) or imp
-                elif k == 3:
-                    peso = max(imp, importo_scala(c["pick_numero"], 3) or 0)
-            cap += peso
+            ex = motivo == "ex rookie, uscito dal IV anno"
+            righe.append(_riga(c, base, 0 if ex else 1, fm, motivo, doncic_txt, m, ex))
+        if residui >= 1:                 # cap della stagione dell'offseason, senza rinnovi
+            cap += _peso_cap(c, m, k, imp)
     from shared import cap as CAP
     try:
         cap = CAP.cap_occupato(L.q, team_id, off) if m == "reale" else cap + CAP.impatto_taglio(L.q, team_id, off)

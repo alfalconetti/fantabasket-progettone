@@ -46,7 +46,7 @@ async def _invia_ad_admin(query, context, trade_id: int):
         )
 
     await query.edit_message_text(
-        f"✅ Trade inviata agli admin per approvazione.",
+        "✅ Trade inviata agli admin per approvazione.",
         parse_mode="HTML",
     )
 

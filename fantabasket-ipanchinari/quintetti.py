@@ -282,6 +282,132 @@ async def cmd_quintetto(update: Update, context: ContextTypes.DEFAULT_TYPE):
                                               reply_markup=_tastiera(team["id"], g))
 
 
+# v9.4.20: cb_quintetto divisa per azione (ck controllo, ok/mod conferma, c scelta del ruolo, s/sf salvataggio, x chiudi).
+# Ogni funzione risponde al bottone; restituisce True se ha già chiuso il messaggio, se no la giornata con cui ridisegnare l'editor.
+
+async def _qc_controllo(update, context, q, parti, team_id, team, s, g, uid):
+    admin = config.is_admin(uid)
+    if not admin:
+        await q.answer("Solo admin.", show_alert=True)
+        return True
+    n = int(parti[3])
+    if db.controlli(s, n).get(team_id, {}).get("solo_bot"):
+        await q.answer("Squadra «solo bot»: fa fede il bot, niente da controllare.", show_alert=True)
+        return True
+    from registro import segna_sync
+    if team_id in db.controlli(s, n):
+        db.togli_controllo(s, n, team_id)
+        segna_sync(update.effective_user, "admin", "controllo formazione tolto", squadre=team_id,
+                   oggetto=f"formazione G{n}", prima="☑️ controllata", dopo="da controllare")
+        await q.answer("Tolto")
+    else:
+        db.segna_controllo(s, n, team_id, uid, _nome_admin(update))
+        await q.answer("Controllata")
+        await log(context.bot, f"☑️ Formazione G{n} {e(team['nome'])} controllata da {chi(update)}")
+        segna_sync(update.effective_user, "admin", "formazione controllata", squadre=team_id,
+                   oggetto=f"formazione G{n}", prima="da controllare", dopo="☑️ controllata")
+    await q.edit_message_text(_testo_editor(team_id, g, admin), parse_mode="HTML", reply_markup=_tastiera(team_id, g, admin))
+    return True
+
+
+async def _qc_conferma(update, context, q, parti, team_id, team, s, admin, uid, azione):
+    n = int(parti[3])
+    gg = db.giornata(s, n)
+    if not gg or not aperta(gg):
+        await q.answer("La scadenza di questa giornata è passata.", show_alert=True)
+        return True
+    if azione == "mod":
+        await q.answer()
+        return gg
+    db.conferma(s, n, team_id, "confermato", uid)
+    from registro import segna_sync
+    segna_sync(update.effective_user, "admin" if admin else "gm",
+               "quintetto confermato" + (" per conto della squadra" if admin else ""), squadre=team_id,
+               oggetto=f"quintetto G{n}", dopo="confermato")
+    await q.answer("Confermato")
+    await log(context.bot, f"✅ Quintetto G{n} {e(team['nome'])} confermato da {chi(update)}" + (" (admin)" if admin else ""))
+    if admin:
+        import avvisi_gm
+        await avvisi_gm.avvisa(context.bot, team_id, update.effective_user, f"confermato il quintetto per la giornata {n}",
+                               testo_quintetto(team_id, gg))
+    # dopo la conferma il menu si chiude (Luca, 19/10): resta il riepilogo, e come cambiarlo
+    await q.edit_message_text(
+        f"✅ <b>Quintetto confermato per la giornata {n}</b>" + (f" ({e(team['nome'])}, da admin)" if admin else "")
+        + f"\n\n{testo_quintetto(team_id, gg)}\n\n"
+        + (f"Per cambiarlo: /quintetto_admin {e(team['nome'])}." if admin else
+           f"Puoi cambiarlo in qualsiasi momento con /quintetto (per la giornata {n} fino a {ora(gg['prima_partita'])})."),
+        parse_mode="HTML")
+    return True
+
+
+async def _qc_scegli(q, parti, team_id, s, admin):
+    ruolo = parti[3]
+    roster = [x for x in db.roster(team_id, s) if x.get("ruolo") == ruolo]
+    if not roster and not admin:
+        await q.answer(f"Nessun {ruolo} in squadra.", show_alert=True)
+        return True
+    att = db.quintetto(team_id).get(ruolo)
+    st, quando = stati([x["id"] for x in roster])
+    import comune
+    md = comune.medie([x["id"] for x in roster])
+    tasti = [[B(("• " if x["id"] == att else "") + x["nome_common"] + md.get(x["id"], "") + st.get(x["id"], ""),
+                callback_data=f"q:s:{team_id}:{ruolo}:{x['id']}")]
+             for x in roster] + ([[B("🚫 Vuoto (0 punti)", callback_data=f"q:s:{team_id}:{ruolo}:0")]] if admin else []) \
+            + [[B("↩️ Indietro", callback_data=f"q:v:{team_id}")]]
+    await q.answer()
+    await q.edit_message_text(f"Chi gioca da <b>{ruolo}</b>?" + (f"\n<i>{quando}</i>" if quando else ""),
+                              parse_mode="HTML", reply_markup=K(tasti))
+    return True
+
+
+async def _qc_anche_in_corso(update, s, team_id, ruolo, gid, uid) -> str:
+    """Da admin, a giornata in corso e chiusa: v7.47.3b solo il ruolo toccato anche nella formazione congelata."""
+    in_corso = giornata_in_corso(s)
+    if not (in_corso and db.stato_giornata(s, in_corso["numero"])["chiusa"]):
+        return ""
+    f_ic = db.formazione(s, in_corso["numero"], team_id)
+    db.salva_formazione(s, in_corso["numero"], team_id, {**{r: f_ic.get(r) for r in RUOLI}, ruolo: gid or None})
+    db.segna_controllo(s, in_corso["numero"], team_id, uid, _nome_admin(update))
+    return f" · anche G{in_corso['numero']} in corso (☑️ controllata)"
+
+
+async def _qc_salva(update, context, q, parti, team_id, team, s, g, admin, uid, azione):
+    ruolo, gid = parti[3], int(parti[4])
+    roster = {x["id"]: x for x in db.roster(team_id, s)}
+    if (gid == 0 and not admin) or (gid and (gid not in roster or roster[gid].get("ruolo") != ruolo)):
+        await q.answer("Non è un giocatore di quel ruolo in squadra.", show_alert=True)
+        return True
+    if admin and azione == "s":                # v7.47.3a: tocca una formazione già controllata? prima si chiede
+        ic = giornata_in_corso(s)
+        cq = gia_controllata(s, ic["numero"], team_id) if ic and db.stato_giornata(s, ic["numero"])["chiusa"] else None
+        if cq:
+            await q.answer()
+            await q.edit_message_text(avviso_controllata(team["nome"], ic["numero"], cq), parse_mode="HTML",
+                                      reply_markup=K([[B("✏️ Modifica lo stesso", callback_data=f"q:sf:{team_id}:{ruolo}:{gid}"),
+                                                       B("✖️ Annulla", callback_data=f"q:v:{team_id}")]]))
+            return True
+    nome_dopo = roster[gid]["nome_common"] if gid else "vuoto (0 punti)"   # gid 0: ruolo vuoto, solo admin (v7.47.3)
+    vecchio_q = db.quintetto(team_id)
+    db.salva_quintetto(team_id, {**vecchio_q, ruolo: gid or None}, "admin" if admin else "gm", uid)
+    prima = db.nomi_giocatori([vecchio_q[ruolo]]).get(vecchio_q[ruolo]) if vecchio_q.get(ruolo) else "vuoto"
+    from registro import segna_sync
+    segna_sync(update.effective_user, "admin" if admin else "gm",
+               "quintetto cambiato" + (" per conto della squadra" if admin else ""), squadre=team_id,
+               giocatore_id=gid or None, oggetto=f"quintetto, {ruolo}", prima=prima, dopo=nome_dopo)
+    if g:
+        db.conferma(s, g["numero"], team_id, "modificato", uid)
+    extra = ""
+    if admin:
+        import avvisi_gm
+        await avvisi_gm.avvisa(context.bot, team_id, update.effective_user, "cambiato il quintetto",
+                               f"{ruolo}: {e(prima)} → <b>{e(nome_dopo)}</b>")
+        extra = await _qc_anche_in_corso(update, s, team_id, ruolo, gid, uid)
+    await q.answer("Fatto")
+    await log(context.bot, f"✏️ Quintetto {e(team['nome'])}: {ruolo} {e(nome_dopo)} ({chi(update)}"
+                           + (", admin" if admin else "") + f"){extra}")
+    return g
+
+
 async def cb_quintetto(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     parti = q.data.split(":")
@@ -300,119 +426,14 @@ async def cb_quintetto(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.answer(testo_quintetto_bloccato(blocco)[:190], show_alert=True)
         return
     if azione == "ck":
-        admin = config.is_admin(uid)
-        if not admin:
-            await q.answer("Solo admin.", show_alert=True)
-            return
-        n = int(parti[3])
-        if db.controlli(s, n).get(team_id, {}).get("solo_bot"):
-            await q.answer("Squadra «solo bot»: fa fede il bot, niente da controllare.", show_alert=True)
-            return
-        from registro import segna_sync
-        if team_id in db.controlli(s, n):
-            db.togli_controllo(s, n, team_id)
-            segna_sync(update.effective_user, "admin", "controllo formazione tolto", squadre=team_id,
-                       oggetto=f"formazione G{n}", prima="☑️ controllata", dopo="da controllare")
-            await q.answer("Tolto")
-        else:
-            db.segna_controllo(s, n, team_id, uid, _nome_admin(update))
-            await q.answer("Controllata")
-            await log(context.bot, f"☑️ Formazione G{n} {e(team['nome'])} controllata da {chi(update)}")
-            segna_sync(update.effective_user, "admin", "formazione controllata", squadre=team_id,
-                       oggetto=f"formazione G{n}", prima="da controllare", dopo="☑️ controllata")
-        await q.edit_message_text(_testo_editor(team_id, g, admin), parse_mode="HTML", reply_markup=_tastiera(team_id, g, admin))
+        await _qc_controllo(update, context, q, parti, team_id, team, s, g, uid)
         return
     if azione in ("ok", "mod"):
-        n = int(parti[3])
-        gg = db.giornata(s, n)
-        if not gg or not aperta(gg):
-            await q.answer("La scadenza di questa giornata è passata.", show_alert=True)
-            return
-        if azione == "ok":
-            db.conferma(s, n, team_id, "confermato", uid)
-            from registro import segna_sync
-            segna_sync(update.effective_user, "admin" if admin else "gm",
-                       "quintetto confermato" + (" per conto della squadra" if admin else ""), squadre=team_id,
-                       oggetto=f"quintetto G{n}", dopo="confermato")
-            await q.answer("Confermato")
-            await log(context.bot, f"✅ Quintetto G{n} {e(team['nome'])} confermato da {chi(update)}" + (" (admin)" if admin else ""))
-            if admin:
-                import avvisi_gm
-                await avvisi_gm.avvisa(context.bot, team_id, update.effective_user, f"confermato il quintetto per la giornata {n}",
-                                       testo_quintetto(team_id, gg))
-            # dopo la conferma il menu si chiude (Luca, 19/10): resta il riepilogo, e come cambiarlo
-            await q.edit_message_text(
-                f"✅ <b>Quintetto confermato per la giornata {n}</b>" + (f" ({e(team['nome'])}, da admin)" if admin else "")
-                + f"\n\n{testo_quintetto(team_id, gg)}\n\n"
-                + (f"Per cambiarlo: /quintetto_admin {e(team['nome'])}." if admin else
-                   f"Puoi cambiarlo in qualsiasi momento con /quintetto (per la giornata {n} fino a {ora(gg['prima_partita'])})."),
-                parse_mode="HTML")
-            return
-        else:
-            await q.answer()
-        g = gg
+        esito = await _qc_conferma(update, context, q, parti, team_id, team, s, admin, uid, azione)
     elif azione == "c":
-        ruolo = parti[3]
-        roster = [x for x in db.roster(team_id, s) if x.get("ruolo") == ruolo]
-        if not roster and not admin:
-            await q.answer(f"Nessun {ruolo} in squadra.", show_alert=True)
-            return
-        att = db.quintetto(team_id).get(ruolo)
-        st, quando = stati([x["id"] for x in roster])
-        import comune
-        md = comune.medie([x["id"] for x in roster])
-        tasti = [[B(("• " if x["id"] == att else "") + x["nome_common"] + md.get(x["id"], "") + st.get(x["id"], ""),
-                    callback_data=f"q:s:{team_id}:{ruolo}:{x['id']}")]
-                 for x in roster] + ([[B("🚫 Vuoto (0 punti)", callback_data=f"q:s:{team_id}:{ruolo}:0")]] if admin else []) \
-                + [[B("↩️ Indietro", callback_data=f"q:v:{team_id}")]]
-        await q.answer()
-        await q.edit_message_text(f"Chi gioca da <b>{ruolo}</b>?" + (f"\n<i>{quando}</i>" if quando else ""),
-                                  parse_mode="HTML", reply_markup=K(tasti))
-        return
+        esito = await _qc_scegli(q, parti, team_id, s, admin)
     elif azione in ("s", "sf"):
-        ruolo, gid = parti[3], int(parti[4])
-        roster = {x["id"]: x for x in db.roster(team_id, s)}
-        if (gid == 0 and not admin) or (gid and (gid not in roster or roster[gid].get("ruolo") != ruolo)):
-            await q.answer("Non è un giocatore di quel ruolo in squadra.", show_alert=True)
-            return
-        if admin and azione == "s":                # v7.47.3a: tocca una formazione già controllata? prima si chiede
-            ic = giornata_in_corso(s)
-            cq = gia_controllata(s, ic["numero"], team_id) if ic and db.stato_giornata(s, ic["numero"])["chiusa"] else None
-            if cq:
-                await q.answer()
-                await q.edit_message_text(avviso_controllata(team["nome"], ic["numero"], cq), parse_mode="HTML",
-                                          reply_markup=K([[B("✏️ Modifica lo stesso", callback_data=f"q:sf:{team_id}:{ruolo}:{gid}"),
-                                                           B("✖️ Annulla", callback_data=f"q:v:{team_id}")]]))
-                return
-        nome_dopo = roster[gid]["nome_common"] if gid else "vuoto (0 punti)"   # gid 0: ruolo vuoto, solo admin (v7.47.3)
-        vecchio_q = db.quintetto(team_id)
-        nuovo = {**vecchio_q, ruolo: gid or None}
-        db.salva_quintetto(team_id, nuovo, "admin" if admin else "gm", uid)
-        from registro import segna_sync
-        segna_sync(update.effective_user, "admin" if admin else "gm",
-                   "quintetto cambiato" + (" per conto della squadra" if admin else ""), squadre=team_id,
-                   giocatore_id=gid or None, oggetto=f"quintetto, {ruolo}",
-                   prima=(db.nomi_giocatori([vecchio_q[ruolo]]).get(vecchio_q[ruolo]) if vecchio_q.get(ruolo) else "vuoto"),
-                   dopo=nome_dopo)
-        if g:
-            db.conferma(s, g["numero"], team_id, "modificato", uid)
-        if admin:
-            import avvisi_gm
-            prima = db.nomi_giocatori([vecchio_q[ruolo]]).get(vecchio_q[ruolo]) if vecchio_q.get(ruolo) else "vuoto"
-            await avvisi_gm.avvisa(context.bot, team_id, update.effective_user, "cambiato il quintetto",
-                                   f"{ruolo}: {e(prima)} → <b>{e(nome_dopo)}</b>")
-        extra = ""
-        if admin:
-            in_corso = giornata_in_corso(s)
-            if in_corso and db.stato_giornata(s, in_corso["numero"])["chiusa"]:
-                # v7.47.3b: solo il ruolo toccato, gli altri della formazione restano (es. un ruolo vuoto corretto prima)
-                f_ic = db.formazione(s, in_corso["numero"], team_id)
-                db.salva_formazione(s, in_corso["numero"], team_id, {**{r: f_ic.get(r) for r in RUOLI}, ruolo: gid or None})
-                db.segna_controllo(s, in_corso["numero"], team_id, uid, _nome_admin(update))
-                extra = f" · anche G{in_corso['numero']} in corso (☑️ controllata)"
-        await q.answer("Fatto")
-        await log(context.bot, f"✏️ Quintetto {e(team['nome'])}: {ruolo} {e(nome_dopo)} ({chi(update)}"
-                               + (", admin" if admin else "") + f"){extra}")
+        esito = await _qc_salva(update, context, q, parti, team_id, team, s, g, admin, uid, azione)
     elif azione == "x":
         await q.answer()
         await q.edit_message_text(_testo_editor(team_id, g, admin)
@@ -421,6 +442,10 @@ async def cb_quintetto(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     else:
         await q.answer()
+        esito = g
+    if esito is True:
+        return
+    g = esito
     await q.edit_message_text(_testo_editor(team_id, g, admin), parse_mode="HTML", reply_markup=_tastiera(team_id, g, admin))
 
 
@@ -814,7 +839,7 @@ async def cambia_solo_bot(bot, team: dict, user, nome_admin: str) -> str:
         except Exception as err:
             logger.warning("Solo bot, avviso al GM %s: %s", gm, err)
     return (testo + "\n\n" + ("📣 Annunciato sul canale" if sul_canale else "⚠️ Annuncio sul canale non partito (vedi log)")
-            + (f", avvisato il GM." if avvisati else ", ma il GM non l'ho raggiunto in privato (non ha avviato il bot?)."))
+            + (", avvisato il GM." if avvisati else ", ma il GM non l'ho raggiunto in privato (non ha avviato il bot?)."))
 
 
 async def cmd_solo_bot(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -957,7 +982,7 @@ def promemoria(t: dict, g: dict) -> tuple[str, K]:
     inc = incompatibilita(t["id"])
     if inc:
         testo += "\n\n⚠️ " + "\n⚠️ ".join(e(x) for x in inc)
-    testo += (f"\n\nVa bene così o vuoi cambiarlo? "
+    testo += ("\n\nVa bene così o vuoi cambiarlo? "
               + (f"Attenzione: {SOLO_BOT}. " if t["id"] in db.solo_bot_attivi() else f"Confermarlo o aggiornarlo qui {FAVORE}. ") +
                "Puoi cambiarlo in qualsiasi momento con /quintetto, anche dopo averlo confermato.\n"
                "La panchina invece sì: mandamela qui, 5 giocatori, uno per riga.")

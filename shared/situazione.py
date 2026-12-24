@@ -197,7 +197,6 @@ async def rispondi(msg, gid: int, periodo: PER.Periodo) -> None:
 
 
 async def cmd_rendimento_situazione(update, context):
-    from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as K
     from shared import giocatore as G
     msg = update.effective_message
     try:

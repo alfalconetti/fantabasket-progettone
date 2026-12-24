@@ -381,12 +381,8 @@ def _estrai(g: dict, rng: random.Random, k: float = 1.0, gioca: bool | None = No
     return sum(v) / len(v)
 
 
-def squadra(sq: dict, sq_calc: dict, c: dict, giorni, partite_giorno, tab, inf, x: dict, assenti: dict | None = None,
-            rientro: dict | None = None) -> dict:
-    """Titolari e panchina attesi di una squadra (FADD prevista compresa); scrive conta e tag nelle righe. Con
-    `rientro` (v7.51.0) gli Out possono rientrare: se quello della FADD prevista rientra, la FADD non c'è ("se_gioca":
-    titolari e panchina di quel caso)."""
-    righe = sq["righe"]
+def _attesi(righe: list, c: dict, giorni, partite_giorno, tab, inf, x: dict, assenti: dict | None, rientro: dict | None) -> list[dict]:
+    """Per ogni riga i punti veri e attesi del giocatore (`fisso`: quello che porta se non ci sono sorprese)."""
     gg = []
     for i, riga in enumerate(righe):
         a = riga["_a"]
@@ -396,30 +392,24 @@ def squadra(sq: dict, sq_calc: dict, c: dict, giorni, partite_giorno, tab, inf, 
         g["fisso"] = _atteso(g) if a else 0.0
         g["riga"], g["titolare"] = riga, i < 5
         gg.append(g)
-    tit, pan = gg[:5], gg[5:]
-    titolari_a = {g["riga"]["_a"] for g in tit if g["riga"]["_a"]}
-    for g in pan:                                          # come calcolo.punteggio_squadra: doppio a 0, ceduto fuori
-        if g["riga"]["_a"] and g["riga"]["_a"] in titolari_a:
-            g.update(fisso=0.0, attese=[], vere=[], doppio=True)
-    pan = [g for g in pan if not g["riga"]["_ceduto"]]
-    fadd = sq_calc.get("fadd")
-    if fadd:                                               # la FADD vera, già decisa
+    return gg
+
+
+def _fadd_attesa(tit: list, pan: list, inf, fadd: dict | None):
+    """Chi esce e chi entra: la FADD vera, già decisa; o prevista (non ha giocato, non giocherà, indisponibile)."""
+    if fadd:
         esce = next((g for g in tit if g["riga"]["_a"] == fadd["esce"].get("atleta")), None)
         entra = next((g for g in pan if g["riga"]["_a"] == fadd["entra"].get("atleta")), None)
-    else:                                                  # prevista: non ha giocato, non giocherà, indisponibile
-        esce = next((g for g in tit if g["riga"]["_a"] and not g["vere"] and not g["attese"]
-                     and g["vero"].get("come") == "zero" and inf.get(g["riga"]["_a"]) and inf.get(g["riga"]["_a"]) != "Probable"), None)
-        entra = next((g for g in pan if not g.get("doppio") and esce and g["riga"]["_ruolo"] == esce["riga"]["_ruolo"]), None) if esce else None
-        if not entra:
-            esce = None
-    se_gioca = None
-    if esce and entra:
-        if esce.get("forse"):                              # v7.51.0: se rientra, niente FADD
-            se_gioca = {"tit": tit, "pan": pan, "esce": esce}
-        tit = [entra if g is esce else g for g in tit]
-        pan = [g for g in pan if g is not entra]
-    q_esce = esce["quota"] if se_gioca else 0.0
-    for g in gg:                                           # cosa scrivere nella colonna «Punti effettivi»
+        return esce, entra
+    esce = next((g for g in tit if g["riga"]["_a"] and not g["vere"] and not g["attese"]
+                 and g["vero"].get("come") == "zero" and inf.get(g["riga"]["_a"]) and inf.get(g["riga"]["_a"]) != "Probable"), None)
+    entra = next((g for g in pan if not g.get("doppio") and esce and g["riga"]["_ruolo"] == esce["riga"]["_ruolo"]), None) if esce else None
+    return (esce if entra else None), entra
+
+
+def _scrivi_conta(gg: list, tit: list, esce, entra, se_gioca, q_esce: float) -> None:
+    """Cosa scrivere nella colonna «Punti effettivi» di ogni riga."""
+    for g in gg:
         riga = g["riga"]
         if g is esce and se_gioca:
             riga["conta"], riga["tag"], riga["quota"] = tp(_se_gioca(g)), "xforse", f"{round(q_esce * 100)}%"
@@ -436,6 +426,31 @@ def squadra(sq: dict, sq_calc: dict, c: dict, giorni, partite_giorno, tab, inf, 
             riga["tag"] = "x" if g["attese"] else ("media" if g["vero"].get("come") == "media" else "")
         elif not g["titolare"] and riga["tag"] not in ("ceduto", "doppio"):
             riga["conta"], riga["tag"] = "", ""            # i supplementari attesi non si scrivono (sono nella probabilità)
+
+
+def squadra(sq: dict, sq_calc: dict, c: dict, giorni, partite_giorno, tab, inf, x: dict, assenti: dict | None = None,
+            rientro: dict | None = None) -> dict:
+    """Titolari e panchina attesi di una squadra (FADD prevista compresa); scrive conta e tag nelle righe. Con
+    `rientro` (v7.51.0) gli Out possono rientrare: se quello della FADD prevista rientra, la FADD non c'è ("se_gioca":
+    titolari e panchina di quel caso). (v9.4.20: divisa in funzioni più piccole, stesso risultato.)"""
+    gg = _attesi(sq["righe"], c, giorni, partite_giorno, tab, inf, x, assenti, rientro)
+    tit, pan = gg[:5], gg[5:]
+    titolari_a = {g["riga"]["_a"] for g in tit if g["riga"]["_a"]}
+    for g in pan:                                          # come calcolo.punteggio_squadra: doppio a 0, ceduto fuori
+        if g["riga"]["_a"] and g["riga"]["_a"] in titolari_a:
+            g.update(fisso=0.0, attese=[], vere=[], doppio=True)
+    pan = [g for g in pan if not g["riga"]["_ceduto"]]
+    fadd = sq_calc.get("fadd")
+    esce, entra = _fadd_attesa(tit, pan, inf, fadd)
+    se_gioca = None
+    if esce and entra:
+        if esce.get("forse"):                              # v7.51.0: se rientra, niente FADD
+            se_gioca = {"tit": tit, "pan": pan, "esce": esce}
+        tit = [entra if g is esce else g for g in tit]
+        pan = [g for g in pan if g is not entra]
+    q_esce = esce["quota"] if se_gioca else 0.0
+    _scrivi_conta(gg, tit, esce, entra, se_gioca, q_esce)
+
     # totale atteso: un Out che può rientrare vale quota × «se gioca» + il resto × «se no» (0, o chi entra con la FADD)
     def atteso(g: dict) -> float:
         if se_gioca and g is entra:
@@ -484,6 +499,37 @@ def _pct(x: float) -> int:
     return 1 if v == 0 and x > 0 else 99 if v == 100 and x < 1 else v
 
 
+def _compagni_assenti(d: dict, s: str, ora) -> tuple[dict, float, int]:
+    """v7.50.0: compagni della rotazione Out di recente, +b a partita per ciascuno (b stimato ogni giorno)."""
+    try:
+        assenti = compagni_out([rg.get("nba") for sq in d["squadre"] for rg in sq["righe"] if rg["_a"]], s, ora or _adesso())
+        b_out, n_b = b_assente(s) if assenti else (0.0, 0)
+        return assenti, b_out, n_b
+    except Exception as err:                               # la correzione non deve mai fermare /xpartita
+        logger.warning("/xpartita, compagni Out: %s", err)
+        return {}, 0.0, 0
+
+
+def _stime_sicure(s: str, ora) -> dict | None:
+    """v7.51.0: gli Out rientrano con la quota del giorno, deviazione per k (stimati sulla stagione, come b)."""
+    try:
+        return stime(s, ora or _adesso())
+    except Exception as err:                               # le stime non devono mai fermare /xpartita
+        logger.warning("/xpartita, quota di rientro e k: %s", err)
+        return None
+
+
+def _note_fadd(d: dict, sq: dict, sx: dict, inf) -> None:
+    if sx["fadd"]:
+        esce, entra = sx["fadd"]
+        d["note"].insert(0, f"FADD {sq['nome']} prevista: esce {esce['riga']['nome']} ({inf.get(esce['riga']['_a'])}), "
+                            f"entra {entra['riga']['nome']} dalla panchina, stesso ruolo")
+    if sx["fadd_forse"]:
+        esce, entra = sx["fadd_forse"]
+        d["note"].insert(0, f"FADD {sq['nome']} possibile: se {esce['riga']['nome']} ({inf.get(esce['riga']['_a'])}) non "
+                            f"gioca, entra {entra['riga']['nome']} dalla panchina, stesso ruolo")
+
+
 def applica(d: dict, *, s, n, giorni, partite_giorno, tab, inf, c, r, bonus, ora, giorno_inf=None, inf_info=None,
             ultime_nba=None) -> None:
     """Trasforma i dati di /partita in quelli di /xpartita. Giornata già calcolata o convalidata, o senza partite
@@ -496,19 +542,8 @@ def applica(d: dict, *, s, n, giorni, partite_giorno, tab, inf, c, r, bonus, ora
     x = xfp(atleti, s, ora)
     adesso = [sq["punti"] for sq in d["squadre"]] if d["stato"] != "da giocare" else None
     calc = (r["sc"], r["st"])
-    # v7.50.0: compagni della rotazione Out di recente, +b a partita per ciascuno (b stimato ogni giorno)
-    try:
-        assenti = compagni_out([rg.get("nba") for sq in d["squadre"] for rg in sq["righe"] if rg["_a"]], s, ora or _adesso())
-        b_out, n_b = b_assente(s) if assenti else (0.0, 0)
-    except Exception as err:                               # la correzione non deve mai fermare /xpartita
-        logger.warning("/xpartita, compagni Out: %s", err)
-        assenti, b_out, n_b = {}, 0.0, 0
-    # v7.51.0: gli Out rientrano con la quota del giorno, deviazione per k (stimati sulla stagione, come b)
-    try:
-        st = stime(s, ora or _adesso())
-    except Exception as err:                               # le stime non devono mai fermare /xpartita
-        logger.warning("/xpartita, quota di rientro e k: %s", err)
-        st = None
+    assenti, b_out, n_b = _compagni_assenti(d, s, ora)
+    st = _stime_sicure(s, ora)
     rientro = ({"quota": st["quota"], "giorno": giorno_inf, "info": inf_info or {}, "ultime": ultime_nba or {}}
                if st else None)
     k = st["k"] if st else 1.0
@@ -518,14 +553,7 @@ def applica(d: dict, *, s, n, giorni, partite_giorno, tab, inf, c, r, bonus, ora
     for i, (sq, sx) in enumerate(zip(d["squadre"], sq_x)):
         b = float(bonus) if i == 0 else 0.0
         sq.update(totale=tp(sx["totale"]), punti=tp(esatto(sx["totale"] + b)), supp="", favorita=(pc, pt)[i] > 0.5)
-        if sx["fadd"]:
-            esce, entra = sx["fadd"]
-            d["note"].insert(0, f"FADD {sq['nome']} prevista: esce {esce['riga']['nome']} ({inf.get(esce['riga']['_a'])}), "
-                                f"entra {entra['riga']['nome']} dalla panchina, stesso ruolo")
-        if sx["fadd_forse"]:
-            esce, entra = sx["fadd_forse"]
-            d["note"].insert(0, f"FADD {sq['nome']} possibile: se {esce['riga']['nome']} ({inf.get(esce['riga']['_a'])}) non "
-                                f"gioca, entra {entra['riga']['nome']} dalla panchina, stesso ruolo")
+        _note_fadd(d, sq, sx, inf)
     d["note"] = [nt for nt in d["note"] if not nt.startswith("Supplementari:")]
     quante = f"{SIMULAZIONI:,}".replace(",", ".")
     d["note"].insert(0, "xFP = fantapunti attesi (in corsivo viola con la ~): per ogni partita che deve ancora giocare, la media "

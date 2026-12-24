@@ -48,23 +48,9 @@ def _roster() -> list[dict]:
                     WHERE c.attivo ORDER BY c.team_id, g.nome_common""", (settings.stagione_corrente(),), many=True) or []
 
 
-def controlli(adesso: datetime | None = None) -> list[tuple[str, list[str], list[list[str]], str]]:
-    """[(titolo, intestazione, righe, nota)]: una tabella per controllo, righe vuote = tutto a posto."""
-    adesso = adesso or datetime.now(timezone.utc)
-    s = settings.stagione_corrente()
-    fase = settings.fase()
-    in_stagione = fase in FASI_STAGIONE
-    squadre = {t["id"]: t for t in tm.get_all_teams()}
-    nome = lambda tid: (squadre.get(tid) or {}).get("nome", tid)
-    rows = _roster()
-    out = []
+# v9.4.20: i controlli divisi per sezione; ognuno aggiunge le sue tabelle a `out`
 
-    # 1. calcolo
-    out.append(("Senza id ESPN (i loro punti non contano)", ["Squadra", "Giocatore"],
-                [[nome(r["team_id"]), r["nome_common"]] for r in rows if not r["espn_id"]],
-                "Si abbinano su loucabot: /espn_mancanti, /espn_abbina ID_GIOCATORE ID_ESPN."))
-
-    # 2. ruoli
+def _c_ruoli(out: list, rows: list, squadre: dict, nome, s, in_stagione: bool) -> None:
     out.append(("Senza posizioni eleggibili", ["Squadra", "Giocatore"],
                 [[nome(r["team_id"]), r["nome_common"]] for r in rows if not (r["posizioni"] or "").strip()],
                 "Si aggiungono con /import_posizioni_eleggibili o /set_posizioni_eleggibili."))
@@ -86,8 +72,10 @@ def controlli(adesso: datetime | None = None) -> list[tuple[str, list[str], list
     out.append((f"Minimi dei ruoli impossibili ({m['G']} G, {m['F']} F, {m['C']} C)", ["Squadra", "Posti mancanti"], defi,
                 "Anche con la scelta migliore dei ruoli mancanti. Dettaglio: /report_ruoli."))
 
-    # 3. squadre
-    cap_r, slot_r, n_r = [], [], []
+
+
+def _c_squadre(out: list, squadre: dict, s, in_stagione: bool) -> None:
+    cap_r, slot_r = [], []
     for tid, t in squadre.items():
         cap = db.cap_occupato_team(tid, s)
         limite = settings.cap_limite_team(t)
@@ -105,7 +93,9 @@ def controlli(adesso: datetime | None = None) -> list[tuple[str, list[str], list
     out.append(("Giocatori a roster fuori dai limiti (slot)", ["Squadra", "Slot occupati", "Limite"], slot_r,
                 "Slot: DPE approvate prima della deadline e 10-day non contano."))
 
-    # 4. contratti
+
+
+def _c_contratti(out: list, rows: list, nome, adesso: datetime) -> None:
     con = []
     for r in rows:
         if r["tipo"] == "10day":
@@ -121,7 +111,9 @@ def controlli(adesso: datetime | None = None) -> list[tuple[str, list[str], list
     out.append(("Contratti da guardare", ["Squadra", "Giocatore", "Contratto", "Cosa"], con,
                 "Da verificare: possono essere casi voluti (contratti storici, decisioni degli admin)."))
 
-    # 5. anagrafica
+
+
+def _c_anagrafica(out: list, rows: list, nome, s) -> None:
     out.append(("Senza data di nascita", ["Squadra", "Giocatore"],
                 [[nome(r["team_id"]), r["nome_common"]] for r in rows if not r["data_nascita"]],
                 "Servono per età e classifiche: /set_nascita, /nascite_mancanti."))
@@ -152,6 +144,26 @@ def controlli(adesso: datetime | None = None) -> list[tuple[str, list[str], list
                 "si agganciano le formule (prima andava il nome dei bot, e per questi giocatori le formule non trovavano niente).",
                 "info"))
 
+
+
+def controlli(adesso: datetime | None = None) -> list[tuple[str, list[str], list[list[str]], str]]:
+    """[(titolo, intestazione, righe, nota)]: una tabella per controllo, righe vuote = tutto a posto."""
+    adesso = adesso or datetime.now(timezone.utc)
+    s = settings.stagione_corrente()
+    fase = settings.fase()
+    in_stagione = fase in FASI_STAGIONE
+    squadre = {t["id"]: t for t in tm.get_all_teams()}
+    nome = lambda tid: (squadre.get(tid) or {}).get("nome", tid)
+    rows = _roster()
+    out = []
+    # 1. calcolo
+    out.append(("Senza id ESPN (i loro punti non contano)", ["Squadra", "Giocatore"],
+                [[nome(r["team_id"]), r["nome_common"]] for r in rows if not r["espn_id"]],
+                "Si abbinano su loucabot: /espn_mancanti, /espn_abbina ID_GIOCATORE ID_ESPN."))
+    _c_ruoli(out, rows, squadre, nome, s, in_stagione)          # 2. ruoli
+    _c_squadre(out, squadre, s, in_stagione)                    # 3. squadre
+    _c_contratti(out, rows, nome, adesso)                       # 4. contratti
+    _c_anagrafica(out, rows, nome, s)                           # 5. anagrafica
     # 6. registro
     try:
         reg = [[p] for p in db.controlli_coerenza()]

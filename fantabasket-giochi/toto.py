@@ -396,7 +396,7 @@ def testo_esito(s: str, g: int) -> str | None:
                       AND giuste = %s GROUP BY uid ORDER BY COUNT(*) DESC""", (s, g, f), many=True) or []
         nomi = ", ".join(e(SC.nome(c["uid"], c["team_id"])) + (f" ×{c['n']}" if c["n"] > 1 else "") for c in chi)
         t.append(f"<b>{f}</b> · {nomi} · <b>{_fs(x['a_testa'])}</b>" + (" a colonna" if x["colonne"] > 1 else ""))
-    t.append(f"\n<i>Prossima giornata: si gioca in privato con QF Games → 🎰 Totofantabasket</i>")
+    t.append("\n<i>Prossima giornata: si gioca in privato con QF Games → 🎰 Totofantabasket</i>")
     return "\n".join(t)
 
 

@@ -19,7 +19,7 @@ Una variante «batte le quote» solo con almeno MIN_SCOMMESSE scommesse e guadag
 """
 import logging
 import math
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import config
@@ -167,7 +167,7 @@ def report(oggi: date | None = None) -> str:
     oggi = oggi or datetime.now(ROMA).date()
     s = config.stagione()
     dal, al = mese_prima(oggi)
-    parti = [(f"1. /xpartita: probabilità della vigilia contro i risultati", lambda: calibrazione_partite(s, dal, al)),
+    parti = [("1. /xpartita: probabilità della vigilia contro i risultati", lambda: calibrazione_partite(s, dal, al)),
              ("2. Giocatori, i metodi", lambda: metodi(s, dal)),
              ("3. Giocatori e xFP, i pesi del centro", lambda: pesi(s, dal)),
              ("4. Le quote vere dei giocatori", lambda: quote_vere(s, dal, al)),

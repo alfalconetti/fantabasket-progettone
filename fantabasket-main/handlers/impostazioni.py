@@ -19,7 +19,6 @@ import html
 import json
 import logging
 import math
-import os
 
 from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as K, Update
 from telegram.ext import (CallbackQueryHandler, CommandHandler, ContextTypes, ConversationHandler,

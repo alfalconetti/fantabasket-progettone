@@ -206,95 +206,123 @@ def _ha_condizioni(g: dict) -> bool:
                               "anni", "watch", "rookie", "media", "minuti", "pick", "draft", "media_ultime")) or g["infortunati"] is not None
 
 
+def _parola_sola(p: str, f: dict, glob: dict) -> None:
+    """Un filtro senza «chiave:» (ruolo, stato, watch, rookie, aiuto) o una parola del nome."""
+    up, low = p.upper(), p.lower()
+    if low in ("and", "&", "&&"):                      # v7.27.0: «and» tra due filtri (sono già in «e»)
+        return
+    if low in ("aiuto", "help", "?"):
+        glob["aiuto"] = True
+    elif low in ("watch", "watchlist", "seguiti"):
+        f["watch"] = True                            # la watchlist di chi scrive (v7.8.0), solo in privato
+    elif low in ("rookie", "rookies"):
+        f["rookie"] = True                           # contratto rookie (v7.9.2, Luca 14/11: solo i firmati)
+    elif up in RUOLI or up in GRUPPI:
+        f["ruoli"] |= _ruoli("ruolo", up)
+    elif low in STATI:
+        f["stato"] |= _stati(p)
+    else:
+        f["parole"].append(p)
+
+
+def _squadre_filtro(v: str, f: dict) -> None:
+    from shared.squadre import cerca_squadra
+    for nome_sq in filter(None, (x.strip() for x in v.split(","))):
+        t = cerca_squadra(nome_sq, L.squadre())
+        if not t:
+            raise Errore(f"Nessuna squadra trovata con «{nome_sq}».")
+        if t["id"] not in [x["id"] for x in f["squadra"]]:
+            f["squadra"].append(t)
+
+
+def _regex_nome(v: str):
+    if len(v) > MAX_REGEX:
+        raise Errore(f"«nome:»: al massimo {MAX_REGEX} caratteri.")
+    try:
+        return re.compile(v, re.IGNORECASE)
+    except re.error as err:
+        raise Errore(f"«nome:{v}»: espressione regolare non valida ({err}).")
+
+
+# le chiavi che aggiungono una soglia numerica a una lista del gruppo: chiave del gruppo, etichetta (v7.41.0, v7.52.0, v8.30.0)
+_SOGLIE = {**{k: ("media_ultime", "media ult.") for k in ("media_ultime", "media_ult", "mu")},
+           **{k: ("media", None) for k in ("media", "fantamedia", "fm")},
+           **{k: ("minuti", "min") for k in ("minuti", "min", "minutaggio")},
+           **{k: ("pick", "pick") for k in ("pick", "scelta")},
+           **{k: ("draft", "draft") for k in ("draft", "anno_draft")}}
+
+
+def _filtro_kv(k: str, v: str, p: str, f: dict) -> bool:
+    """Una «chiave:valore» che filtra i giocatori; False se la chiave non è di questo tipo."""
+    if k in ("ruolo", "ruoli", "pos"):
+        f["ruoli"] |= _ruoli(k, v)
+    elif k == "stato":
+        f["stato"] |= _stati(v, p)
+    elif k == "nba":
+        f["nba"] |= {x.upper() for x in v.split(",") if x}
+    elif k in ("squadra", "team"):
+        _squadre_filtro(v, f)
+    elif k == "ruolo_squadra":
+        f["ruolo_squadra"] |= _ruoli(k, v)
+    elif k == "nome":
+        f["regex"] = _regex_nome(v)
+    elif k in _SOGLIE:
+        dove, lbl = _SOGLIE[k]
+        f[dove].append(_media(k, v, lbl) if lbl else _media(k, v))
+    elif k in ("min_g", "ming", "partite"):
+        f["min_g"] = _numero(k, v)
+    elif k in ("costo", "importo"):
+        f["costo"], f["costo_t"] = _confronto(k, v), _testo_confronto(v, "costo", "M")
+    elif k == "anni":
+        f["anni"], f["anni_t"] = _confronto(k, v), _testo_confronto(v, "anni")
+    elif k in ("infortunati", "infortunato"):
+        if v.lower() not in ("no", "si", "sì"):
+            raise Errore(f"«{p}»: infortunati:no o infortunati:si.")
+        f["infortunati"] = v.lower() != "no"
+    else:
+        return False
+    return True
+
+
+def _globale_kv(k: str, v: str, p: str, oggi: int, glob: dict) -> None:
+    """Le opzioni che valgono per tutta la ricerca: anno, top, ultime, ordina."""
+    if k == "anno":
+        m = re.fullmatch(r"(\d{4})(?:-\d{2,4})?", v)
+        if not m or not 1979 <= int(m[1]) <= oggi:
+            raise Errore(f"«{p}»: l'anno è quello di inizio della stagione, dal 1979 al {oggi} (2024 = 2024-25).")
+        glob["anno"] = int(m[1])
+    elif k == "top":
+        glob["top"] = _numero(k, v) or None
+    elif k in ("ultime", "ult"):                      # v8.30.0 (Luca, 15/12): le ultime N partite
+        n = _numero(k, v)
+        if n < 1:
+            raise Errore(f"«{p}»: almeno 1 partita.")
+        glob["ultime"] = n
+    elif k == "ordina":                              # v7.42.0 (Luca, 28/11): + crescente, - decrescente (il default)
+        w = v.lower().strip()
+        verso = w[-1] if w[-1:] in ("+", "-") else ""
+        w = w.rstrip("+-")
+        if w not in ORDINI:
+            raise Errore(f"«{p}»: si ordina per {', '.join(ORDINI)}, con + (crescente) o - (decrescente) in fondo.")
+        glob["ordina"], glob["verso"] = ("ultime" if w == "ultime5" else w), verso
+    else:
+        raise Errore(f"Filtro sconosciuto: «{k}:». /giocatori aiuto per l'elenco.")
+
+
 def _gruppo(parti: list[str], oggi: int, glob: dict) -> dict:
-    """Un gruppo di filtri in «e». Le opzioni che valgono per tutti (anno, top, ordina, aiuto) vanno in glob."""
+    """Un gruppo di filtri in «e». Le opzioni che valgono per tutti (anno, top, ordina, aiuto) vanno in glob.
+    (v9.4.20: divisa in funzioni più piccole, stesso risultato.)"""
     f = _vuoto()
     for p in parti:
         k, sep, v = p.partition(":")
         k = k.lower()
         if not sep:
-            up = p.upper()
-            if p.lower() in ("and", "&", "&&"):            # v7.27.0: «and» tra due filtri (sono già in «e»)
-                continue
-            if p.lower() in ("aiuto", "help", "?"):
-                glob["aiuto"] = True
-            elif p.lower() in ("watch", "watchlist", "seguiti"):
-                f["watch"] = True                        # la watchlist di chi scrive (v7.8.0), solo in privato
-            elif p.lower() in ("rookie", "rookies"):
-                f["rookie"] = True                       # contratto rookie (v7.9.2, Luca 14/11: solo i firmati)
-            elif up in RUOLI or up in GRUPPI:
-                f["ruoli"] |= _ruoli("ruolo", up)
-            elif p.lower() in STATI:
-                f["stato"] |= _stati(p)
-            else:
-                f["parole"].append(p)
+            _parola_sola(p, f, glob)
             continue
         if not v:
             raise Errore(f"«{p}»: manca il valore dopo i due punti.")
-        if k in ("ruolo", "ruoli", "pos"):
-            f["ruoli"] |= _ruoli(k, v)
-        elif k == "stato":
-            f["stato"] |= _stati(v, p)
-        elif k == "nba":
-            f["nba"] |= {x.upper() for x in v.split(",") if x}
-        elif k in ("squadra", "team"):
-            from shared.squadre import cerca_squadra
-            for nome_sq in filter(None, (x.strip() for x in v.split(","))):
-                t = cerca_squadra(nome_sq, L.squadre())
-                if not t:
-                    raise Errore(f"Nessuna squadra trovata con «{nome_sq}».")
-                if t["id"] not in [x["id"] for x in f["squadra"]]:
-                    f["squadra"].append(t)
-        elif k == "ruolo_squadra":
-            f["ruolo_squadra"] |= _ruoli(k, v)
-        elif k == "nome":
-            if len(v) > MAX_REGEX:
-                raise Errore(f"«nome:»: al massimo {MAX_REGEX} caratteri.")
-            try:
-                f["regex"] = re.compile(v, re.IGNORECASE)
-            except re.error as err:
-                raise Errore(f"«nome:{v}»: espressione regolare non valida ({err}).")
-        elif k == "anno":
-            m = re.fullmatch(r"(\d{4})(?:-\d{2,4})?", v)
-            if not m or not 1979 <= int(m[1]) <= oggi:
-                raise Errore(f"«{p}»: l'anno è quello di inizio della stagione, dal 1979 al {oggi} (2024 = 2024-25).")
-            glob["anno"] = int(m[1])
-        elif k == "top":
-            glob["top"] = _numero(k, v) or None
-        elif k in ("ultime", "ult"):                      # v8.30.0 (Luca, 15/12): le ultime N partite
-            n = _numero(k, v)
-            if n < 1:
-                raise Errore(f"«{p}»: almeno 1 partita.")
-            glob["ultime"] = n
-        elif k in ("media_ultime", "media_ult", "mu"):    # v8.30.0: la media delle ultime N
-            f["media_ultime"].append(_media(k, v, "media ult."))
-        elif k in ("min_g", "ming", "partite"):
-            f["min_g"] = _numero(k, v)
-        elif k in ("costo", "importo"):
-            f["costo"], f["costo_t"] = _confronto(k, v), _testo_confronto(v, "costo", "M")
-        elif k in ("media", "fantamedia", "fm"):
-            f["media"].append(_media(k, v))
-        elif k in ("minuti", "min", "minutaggio"):          # v7.41.0 (Luca, 28/11): i minuti a partita
-            f["minuti"].append(_media(k, v, "min"))
-        elif k in ("pick", "scelta"):                    # v7.52.0 (Luca, 06/12): la scelta al draft del fantabasket
-            f["pick"].append(_media(k, v, "pick"))
-        elif k in ("draft", "anno_draft"):               # v7.52.0: l'anno del draft (2025+, 2024-, 2023-2025)
-            f["draft"].append(_media(k, v, "draft"))
-        elif k == "anni":
-            f["anni"], f["anni_t"] = _confronto(k, v), _testo_confronto(v, "anni")
-        elif k in ("infortunati", "infortunato"):
-            if v.lower() not in ("no", "si", "sì"):
-                raise Errore(f"«{p}»: infortunati:no o infortunati:si.")
-            f["infortunati"] = v.lower() != "no"
-        elif k == "ordina":                              # v7.42.0 (Luca, 28/11): + crescente, - decrescente (il default)
-            w = v.lower().strip()
-            verso = w[-1] if w[-1:] in ("+", "-") else ""
-            w = w.rstrip("+-")
-            if w not in ORDINI:
-                raise Errore(f"«{p}»: si ordina per {', '.join(ORDINI)}, con + (crescente) o - (decrescente) in fondo.")
-            glob["ordina"], glob["verso"] = ("ultime" if w == "ultime5" else w), verso
-        else:
-            raise Errore(f"Filtro sconosciuto: «{k}:». /giocatori aiuto per l'elenco.")
+        if not _filtro_kv(k, v, p, f):
+            _globale_kv(k, v, p, oggi, glob)
     return f
 
 
@@ -475,53 +503,63 @@ def filtra(righe: list[dict], f: dict, oggi: int, seguiti: set | None = None) ->
     return _ordina(out, f)
 
 
+def _soglie(v, condizioni) -> bool:
+    """Tutte le condizioni numeriche (fn, testo) su v, che deve esserci."""
+    return v is not None and all(fn(float(v)) for fn, _ in condizioni)
+
+
+def _di_squadra(x: dict, f: dict) -> bool:
+    tid = x["contratto"]["team_id"] if x["contratto"] else x["diritti"]
+    return tid in [t["id"] for t in f["squadra"]]
+
+
+def _nome_ok(x: dict, f: dict, parole: list) -> bool:
+    if f["regex"] and not (f["regex"].search(x["nome"]) or f["regex"].search(_senza_accenti(x["nome"]))):
+        return False
+    return not parole or all(p in L.norm(x["nome"]) for p in parole)
+
+
+def _numeri_ok(x: dict, f: dict) -> bool:
+    if f["min_g"] and x["g"] < f["min_g"]:
+        return False
+    if f.get("media") and not _soglie(x["media"], f["media"]):
+        return False
+    mu = x["ult"] if x.get("ult") is not None else x["media"]     # v8.30.0: chi non ha N partite, la media
+    if f.get("media_ultime") and not _soglie(mu, f["media_ultime"]):
+        return False
+    if f.get("minuti") and not _soglie(x.get("minuti"), f["minuti"]):
+        return False
+    dr = x.get("draft") or {}
+    if f.get("pick") and not _soglie(dr.get("pick"), f["pick"]):
+        return False
+    return not (f.get("draft") and not (dr.get("anno") and _soglie(dr["anno"], f["draft"])))
+
+
+def _contratto_ok(x: dict, f: dict) -> bool:
+    if f["costo"] and not (x["contratto"] and f["costo"](float(x["contratto"]["importo"]))):
+        return False
+    if f["anni"] and not (x["contratto"] and f["anni"](float(x["anni"]))):
+        return False
+    return f["infortunati"] is None or bool(x["inf"]) == f["infortunati"]
+
+
 def _passa(x: dict, f: dict, seguiti: set) -> bool:
-    """x rispetta tutti i filtri del gruppo f."""
-    parole = [L.norm(p) for p in f["parole"]]
-    st = stato(x)
-    for _ in (0,):
-        if f.get("watch") and x["id"] not in seguiti:
-            continue
-        if f["stato"] and st not in f["stato"]:
-            continue
-        if f.get("rookie") and not (x["contratto"] and x["contratto"].get("tipo") == "rookie"):
-            continue
-        if f["ruoli"] and not f["ruoli"] & set(x["pos"]):
-            continue
-        if f["nba"] and (x["nba"] or "NO").upper() not in f["nba"]:      # «no» = senza squadra NBA
-            continue
-        if f["squadra"]:
-            tid = x["contratto"]["team_id"] if x["contratto"] else x["diritti"]
-            if tid not in [t["id"] for t in f["squadra"]]:
-                continue
-        if f["ruolo_squadra"] and not (x["contratto"] and x["contratto"].get("ruolo") in f["ruolo_squadra"]):
-            continue
-        if f["regex"] and not (f["regex"].search(x["nome"]) or f["regex"].search(_senza_accenti(x["nome"]))):
-            continue
-        if parole and not all(p in L.norm(x["nome"]) for p in parole):
-            continue
-        if f["min_g"] and x["g"] < f["min_g"]:
-            continue
-        if f.get("media") and not (x["media"] is not None and all(fn(float(x["media"])) for fn, _ in f["media"])):
-            continue
-        mu = x["ult"] if x.get("ult") is not None else x["media"]     # v8.30.0: chi non ha N partite, la media
-        if f.get("media_ultime") and not (mu is not None and all(fn(float(mu)) for fn, _ in f["media_ultime"])):
-            continue
-        if f.get("minuti") and not (x.get("minuti") is not None and all(fn(float(x["minuti"])) for fn, _ in f["minuti"])):
-            continue
-        dr = x.get("draft")
-        if f.get("pick") and not (dr and dr.get("pick") is not None and all(fn(float(dr["pick"])) for fn, _ in f["pick"])):
-            continue
-        if f.get("draft") and not (dr and dr.get("anno") and all(fn(float(dr["anno"])) for fn, _ in f["draft"])):
-            continue
-        if f["costo"] and not (x["contratto"] and f["costo"](float(x["contratto"]["importo"]))):
-            continue
-        if f["anni"] and not (x["contratto"] and f["anni"](float(x["anni"]))):
-            continue
-        if f["infortunati"] is not None and bool(x["inf"]) != f["infortunati"]:
-            continue
-        return True
-    return False
+    """x rispetta tutti i filtri del gruppo f. (v9.4.20: i controlli divisi per tipo, stesso risultato.)"""
+    if f.get("watch") and x["id"] not in seguiti:
+        return False
+    if f["stato"] and stato(x) not in f["stato"]:
+        return False
+    if f.get("rookie") and not (x["contratto"] and x["contratto"].get("tipo") == "rookie"):
+        return False
+    if f["ruoli"] and not f["ruoli"] & set(x["pos"]):
+        return False
+    if f["nba"] and (x["nba"] or "NO").upper() not in f["nba"]:      # «no» = senza squadra NBA
+        return False
+    if f["squadra"] and not _di_squadra(x, f):
+        return False
+    if f["ruolo_squadra"] and not (x["contratto"] and x["contratto"].get("ruolo") in f["ruolo_squadra"]):
+        return False
+    return _nome_ok(x, f, [L.norm(p) for p in f["parole"]]) and _numeri_ok(x, f) and _contratto_ok(x, f)
 
 
 def _ordina(out: list[dict], f: dict) -> list[dict]:
@@ -737,7 +775,6 @@ def risposta(testo: str, uid: int | None = None, privato: bool = True) -> dict:
 
 async def cmd_giocatori(update, context):
     import asyncio
-    from telegram import InputMediaPhoto
     msg = update.effective_message
     testo = (msg.text or "").split(maxsplit=1)
     privato = getattr(getattr(update, "effective_chat", None), "type", "private") == "private"

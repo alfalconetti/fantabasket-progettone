@@ -768,3 +768,7 @@ Niente cambia per chi usa il bot: codice spostato senza modifiche.
 ## v95 (2026-12-24, progettone v9.4.18)
 
 - Gli errori lasciati andare con `dato=True` in una riga al giorno sul canale log (09:55, solo se ce ne sono); log di Docker con un tetto (5 × 20 MB).
+
+## v96 (2026-12-24, progettone v9.4.20)
+
+- Funzioni più piccole, stesso risultato: `firma_comune._registra_firma_finale` e `utils.build_canale_message` (provato con 40.000 messaggi a caso, uguali); via import inutilizzati e f-string senza segnaposto.

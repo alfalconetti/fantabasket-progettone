@@ -56,7 +56,17 @@ Durante la giornata c'è **il tuo live**, come `/partita`:
 
 Sotto, **tutte le altre partite** della giornata (anche in **Giornata**, sopra quintetto e panchina): toccane una e si apre
 in un foglio, con in cima il **tabellone** (punteggio, record, bonus casa; il nome di una squadra apre la squadra), poi
-**🎛️ Simula questa partita** se non è finita, poi la partita come il tuo live, sulla squadra di casa.
+**🎛️ Simula questa partita** se non è finita, poi la partita come il tuo live, sulla squadra di casa. Sotto il tabellone
+**🖼 Immagine /partita** manda l'immagine della partita in chat col bot, come il comando.
+
+Senza live la Home segue `/partita` senza argomenti. A giornata calcolata c'è la tua partita (tabellone e notti) e sotto
+la giornata (tocca per aprirla). Appena convalidata, sotto compaiono già la **prossima partita** (contro chi, coi record)
+e la **prossima giornata**; la convalidata resta sopra fino al pomeriggio del primo giorno della nuova (di solito le 16),
+poi resta solo la prossima.
+
+La squadra che guardi si sceglie in alto (👁): vale per Home, Squadra, Giornata e Calendario e resta finché non tocchi
+**↩ la mia** (con un'altra squadra la barra è colorata). È solo per guardare: i comandi partono sempre da te, e delle altre
+squadre non vedi quintetto, panchina e cose da fare.
 
 ### 🎛️ Simula
 
@@ -88,9 +98,29 @@ free agent **💰 Apri l'asta**, 10-day e, al draft, «Scelgo».
 
 ## Giornata
 
+Toccando **Giornata N ▾** scegli la giornata da un elenco (quella di adesso in grassetto). Nella giornata di adesso in
+cima **⚠️ Da sistemare** dice cosa manca o non va (ruoli vuoti, titolari che non giocano o sono Out, panchina non
+mandata); sotto ci sono la tua partita e **Le altre partite**. In una giornata futura vedi la formazione di adesso con
+gli stessi avvisi: il quintetto è uno solo, quindi se lo tocchi un avviso ti dice che lo cambi già per la giornata di
+adesso.
+
+In **Lega › Calendario**: **La squadra** (quella scelta in alto) con tutte le sue giornate, oppure **Tutta la lega**
+giornata per giornata.
+
+In cima **◀ Giornata N ▶** scorre tutte le giornate: quelle vecchie e future si vedono come in Home (la tua partita e
+tutte le partite, che si toccano); **torna alla N** riporta a quintetto e panchina.
+
 **Quintetto** (con le facce): tocca un ruolo e scegli chi gioca, poi **Salva e conferma**. **Panchina**: aggiungi i
-panchinari in ordine, scrivi il soprannome che vuoi, poi **Manda**. Il bot controlla tutto come in chat (avvisi per chi è
-Out o non gioca).
+panchinari, il nome è quello vero (se vuoi scegli un soprannome dalla tendina); per cambiare l'ordine trascina la maniglia
+⠿ a sinistra, la ✕ a destra lo toglie; poi **Manda**. Il bot controlla tutto come in chat (avvisi per chi è Out, non gioca
+o è anche titolare).
+
+Come nel bot, nel quintetto puoi scegliere anche chi hai in panchina e viceversa (poi sistemi: chi resta in tutti e due
+conta da titolare, e in panchina quel posto vale 0). Non per le squadre «solo bot»: lì fa fede il quintetto nel bot, quindi
+un titolare non può stare in panchina e non compare nelle scelte.
+
+Mandata la panchina, la vedi com'è con **✏️ Modifica la panchina** sotto: niente cambi per sbaglio. Toccandolo si torna a
+modificarla (**Rimanda la panchina**, oppure **Lascia com'era**).
 
 A giornata iniziata quintetto e panchina sono **solo da vedere**: per cambiarli serve un admin. Sopra ci sono il live e le
 partite della giornata.

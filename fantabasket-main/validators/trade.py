@@ -178,121 +178,106 @@ def valida_trade(trade_id: int) -> tuple[bool, list[str]]:
     return valida_items(trade, db.get_items_trade(trade_id), [s["team_id"] for s in db.get_squadre_trade(trade_id)])
 
 
+def _errori_uscenti(team_id: str, nome: str, out_g: list) -> list[str]:
+    """Ownership e corrispondenza contratto dei giocatori che escono."""
+    errori = []
+    for i in out_g:
+        contratto = db.get_contratto_attivo(i["giocatore_id"])
+        nome_g = i.get("nome_common") or str(i["giocatore_id"])
+        if not contratto:
+            errori.append(f"❌ {nome}: {nome_g} non ha un contratto attivo")
+            continue
+        if contratto.get("tipo") == "10day":
+            errori.append(f"❌ {nome}: {nome_g} ha un 10-day, non si può scambiare")
+            continue
+        if contratto["team_id"] != team_id:
+            team_reale = tm.get_team_by_id(contratto["team_id"])
+            nome_reale = team_reale["nome"] if team_reale else contratto["team_id"]
+            errori.append(f"❌ {nome}: {nome_g} non è nel roster (appartiene a {nome_reale})")
+            continue
+        # Verifica che importo e anni nella trade corrispondano al DB
+        imp_db, anni_db = contratto.get("importo"), contratto.get("anni_originali")
+        imp_item, anni_item = i.get("giocatore_importo"), i.get("giocatore_anni")
+        if imp_item is not None and imp_db is not None and int(imp_item) != int(imp_db):
+            errori.append(f"⚠️ {nome}: {nome_g} — importo trade {imp_item}M ≠ DB {imp_db}M")
+        if anni_item is not None and anni_db is not None and int(anni_item) != int(anni_db):
+            errori.append(f"⚠️ {nome}: {nome_g} — anni trade {anni_item} ≠ DB {anni_db}")
+    return errori
+
+
+def _errori_cap(team_id: str, team: dict | None, nome: str, items: list, stagione) -> list[str]:
+    """Tetto (in offseason il luxury per tutti; in regular season il cap meno l'eventuale penalità) e salary floor (in
+    stagione una trade non può portare, o lasciare scendere ancora, una squadra sotto il floor)."""
+    errori = []
+    cap_attuale, cap_post = _cap_post_team(team_id, items, stagione)
+    offseason = settings.fase().startswith("offseason")
+    cap_pen = 0 if offseason else int((team or {}).get("cap_penalizzato") or 0)
+    limite = settings.luxury_cap() if offseason else settings.cap_massimo() - cap_pen
+    if cap_post > limite:
+        tipo = "luxury" if offseason else "cap"
+        nota = f" (penalità {cap_pen}M)" if cap_pen else ""
+        errori.append(f"❌ {nome}: cap post-trade {cap_post}M supera il limite {tipo} di {limite}M{nota}")
+    floor = settings.salary_floor()
+    if not offseason and cap_post < floor and cap_post < cap_attuale:
+        errori.append(f"❌ {nome}: cap post-trade {cap_post}M sotto il salary floor di {floor}M")
+    return errori
+
+
+def _errori_ruoli(team_id: str, nome: str, out_g: list, in_g: list, stagione) -> list[str]:
+    """Vincoli di ruolo (solo regular season): deve esistere un'assegnazione dei ruoli eleggibili ai nuovi arrivati
+    che rispetti 4 G / 4 F / 2 C; se la squadra è già fuori regola, la trade non deve peggiorare la situazione."""
+    if settings.fase() not in settings.FASI_RUOLI_RS:
+        return []
+    from validators.ruoli import deficit_team
+    prima = deficit_team(team_id, stagione)
+    dopo = deficit_team(team_id, stagione, togli=[i["giocatore_id"] for i in out_g], aggiungi=[i["giocatore_id"] for i in in_g])
+    if dopo > 0 and dopo > prima:
+        return [f"❌ {nome}: dopo la trade il roster non può rispettare i ruoli minimi "
+                f"(4 G, 4 F, 2 C) con le posizioni eleggibili dei giocatori"]
+    return []
+
+
+def _errori_roster(team_id: str, nome: str, out_g: list, in_g: list, stagione) -> list[str]:
+    """Roster size. Stessa regola per chi entra ed esce (shared/cap.py): un x0 (anche RFA) non occupa slot; chi ha
+    una DPE approvata prima della deadline nemmeno, e la DPE lo segue."""
+    errori = []
+    roster_count = db.slot_occupati(db.get_roster_team(team_id))
+    fase = settings.fase()
+
+    def _slot(lista):
+        return sum(1 for i in lista if db.occupa_slot(i["giocatore_id"], stagione))
+    roster_post = roster_count - _slot(out_g) + _slot(in_g)
+    if roster_post > settings.max_roster():
+        errori.append(f"❌ {nome}: roster post-trade {roster_post} supera il massimo {settings.max_roster()}")
+    if "regular" in fase and roster_post < settings.min_roster():
+        errori.append(f"❌ {nome}: roster post-trade {roster_post} sotto il minimo {settings.min_roster()} (regular season)")
+    return errori
+
+
 def valida_items(trade: dict, items: list, squadre: list) -> tuple[bool, list[str]]:
     """La validazione di valida_trade su una trade non salvata (v9.1.0: l'anteprima della dashboard, che si aggiorna
     mentre la si compone): `trade` con stagione e n_squadre, `items` come db.get_items_trade, `squadre` gli id.
-    Una sola implementazione: valida_trade chiama questa."""
+    Una sola implementazione: valida_trade chiama questa. (v9.4.20: i controlli in funzioni separate.)"""
     errori = []
     stagione = trade["stagione"]
     trade_id = trade.get("id")
-
     errori += _errori_struttura(trade, items, squadre)
     errori += _errori_rfa(items, squadre, stagione)
-
     for team_id in squadre:
-        # Asset che escono da questo team
         out_g = [i for i in items if i["team_id_da"] == team_id and i["tipo"] == "giocatore"]
         out_p = [i for i in items if i["team_id_da"] == team_id and i["tipo"] == "pick"]
-        # Asset che entrano in questo team
-        in_g  = [i for i in items if i["team_id_a"]  == team_id and i["tipo"] == "giocatore"]
-        in_p  = [i for i in items if i["team_id_a"]  == team_id and i["tipo"] == "pick"]
-
+        in_g = [i for i in items if i["team_id_a"] == team_id and i["tipo"] == "giocatore"]
+        in_p = [i for i in items if i["team_id_a"] == team_id and i["tipo"] == "pick"]
         team = tm.get_team_by_id(team_id)
         nome = team["nome"] if team else team_id
-
-        # ── 0. Ownership e corrispondenza contratto ──────────────────────
-        for i in out_g:
-            contratto = db.get_contratto_attivo(i["giocatore_id"])
-            nome_g = i.get("nome_common") or str(i["giocatore_id"])
-            if not contratto:
-                errori.append(f"❌ {nome}: {nome_g} non ha un contratto attivo")
-                continue
-            if contratto.get("tipo") == "10day":
-                errori.append(f"❌ {nome}: {nome_g} ha un 10-day, non si può scambiare")
-                continue
-            if contratto["team_id"] != team_id:
-                team_reale = tm.get_team_by_id(contratto["team_id"])
-                nome_reale = team_reale["nome"] if team_reale else contratto["team_id"]
-                errori.append(
-                    f"❌ {nome}: {nome_g} non è nel roster (appartiene a {nome_reale})"
-                )
-                continue
-            # Verifica che importo e anni nella trade corrispondano al DB
-            imp_db   = contratto.get("importo")
-            anni_db  = contratto.get("anni_originali")
-            imp_item = i.get("giocatore_importo")
-            anni_item = i.get("giocatore_anni")
-            if imp_item is not None and imp_db is not None and int(imp_item) != int(imp_db):
-                errori.append(
-                    f"⚠️ {nome}: {nome_g} — importo trade {imp_item}M ≠ DB {imp_db}M"
-                )
-            if anni_item is not None and anni_db is not None and int(anni_item) != int(anni_db):
-                errori.append(
-                    f"⚠️ {nome}: {nome_g} — anni trade {anni_item} ≠ DB {anni_db}"
-                )
-        cap_attuale, cap_post = _cap_post_team(team_id, items, stagione)
-
-        # Tetto: in offseason 165M per tutti; in regular season 150M meno
-        # l'eventuale penalità della squadra.
-        offseason = settings.fase().startswith("offseason")
-        cap_pen   = 0 if offseason else int((team or {}).get("cap_penalizzato") or 0)
-        limite    = settings.luxury_cap() if offseason else settings.cap_massimo() - cap_pen
-        if cap_post > limite:
-            tipo = "luxury" if offseason else "cap"
-            nota = f" (penalità {cap_pen}M)" if cap_pen else ""
-            errori.append(
-                f"❌ {nome}: cap post-trade {cap_post}M supera il limite {tipo} di {limite}M{nota}"
-            )
-
-        # Salary floor: in stagione una trade non può portare (o lasciare
-        # scendere ulteriormente) una squadra sotto il floor.
-        floor = settings.salary_floor()
-        if not offseason and cap_post < floor and cap_post < cap_attuale:
-            errori.append(
-                f"❌ {nome}: cap post-trade {cap_post}M sotto il salary floor di {floor}M"
-            )
-
-        # ── 1b. Vincoli di ruolo (solo regular season) ────────────────────
-        # Deve esistere un'assegnazione dei ruoli eleggibili ai nuovi arrivati che
-        # rispetti 4 G / 4 F / 2 C; se la squadra è già fuori regola, la trade non
-        # deve peggiorare la situazione.
-        if settings.fase() in settings.FASI_RUOLI_RS:
-            from validators.ruoli import deficit_team
-            prima = deficit_team(team_id, stagione)
-            dopo  = deficit_team(team_id, stagione,
-                                 togli=[i["giocatore_id"] for i in out_g],
-                                 aggiungi=[i["giocatore_id"] for i in in_g])
-            if dopo > 0 and dopo > prima:
-                errori.append(
-                    f"❌ {nome}: dopo la trade il roster non può rispettare i ruoli minimi "
-                    f"(4 G, 4 F, 2 C) con le posizioni eleggibili dei giocatori"
-                )
-
-        # ── 2. Roster size ────────────────────────────────────────────────
-        roster = db.get_roster_team(team_id)
-        fase = settings.fase()
-        roster_count = db.slot_occupati(roster)
-        # stessa regola per chi entra ed esce (shared/cap.py): un x0 (anche RFA) non occupa
-        # slot; chi ha una DPE approvata prima della deadline nemmeno, e la DPE lo segue
-        def _slot(lista):
-            return sum(1 for i in lista if db.occupa_slot(i["giocatore_id"], stagione))
-        roster_post = roster_count - _slot(out_g) + _slot(in_g)
-        if roster_post > settings.max_roster():
-            errori.append(
-                f"❌ {nome}: roster post-trade {roster_post} supera il massimo {settings.max_roster()}"
-            )
-        if "regular" in fase and roster_post < settings.min_roster():
-            errori.append(
-                f"❌ {nome}: roster post-trade {roster_post} sotto il minimo {settings.min_roster()} (regular season)"
-            )
-
-        # ── 3. Stepien Rule ───────────────────────────────────────────────
-        errore_stepien = _valida_stepien(team_id, trade_id, out_p, in_p, stagione)
+        errori += _errori_uscenti(team_id, nome, out_g)
+        errori += _errori_cap(team_id, team, nome, items, stagione)
+        errori += _errori_ruoli(team_id, nome, out_g, in_g, stagione)
+        errori += _errori_roster(team_id, nome, out_g, in_g, stagione)
+        errore_stepien = _valida_stepien(team_id, trade_id, out_p, in_p, stagione)     # Stepien Rule
         if errore_stepien:
             errori.append(f"❌ {nome}: {errore_stepien}")
-
-    ok = len(errori) == 0
-    return ok, errori
+    return len(errori) == 0, errori
 
 
 # ── Stepien Rule (logica unica: trade, foglio scelte, /assets) ───────────────

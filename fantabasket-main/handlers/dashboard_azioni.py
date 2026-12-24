@@ -359,7 +359,33 @@ def aste_live(dati: dict, utente: dict) -> dict:
     return {"aste": out, "mia_squadra": mio, "ore_asta": ore_asta, "ore_pareggio": ore_par}
 
 
+_controlli_cache: dict = {}
+
+
+def gestione_controlli(dati: dict, utente: dict) -> dict:
+    """v9.4.24 (Luca 24/12: «una home di gestione che ti suggerisce le prossime cose da fare in base al momento… date di
+    nascita, controllo ruoli»): i controlli di /report_dati (report_dati.controlli), per la Home di Gestione della mini
+    app: quelli con qualcosa da sistemare (al massimo 40 righe l'uno, col totale), quelli informativi a parte, e i titoli
+    di quelli a posto. Con la fase. Tenuto 2 minuti (sono le query di tutto il report)."""
+    import time
+    from handlers import report_dati as RD
+    from handlers.admin_panel import FASI_LABEL
+    if _controlli_cache.get("t") and time.monotonic() - _controlli_cache["t"] < 120:
+        return _controlli_cache["d"]
+    da, info, ok = [], [], []
+    for c in RD.controlli():
+        titolo, colonne, righe, nota = c[:4]
+        if not righe:
+            ok.append(titolo)
+            continue
+        voce = {"titolo": titolo, "colonne": colonne, "righe": [[str(x) for x in r] for r in righe[:40]], "n": len(righe), "nota": nota}
+        (info if len(c) > 4 and c[4] == "info" else da).append(voce)
+    d = {"fase": settings.fase(), "fase_nome": FASI_LABEL.get(settings.fase(), settings.fase()), "da_sistemare": da, "info": info, "a_posto": ok}
+    _controlli_cache.update(t=time.monotonic(), d=d)
+    return d
+
+
 AZIONI = {"squadra.info": squadra_info, "giocatore.status": giocatore_status, "pannello.admin": pannello_admin,
           "lega.squadre": squadre, "lega.cap_roster": cap_roster, "squadra.asset": asset,
           "trade.anteprima": trade_anteprima, "contesto.lega": contesto, "giocatori.cerca": giocatori_cerca,
-          "fa.elenco": fa_elenco, "aste.live": aste_live}
+          "fa.elenco": fa_elenco, "aste.live": aste_live, "gestione.controlli": gestione_controlli}

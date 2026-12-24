@@ -225,86 +225,128 @@ def _aperti(chi: list[str], t: str, sp: "_Spareggi") -> str:
     return "; ".join(dette) + ("; e un'altra" if altre == 1 else f"; e altre {altre}" if altre > 1 else "")
 
 
+class _Davanti:
+    """Per una squadra t e un numero di vittorie vt: quante della sua conference possono o devono finirle davanti."""
+
+    def __init__(self, t: str, altre: list, mm: dict, sp):
+        self.t, self.altre, self.mm, self.sp = t, altre, mm, sp
+
+    def possibili(self, vt):
+        return sum(self.mm[o][1] > vt or (self.mm[o][1] == vt and not self.sp.davanti(self.t, o, vt)) for o in self.altre)
+
+    def sicure(self, vt):
+        return sum(self.mm[o][0] > vt or (self.mm[o][0] == vt and self.sp.davanti(o, self.t, vt)) for o in self.altre)
+
+    def senza_pari(self, vt):
+        return sum(self.mm[o][1] > vt or (self.mm[o][1] == vt and self.sp.davanti(o, self.t, vt)) for o in self.altre)
+
+    def aperti(self, vt):
+        return _aperti([o for o in self.altre if self.mm[o][1] == vt and not self.sp.davanti(o, self.t, vt)
+                        and not self.sp.davanti(self.t, o, vt)], self.t, self.sp)
+
+    def prima_con(self, w: int, resto: int, conta, soglia: int):
+        """Le vittorie che servono (da 0 a resto) perché meno di `soglia` le finiscano davanti; None se non bastano."""
+        return next((k for k in range(resto + 1) if conta(w + k) < soglia), None)
+
+
+def _stato(migliore: int, peggiore: int) -> str:
+    if peggiore <= BYE:
+        return "bye"
+    if peggiore <= QUANTE:
+        return "dentro"
+    if migliore > QUANTE:
+        return "fuori"
+    return "corsa"
+
+
+def _frase_bye(dv: _Davanti, w: int, resto: int) -> str:
+    k = dv.prima_con(w, resto, dv.possibili, BYE)
+    kp = dv.prima_con(w, resto, dv.senza_pari, BYE)
+    if k is None:
+        return "il bye non dipende solo da lei"
+    return f"bye sicuro con {_parola(k, 'vittoria', 'vittorie')}" + _pari(kp, k, dv.aperti(w + kp) if kp is not None and kp < k else "")
+
+
+def _frase_corsa(dv: _Davanti, w: int, resto: int) -> str:
+    k = dv.prima_con(w, resto, dv.possibili, QUANTE)
+    kp = dv.prima_con(w, resto, dv.senza_pari, QUANTE)
+    if k is not None:
+        p = ("Playoff sicuri vincendole tutte" if k == resto and resto > 1
+             else f"Playoff sicuri con {_parola(k, 'vittoria', 'vittorie')}")
+        return p + _pari(kp, k, dv.aperti(w + kp) if kp is not None and kp < k else "")
+    if kp is not None:
+        return (f"Non dipende solo da lei: anche con {_parola(kp, 'vittoria', 'vittorie')} a pari decidono gli spareggi"
+                + (f" ({dv.aperti(w + kp)})" if dv.aperti(w + kp) else ""))
+    return "Non dipende solo da lei: anche vincendole tutte servono altri risultati"
+
+
+def _frase_fuori(dv: _Davanti, w: int, resto: int) -> str | None:
+    fuori_sotto = max((j + 1 for j in range(resto + 1) if dv.sicure(w + j) >= QUANTE), default=0)
+    if fuori_sotto == resto:
+        return "fuori alla prima sconfitta"
+    if fuori_sotto == 1:
+        return "fuori se le perde tutte"
+    if fuori_sotto > 0:
+        return f"fuori se ne vince meno di {fuori_sotto}"
+    return None
+
+
+def _certezza(t: str, sit: dict, mm: dict, sp) -> dict:
+    """Stato, seed possibili e «cosa serve» di una squadra."""
+    conf = sit["conf"]
+    altre = [o for o in sit["squadre"] if o != t and conf.get(o) == conf.get(t)]
+    w, wmax = mm[t]
+    resto = wmax - w
+    dv = _Davanti(t, altre, mm, sp)
+    migliore, peggiore = 1 + dv.sicure(wmax), min(len(altre) + 1, 1 + dv.possibili(w))
+    stato = _stato(migliore, peggiore)
+    frasi = []
+    if stato in ("corsa", "dentro") and migliore <= BYE:
+        frasi.append(_frase_bye(dv, w, resto))
+    if stato == "dentro":
+        frasi.insert(0, "Playoff già sicuri")
+    elif stato == "corsa":
+        frasi.insert(0, _frase_corsa(dv, w, resto))
+        fuori = _frase_fuori(dv, w, resto)
+        if fuori:
+            frasi.append(fuori)
+    f = " · ".join(frasi)
+    return {"stato": stato, "seed": (migliore, peggiore), "serve": f[:1].upper() + f[1:]}
+
+
+def _lotto(t: str, sit: dict, mm: dict, sp, out: dict) -> tuple[tuple[int, int], str]:
+    """Lottery: posto tra le fuori dai playoff (1 = la peggiore della lega), e la frase."""
+    w, wmax = mm[t]
+    sotto_sicure = sum(1 for o in sit["squadre"] if o != t and out[o]["stato"] == "fuori"
+                       and (mm[o][1] < w or (mm[o][1] == w and sp.davanti(t, o, w))))
+    sotto_possibili = sum(1 for o in sit["squadre"] if o != t and out[o]["stato"] not in ("bye", "dentro")
+                          and (mm[o][0] < wmax or (mm[o][0] == wmax and not sp.davanti(o, t, wmax))))
+    a, b = 1 + sotto_sicure, min(12, 1 + sotto_possibili)
+    frasi = []
+    if out[t]["stato"] == "corsa":
+        frasi.append("ancora in corsa per i playoff")
+    if a == b:
+        frasi.append("record peggiore sicuro" if a == 1 else f"{a}ª in lottery sicura")
+    else:
+        if a > 1:
+            frasi.append("non può più avere il record peggiore")
+        if b < 12:
+            frasi.append(f"non può finire oltre la {b}ª")
+    f = " · ".join(frasi)
+    return (a, b), f[:1].upper() + f[1:]
+
+
 def certezze(sit: dict) -> dict[str, dict]:
-    """{team: {stato, seed: (migliore, peggiore), serve, lotto: (min, max) o None, frase_lottery}}."""
-    mm, conf = _minmax(sit), sit["conf"]
+    """{team: {stato, seed: (migliore, peggiore), serve, lotto: (min, max) o None, frase_lottery}}.
+    (v9.4.20: divisa in funzioni più piccole, stesso risultato.)"""
+    mm = _minmax(sit)
     sp = _Spareggi(sit, mm)
-    out = {}
-    for t in sit["squadre"]:
-        altre = [o for o in sit["squadre"] if o != t and conf.get(o) == conf.get(t)]
-        w, wmax = mm[t]
-        resto = wmax - w
-        davanti_possibili = lambda vt: sum(mm[o][1] > vt or (mm[o][1] == vt and not sp.davanti(t, o, vt)) for o in altre)
-        davanti_sicure = lambda vt: sum(mm[o][0] > vt or (mm[o][0] == vt and sp.davanti(o, t, vt)) for o in altre)
-        senza_pari = lambda vt: sum(mm[o][1] > vt or (mm[o][1] == vt and sp.davanti(o, t, vt)) for o in altre)
-        aperti = lambda vt: _aperti([o for o in altre if mm[o][1] == vt and not sp.davanti(o, t, vt)
-                                     and not sp.davanti(t, o, vt)], t, sp)
-        migliore, peggiore = 1 + davanti_sicure(wmax), min(len(altre) + 1, 1 + davanti_possibili(w))
-        if peggiore <= BYE:
-            stato = "bye"
-        elif peggiore <= QUANTE:
-            stato = "dentro"
-        elif migliore > QUANTE:
-            stato = "fuori"
-        else:
-            stato = "corsa"
-        frasi = []
-        if stato in ("corsa", "dentro") and migliore <= BYE:
-            k = next((k for k in range(resto + 1) if davanti_possibili(w + k) < BYE), None)
-            kp = next((k for k in range(resto + 1) if senza_pari(w + k) < BYE), None)
-            if k is not None:
-                frasi.append(f"bye sicuro con {_parola(k, 'vittoria', 'vittorie')}"
-                             + _pari(kp, k, aperti(w + kp) if kp is not None and kp < k else ""))
-            else:
-                frasi.append("il bye non dipende solo da lei")
-        if stato == "dentro":
-            frasi.insert(0, "Playoff già sicuri")
-        elif stato == "corsa":
-            k = next((k for k in range(resto + 1) if davanti_possibili(w + k) < QUANTE), None)
-            kp = next((k for k in range(resto + 1) if senza_pari(w + k) < QUANTE), None)
-            if k is not None:
-                p = (f"Playoff sicuri vincendole tutte" if k == resto and resto > 1
-                     else f"Playoff sicuri con {_parola(k, 'vittoria', 'vittorie')}")
-                p += _pari(kp, k, aperti(w + kp) if kp is not None and kp < k else "")
-            elif kp is not None:
-                p = (f"Non dipende solo da lei: anche con {_parola(kp, 'vittoria', 'vittorie')} a pari decidono gli spareggi"
-                     + (f" ({aperti(w + kp)})" if aperti(w + kp) else ""))
-            else:
-                p = "Non dipende solo da lei: anche vincendole tutte servono altri risultati"
-            frasi.insert(0, p)
-            fuori_sotto = max((j + 1 for j in range(resto + 1) if davanti_sicure(w + j) >= QUANTE), default=0)
-            if fuori_sotto == resto:
-                frasi.append("fuori alla prima sconfitta")
-            elif fuori_sotto == 1:
-                frasi.append("fuori se le perde tutte")
-            elif fuori_sotto > 0:
-                frasi.append(f"fuori se ne vince meno di {fuori_sotto}")
-        f = " · ".join(frasi)
-        out[t] = {"stato": stato, "seed": (migliore, peggiore), "serve": f[:1].upper() + f[1:]}
-    # lottery: posto tra le fuori dai playoff, 1 = la peggiore della lega
+    out = {t: _certezza(t, sit, mm, sp) for t in sit["squadre"]}
     for t in sit["squadre"]:
         if out[t]["stato"] in ("bye", "dentro"):
             out[t]["lotto"] = None
             continue
-        w, wmax = mm[t]
-        sotto_sicure = sum(1 for o in sit["squadre"] if o != t and out[o]["stato"] == "fuori"
-                           and (mm[o][1] < w or (mm[o][1] == w and sp.davanti(t, o, w))))
-        sotto_possibili = sum(1 for o in sit["squadre"] if o != t and out[o]["stato"] not in ("bye", "dentro")
-                              and (mm[o][0] < wmax or (mm[o][0] == wmax and not sp.davanti(o, t, wmax))))
-        a, b = 1 + sotto_sicure, min(12, 1 + sotto_possibili)
-        frasi = []
-        if out[t]["stato"] == "corsa":
-            frasi.append("ancora in corsa per i playoff")
-        if a == b:
-            frasi.append("record peggiore sicuro" if a == 1 else f"{a}ª in lottery sicura")
-        else:
-            if a > 1:
-                frasi.append("non può più avere il record peggiore")
-            if b < 12:
-                frasi.append(f"non può finire oltre la {b}ª")
-        f = " · ".join(frasi)
-        out[t]["lotto"] = (a, b)
-        out[t]["frase_lottery"] = f[:1].upper() + f[1:]
+        out[t]["lotto"], out[t]["frase_lottery"] = _lotto(t, sit, mm, sp, out)
     return out
 
 

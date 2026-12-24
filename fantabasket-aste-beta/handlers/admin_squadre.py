@@ -48,7 +48,7 @@ async def listteams(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if offseason and occupato > s["cap_regular"] - pen:
             riga += f" ⚠️ sopra {s['cap_regular'] - pen} in RS"
         elif not offseason and occupato < s["salary_floor"]:
-            riga += f" ⚠️ sotto il floor"
+            riga += " ⚠️ sotto il floor"
         if cap_disp - cap_virt < 0 or slot_disp - slot_virt < 0:
             riga += " 🔴 negativo"
         righe.append(riga)

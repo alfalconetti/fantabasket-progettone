@@ -15,7 +15,6 @@ from telegram.ext import (
     ContextTypes, CommandHandler, CallbackQueryHandler, ConversationHandler,
     MessageHandler, filters,
 )
-from datetime import datetime, timezone
 
 import database as db
 import settings

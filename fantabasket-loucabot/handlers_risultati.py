@@ -208,13 +208,91 @@ def _json_righe(d: dict) -> list:
     return [{k: (float(v[k]) if k == "fp" else v[k]) for k in _COLONNE_TAB} if v else None for v in d]
 
 
+async def _cambi_agli_admin(bot, d, g, s: str, contano: dict, chi: str, gn: str, nota_err: str, corr_txt: str) -> None:
+    """ESPN ha cambiato tabellini di giocatori schierati: la segnalazione nel gruppo di audit coi bottoni, e il log."""
+    from handlers import log
+    import json
+    import congelamento as CG
+    CG.migra()
+    cid = db.q("""INSERT INTO lega_controlli_notte (data_et, giornata, prima, dopo, chi) VALUES (%s, %s, %s, %s, %s) RETURNING id""",
+               (d, g["numero"] if g else None, json.dumps({f"{k[0]}|{k[1]}": v for k, v in zip(contano, _json_righe([x[0] for x in contano.values()]))}),
+                json.dumps({f"{k[0]}|{k[1]}": v for k, v in zip(contano, _json_righe([x[1] for x in contano.values()]))}), chi),
+               one=True)["id"]
+    testo = (f"🔎 <b>Controllo finale, notte del {d:%d/%m}</b>{gn}: ESPN ha cambiato {len(contano)} "
+             f"{'tabellino' if len(contano) == 1 else 'tabellini'} di giocatori schierati. "
+             f"<b>Verificate che su Yahoo sia uguale:</b>\n"
+             + "\n".join(CG.riga_cambio(a, b) for a, b in sorted(contano.values(), key=lambda x: (x[1] or x[0])["nome"]))
+             + "\n\nI valori nuovi sono già nel database. Se su Yahoo non corrispondono, ❌ rimette quelli di prima."
+             + (" Poi 🔄 Ricalcola per aggiornare risultati e foglio." if g and _calcolata(s, g["numero"]) else "") + nota_err
+             + corr_txt)
+    tasti = [[B("✅ Uguale su Yahoo", callback_data=f"cn:ok:{cid}"), B("❌ Non corrisponde", callback_data=f"cn:no:{cid}")]]
+    if g and _calcolata(s, g["numero"]):
+        tasti.append([B("🔄 Ricalcola", callback_data=f"rc:re:{g['numero']}")])
+    if config.gruppo_audit():
+        m = await bot.send_message(chat_id=config.gruppo_audit(), text=testo, parse_mode="HTML", reply_markup=K(tasti))
+        db.q("UPDATE lega_controlli_notte SET messaggio = %s WHERE id = %s", (m.message_id, cid))
+    await log(bot, f"🔎 Controllo finale, notte del {d:%d/%m}{gn}: {len(contano)} tabellini cambiati tra gli schierati, "
+                   f"agli admin da verificare su Yahoo")
+
+
+async def _altra_notte(bot, d2, g, s: str, sch: set, chi: str, gn: str) -> None:
+    """Un'altra notte della stessa giornata, solo per informazione e SENZA salvare (Luca, 30/10): se ESPN oggi la dà
+    diversa per qualche schierato, agli admin coi bottoni (se su Yahoo è già così si aggiorna, se no resta com'era)."""
+    from handlers import log
+    import json
+    import congelamento as CG
+    ids2 = [p["espn_id"] for p in db.partite_nba(d2, d2) if p["stato"] == "STATUS_FINAL"]
+    if not ids2:
+        return
+    try:
+        r2 = await nba.scarica_tabellini(ids2, forza=True, salva=False)
+    except Exception as err:
+        await log(bot, f"ℹ️ Notte del {d2:%d/%m} (solo informazione): non letta ({e(str(err))[:120]})")
+        return
+    letti = {(pid, x["atleta"]): x for pid, tab in (r2.get("letti") or {}).items() for x in tab}
+    salvati = {k: v for k, v in CG.righe(list((r2.get("letti") or {}).keys())).items()}
+    corr = db.correzioni(list((r2.get("letti") or {}).keys()))   # v7.17.0: le correzioni a mano non si segnalano
+    diff = {k: v for k, v in CG.cambi(salvati, letti).items() if k[1] in sch and k not in corr}
+    if not diff:
+        await log(bot, f"ℹ️ Notte del {d2:%d/%m}{gn}: ESPN la dà uguale")
+        return
+    # agli admin coi bottoni (Luca, 30/10): se su Yahoo è già così si aggiorna, se no resta com'era
+    CG.migra()
+    dopo2 = {f"{k[0]}|{k[1]}": v for k, v in zip(diff, _json_righe([x[1] for x in diff.values()]))}
+    # la stessa differenza già mandata (in attesa o lasciata com'era): non si ripete ogni sera
+    gia = [r for r in (db.q("SELECT id, stato, dopo, quando FROM lega_controlli_notte WHERE data_et = %s "
+                            "AND stato IN ('da applicare', 'lasciato')", (d2,), many=True) or [])
+           if (r["dopo"] if isinstance(r["dopo"], dict) else json.loads(r["dopo"])) == json.loads(json.dumps(dopo2))]
+    if gia:
+        await log(bot, f"ℹ️ Notte del {d2:%d/%m}{gn}: ESPN la dà ancora diversa per {len(diff)} schierati, come già "
+                       f"segnalato il {gia[0]['quando'].astimezone(ROMA):%d/%m} ({'in attesa' if gia[0]['stato'] == 'da applicare' else 'lasciata com era'})")
+        return
+    # una segnalazione ancora in attesa ma con valori diversi da quelli di oggi: superata da questa
+    db.q("UPDATE lega_controlli_notte SET stato = 'superato' WHERE data_et = %s AND stato = 'da applicare'", (d2,))
+    cid2 = db.q("""INSERT INTO lega_controlli_notte (data_et, giornata, prima, dopo, chi, stato) VALUES (%s, %s, %s, %s, %s, 'da applicare')
+                   RETURNING id""",
+                (d2, g["numero"], json.dumps({f"{k[0]}|{k[1]}": v for k, v in zip(diff, _json_righe([x[0] for x in diff.values()]))}),
+                 json.dumps({f"{k[0]}|{k[1]}": v for k, v in zip(diff, _json_righe([x[1] for x in diff.values()]))}), chi),
+                one=True)["id"]
+    t2 = (f"ℹ️ <b>Notte del {d2:%d/%m}{gn}, {'già congelata' if CG.notte_congelata(d2, s) else 'non ancora congelata'}</b>: ESPN oggi la dà diversa per {len(diff)} "
+          f"{'schierato' if len(diff) == 1 else 'schierati'}. <b>Niente è stato salvato.</b> Guardate su Yahoo:\n"
+          + "\n".join(CG.riga_cambio(a, b) for a, b in sorted(diff.values(), key=lambda x: (x[1] or x[0])["nome"]))
+          + "\n\n✅ se su Yahoo è già così, salva i valori nuovi; ❌ lascia quelli di adesso.")
+    await log(bot, f"ℹ️ Notte del {d2:%d/%m}{gn}: ESPN oggi la darebbe diversa per {len(diff)} schierati, "
+                   f"agli admin da verificare su Yahoo")
+    if config.gruppo_audit():
+        m2 = await bot.send_message(chat_id=config.gruppo_audit(), text=t2, parse_mode="HTML",
+                                    reply_markup=K([[B("✅ Su Yahoo è così: aggiorna", callback_data=f"cn:ag:{cid2}"),
+                                                     B("❌ Lascia com'è", callback_data=f"cn:la:{cid2}")]]))
+        db.q("UPDATE lega_controlli_notte SET messaggio = %s WHERE id = %s", (m2.message_id, cid2))
+
+
 async def controllo_notte(bot, d, chi: str = "controllo delle 20", user=None) -> str:
     """Controllo finale della notte d (v58, Luca 30/10, come Yahoo): riscarica i tabellini (anche se la notte è
     già congelata: è l'ultimo controllo), e se ESPN ha cambiato giocatori schierati chiede agli admin di verificare
     su Yahoo (✅ uguale · ❌ non corrisponde: tornano i valori di prima). Poi, solo per informazione e senza salvare
     niente, le altre notti della stessa giornata, sul canale log. Restituisce l'esito in breve."""
     from handlers import log
-    import json
     import congelamento as CG
     s = config.stagione()
     g = CG.giornata_di(s, d)
@@ -232,26 +310,7 @@ async def controllo_notte(bot, d, chi: str = "controllo delle 20", user=None) ->
     gn = f" (G{g['numero']})" if g else ""
     corr_txt = testo_correzioni(ids=ids, titolo=f"Corrette a mano nella notte del {d:%d/%m}")   # v7.17.0
     if contano:
-        CG.migra()
-        cid = db.q("""INSERT INTO lega_controlli_notte (data_et, giornata, prima, dopo, chi) VALUES (%s, %s, %s, %s, %s) RETURNING id""",
-                   (d, g["numero"] if g else None, json.dumps({f"{k[0]}|{k[1]}": v for k, v in zip(contano, _json_righe([x[0] for x in contano.values()]))}),
-                    json.dumps({f"{k[0]}|{k[1]}": v for k, v in zip(contano, _json_righe([x[1] for x in contano.values()]))}), chi),
-                   one=True)["id"]
-        testo = (f"🔎 <b>Controllo finale, notte del {d:%d/%m}</b>{gn}: ESPN ha cambiato {len(contano)} "
-                 f"{'tabellino' if len(contano) == 1 else 'tabellini'} di giocatori schierati. "
-                 f"<b>Verificate che su Yahoo sia uguale:</b>\n"
-                 + "\n".join(CG.riga_cambio(a, b) for a, b in sorted(contano.values(), key=lambda x: (x[1] or x[0])["nome"]))
-                 + "\n\nI valori nuovi sono già nel database. Se su Yahoo non corrispondono, ❌ rimette quelli di prima."
-                 + (" Poi 🔄 Ricalcola per aggiornare risultati e foglio." if g and _calcolata(s, g["numero"]) else "") + nota_err
-                 + corr_txt)
-        tasti = [[B("✅ Uguale su Yahoo", callback_data=f"cn:ok:{cid}"), B("❌ Non corrisponde", callback_data=f"cn:no:{cid}")]]
-        if g and _calcolata(s, g["numero"]):
-            tasti.append([B("🔄 Ricalcola", callback_data=f"rc:re:{g['numero']}")])
-        if config.gruppo_audit():
-            m = await bot.send_message(chat_id=config.gruppo_audit(), text=testo, parse_mode="HTML", reply_markup=K(tasti))
-            db.q("UPDATE lega_controlli_notte SET messaggio = %s WHERE id = %s", (m.message_id, cid))
-        await log(bot, f"🔎 Controllo finale, notte del {d:%d/%m}{gn}: {len(contano)} tabellini cambiati tra gli schierati, "
-                       f"agli admin da verificare su Yahoo")
+        await _cambi_agli_admin(bot, d, g, s, contano, chi, gn, nota_err, corr_txt)
         esito = f"{len(contano)} cambi agli admin"
     else:
         await log(bot, f"🔎 Controllo finale, notte del {d:%d/%m}{gn}: nessun tabellino cambiato tra gli schierati"
@@ -260,50 +319,7 @@ async def controllo_notte(bot, d, chi: str = "controllo delle 20", user=None) ->
     # le altre notti della giornata: solo informazione personale, sul log, SENZA salvare (Luca, 30/10)
     if g:
         for d2 in [x for x in CG.notti(g) if x < d]:
-            ids2 = [p["espn_id"] for p in db.partite_nba(d2, d2) if p["stato"] == "STATUS_FINAL"]
-            if not ids2:
-                continue
-            try:
-                r2 = await nba.scarica_tabellini(ids2, forza=True, salva=False)
-            except Exception as err:
-                await log(bot, f"ℹ️ Notte del {d2:%d/%m} (solo informazione): non letta ({e(str(err))[:120]})")
-                continue
-            letti = {(pid, x["atleta"]): x for pid, tab in (r2.get("letti") or {}).items() for x in tab}
-            salvati = {k: v for k, v in CG.righe(list((r2.get("letti") or {}).keys())).items()}
-            corr = db.correzioni(list((r2.get("letti") or {}).keys()))   # v7.17.0: le correzioni a mano non si segnalano
-            diff = {k: v for k, v in CG.cambi(salvati, letti).items() if k[1] in sch and k not in corr}
-            if not diff:
-                await log(bot, f"ℹ️ Notte del {d2:%d/%m}{gn}: ESPN la dà uguale")
-                continue
-            # agli admin coi bottoni (Luca, 30/10): se su Yahoo è già così si aggiorna, se no resta com'era
-            CG.migra()
-            dopo2 = {f"{k[0]}|{k[1]}": v for k, v in zip(diff, _json_righe([x[1] for x in diff.values()]))}
-            # la stessa differenza già mandata (in attesa o lasciata com'era): non si ripete ogni sera
-            gia = [r for r in (db.q("SELECT id, stato, dopo, quando FROM lega_controlli_notte WHERE data_et = %s "
-                                    "AND stato IN ('da applicare', 'lasciato')", (d2,), many=True) or [])
-                   if (r["dopo"] if isinstance(r["dopo"], dict) else json.loads(r["dopo"])) == json.loads(json.dumps(dopo2))]
-            if gia:
-                await log(bot, f"ℹ️ Notte del {d2:%d/%m}{gn}: ESPN la dà ancora diversa per {len(diff)} schierati, come già "
-                               f"segnalato il {gia[0]['quando'].astimezone(ROMA):%d/%m} ({'in attesa' if gia[0]['stato'] == 'da applicare' else 'lasciata com era'})")
-                continue
-            # una segnalazione ancora in attesa ma con valori diversi da quelli di oggi: superata da questa
-            db.q("UPDATE lega_controlli_notte SET stato = 'superato' WHERE data_et = %s AND stato = 'da applicare'", (d2,))
-            cid2 = db.q("""INSERT INTO lega_controlli_notte (data_et, giornata, prima, dopo, chi, stato) VALUES (%s, %s, %s, %s, %s, 'da applicare')
-                           RETURNING id""",
-                        (d2, g["numero"], json.dumps({f"{k[0]}|{k[1]}": v for k, v in zip(diff, _json_righe([x[0] for x in diff.values()]))}),
-                         json.dumps({f"{k[0]}|{k[1]}": v for k, v in zip(diff, _json_righe([x[1] for x in diff.values()]))}), chi),
-                        one=True)["id"]
-            t2 = (f"ℹ️ <b>Notte del {d2:%d/%m}{gn}, {'già congelata' if CG.notte_congelata(d2, s) else 'non ancora congelata'}</b>: ESPN oggi la dà diversa per {len(diff)} "
-                  f"{'schierato' if len(diff) == 1 else 'schierati'}. <b>Niente è stato salvato.</b> Guardate su Yahoo:\n"
-                  + "\n".join(CG.riga_cambio(a, b) for a, b in sorted(diff.values(), key=lambda x: (x[1] or x[0])["nome"]))
-                  + "\n\n✅ se su Yahoo è già così, salva i valori nuovi; ❌ lascia quelli di adesso.")
-            await log(bot, f"ℹ️ Notte del {d2:%d/%m}{gn}: ESPN oggi la darebbe diversa per {len(diff)} schierati, "
-                           f"agli admin da verificare su Yahoo")
-            if config.gruppo_audit():
-                m2 = await bot.send_message(chat_id=config.gruppo_audit(), text=t2, parse_mode="HTML",
-                                            reply_markup=K([[B("✅ Su Yahoo è così: aggiorna", callback_data=f"cn:ag:{cid2}"),
-                                                             B("❌ Lascia com'è", callback_data=f"cn:la:{cid2}")]]))
-                db.q("UPDATE lega_controlli_notte SET messaggio = %s WHERE id = %s", (m2.message_id, cid2))
+            await _altra_notte(bot, d2, g, s, sch, chi, gn)
     return esito
 
 
@@ -425,7 +441,7 @@ async def cb_controllo(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await log(context.bot, f"✅ Notte del {c['data_et']:%d/%m} (congelata): su Yahoo è come ESPN, {_chi(update)} ha salvato "
                                f"i valori nuovi ({len(dopo)} tabellini)")
         nota = (f"\n\n✅ <i>Su Yahoo è così: valori nuovi salvati da {e(_chi_nome(update))} alle {ora:%H:%M}</i>"
-                + (f"\n<i>Ricalcola per aggiornare risultati e foglio.</i>" if c["giornata"] and _calcolata(config.stagione(), c["giornata"]) else ""))
+                + ("\n<i>Ricalcola per aggiornare risultati e foglio.</i>" if c["giornata"] and _calcolata(config.stagione(), c["giornata"]) else ""))
     elif azione == "la":
         db.q("UPDATE lega_controlli_notte SET stato = 'lasciato' WHERE id = %s", (c["id"],))
         segna_sync(update.effective_user, "admin", "notte congelata lasciata com'era", oggetto=f"notte del {c['data_et']:%d/%m}")
@@ -443,7 +459,7 @@ async def cb_controllo(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await log(context.bot, f"❌ Notte del {c['data_et']:%d/%m}: su Yahoo i cambi di ESPN non corrispondono, "
                                f"{_chi(update)} ha rimesso i valori di prima ({len(prima)} tabellini)")
         nota = (f"\n\n❌ <i>Non corrisponde a Yahoo: rimessi i valori di prima da {e(_chi_nome(update))} alle {ora:%H:%M}</i>"
-                + (f"\n<i>Ricalcola per aggiornare risultati e foglio.</i>" if c["giornata"] and _calcolata(config.stagione(), c["giornata"]) else ""))
+                + ("\n<i>Ricalcola per aggiornare risultati e foglio.</i>" if c["giornata"] and _calcolata(config.stagione(), c["giornata"]) else ""))
     await q.answer("Fatto")
     tasti = None
     if azione != "la" and c["giornata"] and _calcolata(config.stagione(), c["giornata"]):

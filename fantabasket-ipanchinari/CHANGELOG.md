@@ -284,3 +284,8 @@ Primo rilascio: panchine e quintetti.
 ## v61 (2026-12-24, progettone v9.4.18)
 
 - Gli errori lasciati andare in una riga al giorno sul canale log (09:55, solo se ce ne sono); log di Docker con un tetto (5 × 20 MB).
+
+## v62 (2026-12-24, progettone v9.4.20)
+
+- Funzioni più piccole, stesso risultato: `quintetti.cb_quintetto` e `report.report`; `q()` da `shared/query.py`.
+- `squadra.panchina` (mini app) dice se la squadra è «solo bot» nella giornata: la mini app allora non propone i titolari in panchina né i panchinari nel quintetto, come `/panchina`.

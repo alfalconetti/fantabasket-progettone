@@ -90,7 +90,10 @@ def squadra_panchina(dati: dict, utente: dict) -> dict:
             "giocatori": giocatori, "ruoli": RUOLI, "quintetto": {r: q.get(r) for r in RUOLI},
             "panchina": ({"righe": p["righe"], "titolo": p.get("titolo"),
                           "inviata": p["inviata"].isoformat() if p.get("inviata") else None} if p else None),
-            "soprannomi": soprannomi, "giocatori_panchina": _panchinari()}
+            "soprannomi": soprannomi, "giocatori_panchina": _panchinari(),
+            # v9.4.20: squadra «solo bot» nella giornata (fa fede il quintetto nel bot: un titolare non può stare in
+            # panchina, come in /panchina); per le altre fa fede Yahoo e si può, con un avviso
+            "solo_bot": bool(g and team_id in (db.solo_bot_in(g["dal"], g["al"]) or {}))}
 
 
 def _panchinari() -> int:

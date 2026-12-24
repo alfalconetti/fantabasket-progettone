@@ -41,6 +41,34 @@ def _quando(t) -> str:
     return t.astimezone(ROMA).strftime("%d/%m %H:%M") if t else "?"
 
 
+def _giocatore_ruoli(r: dict, uff: dict, pos: dict, pend: dict, boz: dict, adesso: datetime) -> dict:
+    """Un giocatore a roster: ruolo ufficiale, eleggibili e le note (10-day, Saedro, in sospeso, bozza, Erminio)."""
+    from handlers import cambi_ruolo as CR
+    gid = r["giocatore_id"]
+    u = uff.get(gid) or {}
+    eleg = [p for p in RUOLI if p in pos.get(gid, "").split(",")]
+    note = []
+    dieci = r.get("tipo_contratto") == "10day"
+    if dieci:
+        note.append("10-day (non conta per i minimi)")
+    if u.get("tipo") == "saedro" and u.get("scadenza") and u["scadenza"] > adesso:
+        note.append(f"Saedro fino al {_quando(u['scadenza'])}")
+    if gid in pend:
+        note.append(f"da dichiarare entro {_quando(pend[gid].get('scadenza'))}")
+    if boz.get(gid) and boz[gid] != u.get("ruolo"):
+        note.append(f"bozza {boz[gid]} non confermata")
+    if u.get("ruolo") and eleg and u["ruolo"] not in eleg:
+        note.append(f"{u['ruolo']} non è più tra le eleggibili")
+    try:
+        erm = sorted(CR.ruoli_erminio(gid) - {u.get("ruolo")})
+    except Exception:
+        erm = []
+    if erm and u.get("ruolo"):
+        note.append("Erminio possibile: " + ", ".join(erm))
+    return {"gid": gid, "nome": r["nome_common"], "ruolo": u.get("ruolo"), "eleggibili": eleg,
+            "dieci": dieci, "note": note, "in_sospeso": gid in pend}
+
+
 def dati_squadra(team_id: str, stagione: str, adesso: datetime) -> dict:
     from handlers import cambi_ruolo as CR
     from handlers import ruoli_rs as RS
@@ -56,31 +84,7 @@ def dati_squadra(team_id: str, stagione: str, adesso: datetime) -> dict:
         "SELECT giocatore_id, ruolo FROM ruoli_bozze WHERE stagione = %s AND team_id = %s",
         (stagione, team_id), many=True) or []}
     pend = {p["giocatore_id"]: p for p in RS.pendenti_aperti(team_id)}
-    giocatori = []
-    for r in roster:
-        gid = r["giocatore_id"]
-        u = uff.get(gid) or {}
-        eleg = [p for p in RUOLI if p in pos.get(gid, "").split(",")]
-        note = []
-        dieci = r.get("tipo_contratto") == "10day"
-        if dieci:
-            note.append("10-day (non conta per i minimi)")
-        if u.get("tipo") == "saedro" and u.get("scadenza") and u["scadenza"] > adesso:
-            note.append(f"Saedro fino al {_quando(u['scadenza'])}")
-        if gid in pend:
-            note.append(f"da dichiarare entro {_quando(pend[gid].get('scadenza'))}")
-        if boz.get(gid) and boz[gid] != u.get("ruolo"):
-            note.append(f"bozza {boz[gid]} non confermata")
-        if u.get("ruolo") and eleg and u["ruolo"] not in eleg:
-            note.append(f"{u['ruolo']} non è più tra le eleggibili")
-        try:
-            erm = sorted(CR.ruoli_erminio(gid) - {u.get("ruolo")})
-        except Exception:
-            erm = []
-        if erm and u.get("ruolo"):
-            note.append("Erminio possibile: " + ", ".join(erm))
-        giocatori.append({"gid": gid, "nome": r["nome_common"], "ruolo": u.get("ruolo"), "eleggibili": eleg,
-                          "dieci": dieci, "note": note, "in_sospeso": gid in pend})
+    giocatori = [_giocatore_ruoli(r, uff, pos, pend, boz, adesso) for r in roster]
     ordine = {p: i for i, p in enumerate(RUOLI)}
     giocatori.sort(key=lambda g: (ordine.get(g["ruolo"], 9), g["nome"]))
     contano = [g for g in giocatori if g["ruolo"] and not g["dieci"]]

@@ -205,7 +205,7 @@ def _do_sync(router_url: str, router_token: str, payload: dict, attempt: int = 1
             logger.info("GAS sync OK: %s", result)
     except Exception as e:
         if attempt == 1:
-            import time, threading
+            import threading
             logger.warning("GAS sync fallito (tentativo 1): %s — riprovo tra 30s", e)
             timer = threading.Timer(30, _do_sync, args=[router_url, router_token, payload, 2])
             timer.daemon = True

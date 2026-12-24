@@ -281,7 +281,7 @@ def filtri(args: list[str]) -> tuple[dict, list[str]]:
 
 def testo_md(righe: list[dict], desc: list[str], limite: int) -> str:
     e = lambda x: str(x if x is not None else "").replace("|", "\\|").replace("\n", " ")
-    out = [f"# Registro delle azioni", "",
+    out = ["# Registro delle azioni", "",
            f"Filtri: {', '.join(desc) or 'nessuno'} · {len(righe)} righe"
            + (f" (le ultime {limite})" if len(righe) >= limite else "") + "  ",
            f"Estratto il {datetime.now(timezone.utc).astimezone(ROMA):%d/%m/%Y %H:%M} (ora italiana). "

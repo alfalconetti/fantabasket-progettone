@@ -182,71 +182,100 @@ def _int(v) -> bool:
     return isinstance(v, int) and not isinstance(v, bool)
 
 
+def _serve(ok: bool, msg: str) -> None:
+    if not ok:
+        raise Errore(msg)
+
+
+def _v_frazione(v, tipo):
+    _serve(_num(v) and 0 < float(v) <= 1, "serve un numero tra 0 e 1 (0.2 = 20%)")
+    return float(v)
+
+
+def _v_intero(v, tipo):
+    minimo = 1 if tipo == "intero1" else 0
+    _serve(_int(v) and v >= minimo, f"serve un intero da {minimo} in su")
+    return v
+
+
+def _v_secondi(v, tipo):
+    _serve(_num(v) and v >= 0 and not (tipo == "secondi" and v == 0),
+           "servono dei secondi " + ("maggiori di 0" if tipo == "secondi" else "da 0 in su"))
+    return v
+
+
+def _v_numero0(v, tipo):
+    _serve(_num(v) and v >= 0, "serve un numero da 0 in su")
+    return v
+
+
+def _v_dispari(v, tipo):
+    _serve(_int(v) and v >= 1 and v % 2 != 0, "serve un numero dispari (1, 3, 5…)")
+    return v
+
+
+def _v_lista_dispari(v, tipo):
+    _serve(isinstance(v, list) and v and all(_int(x) and x >= 1 and x % 2 for x in v), "serve una lista di numeri dispari, es. [1,3,5]")
+    return sorted(set(v))
+
+
+def _v_lista_secondi(v, tipo):
+    _serve(isinstance(v, list) and v and all(_num(x) and x > 0 for x in v),
+           "serve una lista di secondi maggiori di 0, uno per step, es. [6,6,8,12,10,10,10,10]")
+    return v
+
+
+def _v_lista_punti(v, tipo):
+    _serve(isinstance(v, list) and v and all(_int(x) and x >= 0 for x in v),
+           "serve una lista di punti interi da 0 in su, uno per step, es. [30,24,18,13,9,6,3,1]")
+    return v
+
+
+def _v_sequenza(v, tipo):
+    _serve(isinstance(v, list) and v and all(isinstance(x, list) and len(x) == 2 and isinstance(x[0], str) and x[0].strip()
+                                             and isinstance(x[1], list) and x[1] for x in v),
+           'servono step [nome, [campi]], es. [["Minuti e punti", ["min", "pts"]], …]')
+    campi = [c for x in v for c in x[1]]
+    _serve(sorted(campi) == sorted(CAMPI), "i campi vanno messi tutti, una volta sola: " + ", ".join(CAMPI))
+    return v
+
+
+def _v_soglia01(v, tipo):
+    _serve(_num(v) and 0 <= v <= 1, "serve un numero tra 0 e 1 (0 = spenta)")
+    return float(v)
+
+
+def _v_si_no(v, tipo):
+    _serve(isinstance(v, bool), "serve true o false")
+    return v
+
+
+def _v_fuzzy(v, tipo):
+    _serve(isinstance(v, list) and all(isinstance(x, list) and len(x) == 2 and _int(x[0]) and x[0] >= 1
+                                       and _int(x[1]) and x[1] >= 0 for x in v),
+           "servono coppie [da quante lettere, errori ammessi], es. [[5,1],[7,2],[10,3]]")
+    return sorted(v)
+
+
+def _v_fasce(v, tipo):
+    _serve(isinstance(v, list) and v and all(isinstance(x, list) and len(x) == 2 and all(_int(y) for y in x) and x[1] > 0 for x in v),
+           "servono coppie [ultima stagione, top N], es. [[2005,30],[2015,50],[9999,150]]")
+    anni = [x[0] for x in v]
+    _serve(anni == sorted(anni) and len(set(anni)) == len(anni), "le fasce vanno in ordine di anno, senza ripetere")
+    return v
+
+
+# v9.4.20: un controllo per tipo (prima un'unica funzione con tutti i casi in fila)
+_VALIDATORI = {"frazione": _v_frazione, "intero1": _v_intero, "intero0": _v_intero, "secondi": _v_secondi,
+               "secondi0": _v_secondi, "numero0": _v_numero0, "dispari": _v_dispari, "lista_dispari": _v_lista_dispari,
+               "lista_secondi": _v_lista_secondi, "lista_punti": _v_lista_punti, "sequenza": _v_sequenza,
+               "soglia01": _v_soglia01, "si_no": _v_si_no, "fuzzy": _v_fuzzy, "fasce": _v_fasce}
+
+
 def _valida(chiave: str, v):
     tipo = DEFAULT[chiave][1]
-    if tipo == "frazione":
-        if not _num(v) or not 0 < float(v) <= 1:
-            raise Errore("serve un numero tra 0 e 1 (0.2 = 20%)")
-        return float(v)
-    if tipo in ("intero1", "intero0"):
-        minimo = 1 if tipo == "intero1" else 0
-        if not _int(v) or v < minimo:
-            raise Errore(f"serve un intero da {minimo} in su")
-        return v
-    if tipo in ("secondi", "secondi0"):
-        if not _num(v) or v < 0 or (tipo == "secondi" and v == 0):
-            raise Errore("servono dei secondi " + ("maggiori di 0" if tipo == "secondi" else "da 0 in su"))
-        return v
-    if tipo == "numero0":
-        if not _num(v) or v < 0:
-            raise Errore("serve un numero da 0 in su")
-        return v
-    if tipo == "dispari":
-        if not _int(v) or v < 1 or v % 2 == 0:
-            raise Errore("serve un numero dispari (1, 3, 5…)")
-        return v
-    if tipo == "lista_dispari":
-        if not isinstance(v, list) or not v or not all(_int(x) and x >= 1 and x % 2 for x in v):
-            raise Errore("serve una lista di numeri dispari, es. [1,3,5]")
-        return sorted(set(v))
-    if tipo == "lista_secondi":
-        if not isinstance(v, list) or not v or not all(_num(x) and x > 0 for x in v):
-            raise Errore("serve una lista di secondi maggiori di 0, uno per step, es. [6,6,8,12,10,10,10,10]")
-        return v
-    if tipo == "lista_punti":
-        if not isinstance(v, list) or not v or not all(_int(x) and x >= 0 for x in v):
-            raise Errore("serve una lista di punti interi da 0 in su, uno per step, es. [30,24,18,13,9,6,3,1]")
-        return v
-    if tipo == "sequenza":
-        if (not isinstance(v, list) or not v or not all(isinstance(x, list) and len(x) == 2 and isinstance(x[0], str)
-                                                        and x[0].strip() and isinstance(x[1], list) and x[1] for x in v)):
-            raise Errore('servono step [nome, [campi]], es. [["Minuti e punti", ["min", "pts"]], …]')
-        campi = [c for x in v for c in x[1]]
-        if sorted(campi) != sorted(CAMPI):
-            raise Errore("i campi vanno messi tutti, una volta sola: " + ", ".join(CAMPI))
-        return v
-    if tipo == "soglia01":
-        if not _num(v) or not 0 <= v <= 1:
-            raise Errore("serve un numero tra 0 e 1 (0 = spenta)")
-        return float(v)
-    if tipo == "si_no":
-        if not isinstance(v, bool):
-            raise Errore("serve true o false")
-        return v
-    if tipo == "fuzzy":
-        if not isinstance(v, list) or not all(isinstance(x, list) and len(x) == 2 and _int(x[0]) and x[0] >= 1
-                                               and _int(x[1]) and x[1] >= 0 for x in v):
-            raise Errore("servono coppie [da quante lettere, errori ammessi], es. [[5,1],[7,2],[10,3]]")
-        return sorted(v)
-    if tipo == "fasce":
-        if (not isinstance(v, list) or not v or not all(isinstance(x, list) and len(x) == 2 and all(_int(y) for y in x)
-                                                        and x[1] > 0 for x in v)):
-            raise Errore("servono coppie [ultima stagione, top N], es. [[2005,30],[2015,50],[9999,150]]")
-        anni = [x[0] for x in v]
-        if anni != sorted(anni) or len(set(anni)) != len(anni):
-            raise Errore("le fasce vanno in ordine di anno, senza ripetere")
-        return v
-    return v
+    f = _VALIDATORI.get(tipo)
+    return f(v, tipo) if f else v
 
 
 def _leggi_grezzo() -> dict:

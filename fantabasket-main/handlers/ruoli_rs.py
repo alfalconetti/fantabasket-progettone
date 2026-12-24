@@ -17,7 +17,7 @@ Fasi: settings.FASI_RUOLI_RS (regular-season-fa, regular-season-deadline, playof
 - Una sola posizione eleggibile: ruolo assegnato subito, senza dichiarazione (v3.6.0).
 """
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes, CallbackQueryHandler

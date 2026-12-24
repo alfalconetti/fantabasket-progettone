@@ -7,7 +7,7 @@ from datetime import datetime, timezone, timedelta
 
 from telegram import Update
 from shared import rete_telegram  # v8.29.0: errori di connessione riprovati, tempi più larghi
-from telegram.ext import ApplicationBuilder, ContextTypes, CommandHandler
+from telegram.ext import ContextTypes, CommandHandler
 
 import database as db
 import utils
@@ -247,7 +247,6 @@ def main():
 
     # Backup: non più qui. Il backup unico e completo (PG + aste.db + config + secrets
     # cifrati) lo fa il bot main; /backup_ora resta come copia d'emergenza del solo aste.db.
-    from datetime import time as dtime
     from zoneinfo import ZoneInfo
     rome = ZoneInfo("Europe/Rome")
 

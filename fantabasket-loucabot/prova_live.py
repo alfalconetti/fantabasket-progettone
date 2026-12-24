@@ -19,7 +19,7 @@ import asyncio
 import html
 import logging
 from contextlib import contextmanager
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from telegram import Update

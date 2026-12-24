@@ -55,7 +55,7 @@ def leggi(args: list[str]) -> tuple[str, Periodo]:
     if len(parole) > 1 and parole[-1].isdigit():
         n = int(parole[-1])
         if n < MIN_ULTIME:
-            raise Errore(f"Con un numero: le ultime N partite giocate, con N maggiore di 5 (le ultime 5 sono già in /player).")
+            raise Errore("Con un numero: le ultime N partite giocate, con N maggiore di 5 (le ultime 5 sono già in /player).")
         return " ".join(parole[:-1]), Periodo(ultime=n)
     return " ".join(parole), Periodo()
 

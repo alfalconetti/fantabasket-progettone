@@ -27,17 +27,27 @@ conferme del bot. Sotto le scorciatoie della giornata (quintetti, calcolo, stato
 Tutte le squadre della giornata: ✅ quintetto confermato, ✏️ modificato, 🪑 panchina mandata, ☑️ controllata su Yahoo,
 🤖 «solo bot», e i problemi (fuori ruolo, Out…). Tocca una squadra:
 
-- **🏀 Quintetto e panchina**: si apre la sua Giornata; a giornata iniziata in **correzione da admin** (sotto);
+- **🏀 Quintetto e panchina**: si apre la sua Giornata già in **correzione da admin** (sotto);
 - **🔔 Avvisa il GM**: il promemoria della giornata solo a quella squadra (`/avvisa_squadra`);
 - **☑️ Segna controllata** / **⬜ Togli il controllo** (a giornata chiusa);
 - **⚔️ La sua partita**.
 
+### Home di Gestione
+
+La prima scheda di Gestione dice cosa c'è da fare adesso, dal più urgente: il **calcolo da convalidare**, **panchine e
+quintetti** prima della scadenza (chi manca, chi ha problemi; **🔔 Avvisa chi manca** manda il promemoria a ognuno, dopo
+una conferma), il **controllo Yahoo** della giornata chiusa (quante squadre sono segnate controllate: con tutte è fatto;
+le «solo bot» non contano), i **dati da sistemare** (i controlli di `/report_dati`: tocca un controllo per la tabella e
+il comando). Sotto, «da sapere» e quello che è **a posto**. Le voci della fase e il resto sono nel **Pannello**.
+
 ### Correzione da admin
 
-In Giornata, a giornata in corso, **🛠 Correggi da admin** sblocca quintetto e panchina di quella squadra per la giornata
-in corso: si mandano a nome tuo (`/quintetto_admin`, `/panchina_admin`), il GM riceve l'avviso e va sul canale log. Se ci
-ripensi, **✖ Chiudi la correzione**: non manda niente e rimette tutto com'era. Anche cambiando veste la correzione si
-chiude.
+La squadra di un altro (scelta con lo switch 👁 in alto) in Giornata è **in sola lettura**, anche a giornata aperta:
+niente cambi per sbaglio. **🛠 Correggi da admin** sblocca quintetto e panchina di quella squadra (per la giornata aperta,
+o per quella in corso se è già iniziata): si mandano a nome tuo (`/quintetto_admin`, `/panchina_admin`), il GM riceve
+l'avviso e va sul canale log. Se ci ripensi, **✖ Chiudi la correzione**: non manda niente e rimette tutto com'era. La
+correzione si chiude anche cambiando squadra o veste, e rientrando in Giornata da un'altra scheda (da Gestione si apre
+già sbloccata, perché lì la scegli tu). La tua squadra, se ne hai una, si modifica come da GM.
 
 ### Yahoo — il controllo veloce
 

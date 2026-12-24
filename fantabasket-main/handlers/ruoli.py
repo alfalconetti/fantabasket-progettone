@@ -18,11 +18,9 @@ Admin: /admin_menu → "🎽 Ruoli squadre" (qualsiasi fase, per qualsiasi squad
   sul canale log alle 17:00, elenco mancanti agli admin a fine fase.
 """
 import difflib
-import json
 import logging
-import os
 import re
-from datetime import datetime, date, timedelta
+from datetime import datetime, timedelta
 
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
@@ -360,7 +358,7 @@ async def cb_ruoli(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 da = f" (era {s['ufficiale']})" if s["ufficiale"] else ""
                 righe.append(f"• {s['nome']}: <b>{s['scelta']}</b>{da}")
             if r["mancanti"]:
-                righe.append(f"\n⚠️ <b>Conferma parziale</b> — senza ruolo: "
+                righe.append("\n⚠️ <b>Conferma parziale</b> — senza ruolo: "
                              + ", ".join(s["nome"] for s in r["mancanti"]))
             avv = avvisi_vincoli([s["scelta"] for s in stato if s["scelta"]])
             if avv:

@@ -855,140 +855,184 @@ async def cmd_dichiara_rfa(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.effective_message.reply_text(testo, parse_mode="HTML", reply_markup=kb)
 
 
+# v9.4.20: cb_stagione divisa per azione; X porta query, bot, user, team, admin_team, chi, veste, resto
+
+async def _sga_scegli(query, cosa: str):
+    """sga:scegli:rr|rfa → elenco squadre."""
+    await query.answer()
+    bottoni = [InlineKeyboardButton(t["nome"], callback_data=f"sga:{t['id']}:{cosa}") for t in tm.get_all_teams()]
+    kb = [bottoni[i:i + 2] for i in range(0, len(bottoni), 2)]
+    if cosa == "rfa":
+        kb.insert(0, [InlineKeyboardButton("📋 RFA dichiarati", callback_data="sga:elenco")])
+    await query.edit_message_text("Scegli la squadra:", reply_markup=InlineKeyboardMarkup(kb))
+
+
+async def _sga_elenco(query):
+    """sga:elenco → RFA dichiarati di tutte."""
+    await query.answer()
+    s = settings.stagione_corrente()
+    righe = [f"📋 <b>RFA dichiarati — stagione {s}</b>", ""]
+    for t in tm.get_all_teams():
+        r = db.rfa_usata(t["id"], s)
+        if r:
+            in_vigore = db.rfa_squadra(t["id"], s)
+            righe.append(f"• {html.escape(t['nome'])}: <b>{html.escape(r['nome_common'])}</b>"
+                         + ("" if in_vigore else " <i>(asta conclusa)</i>"))
+    if len(righe) == 2:
+        righe.append("Nessuno.")
+    await query.edit_message_text("\n".join(righe), parse_mode="HTML")
+
+
+async def _sg_rr(X):
+    testo, kb = _testo_rinnovi(X["team"], X["admin_team"])
+    await X["query"].edit_message_text(testo, parse_mode="HTML", reply_markup=kb)
+
+
+async def _sg_rrg(X):
+    team, admin_team = X["team"], X["admin_team"]
+    gid = int(X["resto"][0])
+    c = next((x for x in candidati_rinnovo_rookie(team["id"]) if x["giocatore_id"] == gid), None)
+    if not c:
+        raise StagioneErrore("❌ Rookie non più da rinnovare.")
+    kb = InlineKeyboardMarkup([[
+        InlineKeyboardButton("✅ Rinnova", callback_data=_cb(admin_team, "rrok", str(gid))),
+        InlineKeyboardButton("← Indietro", callback_data=_cb(admin_team, "rr"))]])
+    await X["query"].edit_message_text(
+        f"🔁 <b>Rinnovo rookie — {html.escape(c['nome_common'])}</b>\n\n"
+        f"Contratto attuale: {c['importo']}x0 (fine II anno)\n"
+        f"Nuovo contratto: <b>{c['importo_nuovo']}x2</b> (III e IV anno)\n"
+        f"<i>{html.escape(c['spiegazione'])}</i>", parse_mode="HTML", reply_markup=kb)
+
+
+async def _sg_rrok(X):
+    from handlers.registro import segna
+    team, admin_team, chi, bot = X["team"], X["admin_team"], X["chi"], X["bot"]
+    c = esegui_rinnovo_rookie(team["id"], int(X["resto"][0]))
+    await segna(bot, X["user"], X["veste"], "rinnovo rookie" + (" per conto della squadra" if admin_team else ""),
+                squadre=team["id"], giocatore_id=c["giocatore_id"], oggetto=c["nome_common"],
+                prima=f"{c['importo']}x0", dopo=f"{c['importo_nuovo']}x2", nota="Doncic" if c["doncic"] else None)
+    await X["query"].edit_message_text(f"✅ <b>{html.escape(c['nome_common'])}</b> rinnovato: "
+                                       f"<b>{c['importo_nuovo']}x2</b>.", parse_mode="HTML")
+    await _annuncia(bot, f"🔁 <b>{html.escape(team.get('gm_nome', team['nome']))}</b> rinnova il rookie "
+                         f"<b>{html.escape(c['nome_common'])}</b>: {c['importo_nuovo']}x2"
+                         + (" <i>(Doncic)</i>" if c["doncic"] else "")
+                         + (f"\n<i>Registrato da {chi}</i>" if chi else ""))
+    if chi:
+        await _avvisa_gm(bot, team, f"🛠 {chi} ha rinnovato il rookie <b>{html.escape(c['nome_common'])}</b>: "
+                                    f"{c['importo_nuovo']}x2.")
+    _sync(team["id"])
+
+
+async def _sg_rfa(X):
+    testo, kb = _testo_rfa(X["team"], X["admin_team"])
+    await X["query"].edit_message_text(testo, parse_mode="HTML", reply_markup=kb)
+
+
+async def _sg_rfag(X):
+    team, admin_team = X["team"], X["admin_team"]
+    gid = int(X["resto"][0])
+    c = next((x for x in candidati_rfa(team["id"]) if x["giocatore_id"] == gid), None)
+    if not c:
+        raise StagioneErrore("❌ Giocatore non più dichiarabile.")
+    kb = InlineKeyboardMarkup([[
+        InlineKeyboardButton("✅ Dichiara RFA", callback_data=_cb(admin_team, "rfaok", str(gid))),
+        InlineKeyboardButton("← Indietro", callback_data=_cb(admin_team, "rfa"))]])
+    att = db.rfa_squadra(team["id"], settings.stagione_corrente())
+    await X["query"].edit_message_text(
+        f"🔒 Dichiari RFA <b>{html.escape(c['nome_common'])}</b> ({c['importo_originale']}M)?\n"
+        + (f"<i>Sostituisce {html.escape(att['nome_common'])}.</i>\n" if att and att["giocatore_id"] != gid else "")
+        + f"\nPeserà {c['importo_originale']}M sul cap finché la sua asta non è conclusa.",
+        parse_mode="HTML", reply_markup=kb)
+
+
+async def _sg_rfaok(X):
+    from handlers.registro import segna
+    team, admin_team, chi, bot = X["team"], X["admin_team"], X["chi"], X["bot"]
+    prima = db.rfa_squadra(team["id"], settings.stagione_corrente())
+    c = dichiara_rfa(team["id"], int(X["resto"][0]), chi or f"GM {X['user'].id}")
+    await segna(bot, X["user"], X["veste"], "RFA dichiarato" + (" per conto della squadra" if admin_team else ""),
+                squadre=team["id"], giocatore_id=c["giocatore_id"], oggetto=c["nome_common"],
+                prima=prima["nome_common"] if prima else "nessun RFA", dopo=f"RFA {c['importo_originale']}M")
+    await X["query"].edit_message_text(f"✅ <b>{html.escape(c['nome_common'])}</b> dichiarato RFA.", parse_mode="HTML")
+    cambio = (f" al posto di {html.escape(prima['nome_common'])}"
+              if prima and prima["giocatore_id"] != c["giocatore_id"] else "")
+    await log_rfa(bot, f"🔒 <b>RFA — {html.escape(team['nome'])}</b>: dichiara "
+                       f"<b>{html.escape(c['nome_common'])}</b> ({c['importo_originale']}M){cambio}"
+                       + (f"\n<i>Registrato da {chi}</i>" if chi else ""))
+    await aggiorna_riepilogo_rfa(bot)
+    if chi:
+        await _avvisa_gm(bot, team, f"🛠 {chi} ha dichiarato RFA <b>{html.escape(c['nome_common'])}</b>.")
+    _sync(team["id"])
+
+
+async def _sg_rfano(X):
+    from handlers.registro import segna
+    team, admin_team, chi, bot = X["team"], X["admin_team"], X["chi"], X["bot"]
+    prima = revoca_rfa(team["id"])
+    await X["query"].edit_message_text("✅ Nessun RFA dichiarato.")
+    if prima:
+        await segna(bot, X["user"], X["veste"], "RFA ritirato" + (" per conto della squadra" if admin_team else ""),
+                    squadre=team["id"], giocatore_id=prima.get("giocatore_id"), oggetto=prima["nome_common"],
+                    prima="RFA", dopo="nessun RFA")
+        await log_rfa(bot, f"🔓 <b>RFA — {html.escape(team['nome'])}</b>: ritira "
+                           f"<b>{html.escape(prima['nome_common'])}</b>"
+                           + (f"\n<i>Registrato da {chi}</i>" if chi else ""))
+        await aggiorna_riepilogo_rfa(bot)
+    _sync(team["id"])
+
+
+_AZIONI_STAGIONE = {"rr": _sg_rr, "rrg": _sg_rrg, "rrok": _sg_rrok, "rfa": _sg_rfa, "rfag": _sg_rfag,
+                    "rfaok": _sg_rfaok, "rfano": _sg_rfano}
+
+
+async def _chi_agisce(query, parti: list, user):
+    """(admin_team, azione, resto, team, chi), o None se ha già risposto (permessi, fase, scelte dell'admin)."""
+    if parti[0] == "sga":
+        if not settings.is_admin(user.id):
+            await query.answer("⛔ Solo admin.", show_alert=True)
+            return None
+        if parti[1] == "scegli":
+            await _sga_scegli(query, parti[2])
+            return None
+        if parti[1] == "elenco":
+            await _sga_elenco(query)
+            return None
+        admin_team, azione, resto = parti[1], parti[2], parti[3:]
+        team = tm.get_team_by_id(admin_team)
+        if settings.fase() not in FASI_ADMIN_RINNOVI:
+            await query.answer("❌ Solo nelle fasi rinnovi e draft.", show_alert=True)
+            return None
+        return admin_team, azione, resto, team, f"un admin ({user.first_name or user.username})"
+    team = tm.get_team_by_gm(user.id)
+    if not team:
+        await query.answer("⛔ Non sei registrato come GM.", show_alert=True)
+        return None
+    # l'RFA si cambia quante volte si vuole fino alle aste RFA (Luca, 12/10/2026);
+    # i rinnovi rookie solo nella fase dei rinnovi
+    fasi_ok = settings.FASI_RFA_PRIMA_DELLE_ASTE if parti[1].startswith("rfa") else {FASE_RINNOVI}
+    if settings.fase() not in fasi_ok:
+        await query.answer("❌ Solo nella fase dei rinnovi." if parti[1].startswith("rr")
+                           else "❌ Solo dai rinnovi all'inizio delle aste RFA.", show_alert=True)
+        return None
+    return None, parti[1], parti[2:], team, None
+
+
 async def cb_stagione(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """sg:… (GM sulla propria squadra) e sga:<team>:… (admin per conto di una squadra)."""
     query = update.callback_query
     parti = query.data.split(":")
     user = query.from_user
-    if parti[0] == "sga":
-        if not settings.is_admin(user.id):
-            await query.answer("⛔ Solo admin.", show_alert=True)
-            return
-        if parti[1] == "scegli":                      # sga:scegli:rr|rfa → elenco squadre
-            await query.answer()
-            bottoni = [InlineKeyboardButton(t["nome"], callback_data=f"sga:{t['id']}:{parti[2]}")
-                       for t in tm.get_all_teams()]
-            kb = [bottoni[i:i + 2] for i in range(0, len(bottoni), 2)]
-            if parti[2] == "rfa":
-                kb.insert(0, [InlineKeyboardButton("📋 RFA dichiarati", callback_data="sga:elenco")])
-            await query.edit_message_text("Scegli la squadra:", reply_markup=InlineKeyboardMarkup(kb))
-            return
-        if parti[1] == "elenco":                      # sga:elenco → RFA dichiarati di tutte
-            await query.answer()
-            s = settings.stagione_corrente()
-            righe = [f"📋 <b>RFA dichiarati — stagione {s}</b>", ""]
-            for t in tm.get_all_teams():
-                r = db.rfa_usata(t["id"], s)
-                if r:
-                    in_vigore = db.rfa_squadra(t["id"], s)
-                    righe.append(f"• {html.escape(t['nome'])}: <b>{html.escape(r['nome_common'])}</b>"
-                                 + ("" if in_vigore else " <i>(asta conclusa)</i>"))
-            if len(righe) == 2:
-                righe.append("Nessuno.")
-            await query.edit_message_text("\n".join(righe), parse_mode="HTML")
-            return
-        admin_team, azione, resto = parti[1], parti[2], parti[3:]
-        team = tm.get_team_by_id(admin_team)
-        if settings.fase() not in FASI_ADMIN_RINNOVI:
-            await query.answer("❌ Solo nelle fasi rinnovi e draft.", show_alert=True)
-            return
-        chi = f"un admin ({user.first_name or user.username})"
-    else:
-        admin_team, azione, resto = None, parti[1], parti[2:]
-        team = tm.get_team_by_gm(user.id)
-        if not team:
-            await query.answer("⛔ Non sei registrato come GM.", show_alert=True)
-            return
-        # l'RFA si cambia quante volte si vuole fino alle aste RFA (Luca, 12/10/2026);
-        # i rinnovi rookie solo nella fase dei rinnovi
-        fasi_ok = settings.FASI_RFA_PRIMA_DELLE_ASTE if parti[1].startswith("rfa") else {FASE_RINNOVI}
-        if settings.fase() not in fasi_ok:
-            await query.answer("❌ Solo nella fase dei rinnovi." if parti[1].startswith("rr")
-                               else "❌ Solo dai rinnovi all'inizio delle aste RFA.", show_alert=True)
-            return
-        chi = None
+    chi_agisce = await _chi_agisce(query, parti, user)
+    if chi_agisce is None:
+        return
+    admin_team, azione, resto, team, chi = chi_agisce
     await query.answer()
-    bot = query.get_bot()
-    veste = "admin" if admin_team else "gm"
-    from handlers.registro import segna
-
+    X = {"query": query, "bot": query.get_bot(), "user": user, "team": team, "admin_team": admin_team, "chi": chi,
+         "veste": "admin" if admin_team else "gm", "resto": resto}
     try:
-        if azione == "rr":
-            testo, kb = _testo_rinnovi(team, admin_team)
-            await query.edit_message_text(testo, parse_mode="HTML", reply_markup=kb)
-        elif azione == "rrg":
-            gid = int(resto[0])
-            c = next((x for x in candidati_rinnovo_rookie(team["id"]) if x["giocatore_id"] == gid), None)
-            if not c:
-                raise StagioneErrore("❌ Rookie non più da rinnovare.")
-            kb = InlineKeyboardMarkup([[
-                InlineKeyboardButton("✅ Rinnova", callback_data=_cb(admin_team, "rrok", str(gid))),
-                InlineKeyboardButton("← Indietro", callback_data=_cb(admin_team, "rr"))]])
-            await query.edit_message_text(
-                f"🔁 <b>Rinnovo rookie — {html.escape(c['nome_common'])}</b>\n\n"
-                f"Contratto attuale: {c['importo']}x0 (fine II anno)\n"
-                f"Nuovo contratto: <b>{c['importo_nuovo']}x2</b> (III e IV anno)\n"
-                f"<i>{html.escape(c['spiegazione'])}</i>", parse_mode="HTML", reply_markup=kb)
-        elif azione == "rrok":
-            c = esegui_rinnovo_rookie(team["id"], int(resto[0]))
-            await segna(bot, user, veste, "rinnovo rookie" + (" per conto della squadra" if admin_team else ""),
-                        squadre=team["id"], giocatore_id=c["giocatore_id"], oggetto=c["nome_common"],
-                        prima=f"{c['importo']}x0", dopo=f"{c['importo_nuovo']}x2", nota="Doncic" if c["doncic"] else None)
-            await query.edit_message_text(f"✅ <b>{html.escape(c['nome_common'])}</b> rinnovato: "
-                                          f"<b>{c['importo_nuovo']}x2</b>.", parse_mode="HTML")
-            await _annuncia(bot, f"🔁 <b>{html.escape(team.get('gm_nome', team['nome']))}</b> rinnova il rookie "
-                                 f"<b>{html.escape(c['nome_common'])}</b>: {c['importo_nuovo']}x2"
-                                 + (" <i>(Doncic)</i>" if c["doncic"] else "")
-                                 + (f"\n<i>Registrato da {chi}</i>" if chi else ""))
-            if chi:
-                await _avvisa_gm(bot, team, f"🛠 {chi} ha rinnovato il rookie <b>{html.escape(c['nome_common'])}</b>: "
-                                            f"{c['importo_nuovo']}x2.")
-            _sync(team["id"])
-        elif azione == "rfa":
-            testo, kb = _testo_rfa(team, admin_team)
-            await query.edit_message_text(testo, parse_mode="HTML", reply_markup=kb)
-        elif azione == "rfag":
-            gid = int(resto[0])
-            c = next((x for x in candidati_rfa(team["id"]) if x["giocatore_id"] == gid), None)
-            if not c:
-                raise StagioneErrore("❌ Giocatore non più dichiarabile.")
-            kb = InlineKeyboardMarkup([[
-                InlineKeyboardButton("✅ Dichiara RFA", callback_data=_cb(admin_team, "rfaok", str(gid))),
-                InlineKeyboardButton("← Indietro", callback_data=_cb(admin_team, "rfa"))]])
-            att = db.rfa_squadra(team["id"], settings.stagione_corrente())
-            await query.edit_message_text(
-                f"🔒 Dichiari RFA <b>{html.escape(c['nome_common'])}</b> ({c['importo_originale']}M)?\n"
-                + (f"<i>Sostituisce {html.escape(att['nome_common'])}.</i>\n" if att and att["giocatore_id"] != gid else "")
-                + f"\nPeserà {c['importo_originale']}M sul cap finché la sua asta non è conclusa.",
-                parse_mode="HTML", reply_markup=kb)
-        elif azione == "rfaok":
-            prima = db.rfa_squadra(team["id"], settings.stagione_corrente())
-            c = dichiara_rfa(team["id"], int(resto[0]), chi or f"GM {user.id}")
-            await segna(bot, user, veste, "RFA dichiarato" + (" per conto della squadra" if admin_team else ""),
-                        squadre=team["id"], giocatore_id=c["giocatore_id"], oggetto=c["nome_common"],
-                        prima=prima["nome_common"] if prima else "nessun RFA", dopo=f"RFA {c['importo_originale']}M")
-            await query.edit_message_text(f"✅ <b>{html.escape(c['nome_common'])}</b> dichiarato RFA.", parse_mode="HTML")
-            cambio = (f" al posto di {html.escape(prima['nome_common'])}"
-                      if prima and prima["giocatore_id"] != c["giocatore_id"] else "")
-            await log_rfa(bot, f"🔒 <b>RFA — {html.escape(team['nome'])}</b>: dichiara "
-                               f"<b>{html.escape(c['nome_common'])}</b> ({c['importo_originale']}M){cambio}"
-                               + (f"\n<i>Registrato da {chi}</i>" if chi else ""))
-            await aggiorna_riepilogo_rfa(bot)
-            if chi:
-                await _avvisa_gm(bot, team, f"🛠 {chi} ha dichiarato RFA <b>{html.escape(c['nome_common'])}</b>.")
-            _sync(team["id"])
-        elif azione == "rfano":
-            prima = revoca_rfa(team["id"])
-            await query.edit_message_text("✅ Nessun RFA dichiarato.")
-            if prima:
-                await segna(bot, user, veste, "RFA ritirato" + (" per conto della squadra" if admin_team else ""),
-                            squadre=team["id"], giocatore_id=prima.get("giocatore_id"), oggetto=prima["nome_common"],
-                            prima="RFA", dopo="nessun RFA")
-                await log_rfa(bot, f"🔓 <b>RFA — {html.escape(team['nome'])}</b>: ritira "
-                                   f"<b>{html.escape(prima['nome_common'])}</b>"
-                                   + (f"\n<i>Registrato da {chi}</i>" if chi else ""))
-                await aggiorna_riepilogo_rfa(bot)
-            _sync(team["id"])
+        f = _AZIONI_STAGIONE.get(azione)
+        if f:
+            await f(X)
     except StagioneErrore as e:
         await query.edit_message_text(str(e))
 
@@ -1056,7 +1100,7 @@ def avviso_trade_deadline(stagione: int) -> str | None:
 async def cmd_trade_deadline(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """/trade_deadline [AAAA-MM-GG] (admin): mostra o imposta la trade deadline della stagione
     (globals.json). I diritti 2nd al secondo anno scadono 10 giorni prima."""
-    from datetime import date, timedelta
+    from datetime import timedelta
     if not settings.is_admin(update.effective_user.id):
         await update.effective_message.reply_text("⛔ Solo admin.")
         return

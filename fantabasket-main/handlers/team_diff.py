@@ -189,35 +189,78 @@ def _fmt_data(dt: datetime) -> str:
     return dt.strftime("%d/%m/%Y")
 
 
-async def cmd_team_diff(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user = update.effective_user
-    args = list(context.args or [])
+def _nome_giocatore(gid) -> str:
+    g = db.get_giocatore(gid)
+    return g["nome_common"] if g else f"#{gid}"
 
-    # Parsing argomenti
-    team   = None
-    dates  = []
 
+def _riga_pick(pid, data_da, data_a, con_protezione: bool) -> str | None:
+    p = db.get_pick(pid)
+    if not p:
+        return None
+    rnd = "1st" if p["round"] == 1 else "2nd"
+    orig = (tm.get_team_by_id(p["proprietario_orig"]) or {}).get("nome", p["proprietario_orig"])
+    prot = (f" — {__import__('shared.protezioni', fromlist=['x']).testo(p['protezioni'])}"
+            if con_protezione and p.get("protezioni") else "")
+    return f"  • {rnd} pick {p['anno']} by {orig}{prot} <i>({_motivo_asset('pick', pid, data_da, data_a, 'Trade')})</i>"
+
+
+def _riga_diritti(did, data_da, data_a, motivo_vuoto: str) -> str | None:
+    r = db.get_rookie(did)
+    if not r:
+        return None
+    m = _motivo_asset("diritti", r["giocatore_id"], data_da, data_a, motivo_vuoto)
+    return f"  • Diritti di {_nome_giocatore(r['giocatore_id'])} <i>({m})</i>"
+
+
+def _sezione(titolo: str, team_id: str, verso: str, gg, pp, dd, contratti: dict, data_da, data_a) -> list[str]:
+    """IN (verso «in») o OUT (verso «out»): giocatori col contratto, pick, diritti, ognuno col perché."""
+    righe = [titolo]
+    for gid in gg:
+        motivo = _motivo_giocatore(team_id, gid, data_da, data_a, verso)
+        righe.append(f"  • {html.escape(_nome_giocatore(gid))} {_fmt_contratto(contratti.get(gid))} <i>({motivo})</i>")
+    righe += [x for x in (_riga_pick(pid, data_da, data_a, verso == "in") for pid in pp) if x]
+    righe += [x for x in (_riga_diritti(did, data_da, data_a, "Draft" if verso == "in" else "—") for did in dd) if x]
+    return righe + [""]
+
+
+def _periodo(dates: list, now: datetime):
+    if len(dates) == 0:
+        return max(now - timedelta(days=7), DAL), now
+    if len(dates) == 1:
+        return inizio_giorno(dates[0]), now
+    # dal primo giorno compreso all'ultimo compreso
+    return inizio_giorno(min(dates[0], dates[1])), fine_giorno(max(dates[0], dates[1]))
+
+
+async def _leggi_argomenti(update, args: list, user):
+    """La squadra (di default quella del GM) e le date; None se ha già risposto con l'errore."""
+    from shared.date_comandi import leggi_data
+    team, dates = None, []
     for arg in args:
-        from shared.date_comandi import leggi_data
         g = leggi_data(arg)                         # GG-MM-AA come prima, e tutti gli altri formati
         if g:
             dates.append(g)                         # v8.38.0: giorni di Roma (inizio_giorno / fine_giorno), non UTC
             continue
         t = tm.get_team_by_query(arg)
-        if t:
-            team = t
-        else:
+        if not t:
             await update.effective_message.reply_text(f"❌ Team '{arg}' non trovato.")
-            return
-
+            return None
+        team = t
     if team is None:
         team = tm.get_team_by_gm(user.id)
         if not team:
-            await update.effective_message.reply_text(
-                "⛔ Non sei registrato come GM. Usa /team_diff <team_id>."
-            )
-            return
+            await update.effective_message.reply_text("⛔ Non sei registrato come GM. Usa /team_diff <team_id>.")
+            return None
+    return team, dates
 
+
+async def cmd_team_diff(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """(v9.4.20: divisa in funzioni più piccole, stesse risposte.)"""
+    letti = await _leggi_argomenti(update, list(context.args or []), update.effective_user)
+    if letti is None:
+        return
+    team, dates = letti
     now = datetime.now(timezone.utc)
     if any(d < DAL.date() for d in dates):
         await update.effective_message.reply_text(
@@ -225,47 +268,23 @@ async def cmd_team_diff(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"{DAL:%d/%m/%Y} in poi (es. /team_diff {DAL:%d-%m-%y} 15-10-26)."
         )
         return
-    if len(dates) == 0:
-        data_a   = now
-        data_da  = max(now - timedelta(days=7), DAL)
-    elif len(dates) == 1:
-        data_da  = inizio_giorno(dates[0])
-        data_a   = now
-    else:                                           # dal primo giorno compreso all'ultimo compreso
-        data_da  = inizio_giorno(min(dates[0], dates[1]))
-        data_a   = fine_giorno(max(dates[0], dates[1]))
-
+    data_da, data_a = _periodo(dates, now)
     if data_da >= data_a:
         await update.effective_message.reply_text("❌ La data iniziale deve essere precedente alla finale.")
         return
-
     await update.effective_message.reply_text("⏳ Calcolo variazioni...")
-
     team_id = team["id"]
-
     # Snapshot inizio e fine (con i contratti a ciascuna data)
-    c_da   = _snapshot_contratti(team_id, data_da)
-    c_a    = _snapshot_contratti(team_id, data_a)
-    g_da   = set(c_da)
-    g_a    = set(c_a)
-    p_da   = _snapshot_pick(team_id, data_da)
-    p_a    = _snapshot_pick(team_id, data_a)
-    d_da   = _snapshot_diritti(team_id, data_da)
-    d_a    = _snapshot_diritti(team_id, data_a)
-
-    # Differenze
-    g_in   = g_a  - g_da
-    g_out  = g_da - g_a
-    p_in   = p_a  - p_da
-    p_out  = p_da - p_a
-    d_in   = d_a  - d_da
-    d_out  = d_da - d_a
+    c_da, c_a = _snapshot_contratti(team_id, data_da), _snapshot_contratti(team_id, data_a)
+    g_da, g_a = set(c_da), set(c_a)
+    p_da, p_a = _snapshot_pick(team_id, data_da), _snapshot_pick(team_id, data_a)
+    d_da, d_a = _snapshot_diritti(team_id, data_da), _snapshot_diritti(team_id, data_a)
+    g_in, g_out, p_in, p_out, d_in, d_out = g_a - g_da, g_da - g_a, p_a - p_da, p_da - p_a, d_a - d_da, d_da - d_a
     # Rimasti in squadra ma con un contratto diverso (nuovo contratto, DPE…). Il solo
     # scalare di un anno tra una stagione e l'altra non conta come cambio.
     g_cambiati = [gid for gid in g_da & g_a
                   if c_da[gid]["contratto_id"] != c_a[gid]["contratto_id"]
                   or c_da[gid]["importo"] != c_a[gid]["importo"]]
-
     if not any([g_in, g_out, p_in, p_out, d_in, d_out, g_cambiati]):
         await update.effective_message.reply_text(
             f"📊 <b>{team['nome']}</b>\n"
@@ -274,77 +293,22 @@ async def cmd_team_diff(update: Update, context: ContextTypes.DEFAULT_TYPE):
             parse_mode="HTML",
         )
         return
-
-    righe = [
-        f"📊 <b>{team['nome']}</b>",
-        f"<i>{_fmt_data(data_da)} → {_fmt_data(data_a)}</i>",
-        "",
-    ]
-
+    righe = [f"📊 <b>{team['nome']}</b>", f"<i>{_fmt_data(data_da)} → {_fmt_data(data_a)}</i>", ""]
     if g_in or p_in or d_in:
-        righe.append("🟢 <b>IN</b>")
-        for gid in g_in:
-            g = db.get_giocatore(gid)
-            nome = g["nome_common"] if g else f"#{gid}"
-            motivo = _motivo_giocatore(team_id, gid, data_da, data_a, "in")
-            righe.append(f"  • {html.escape(nome)} {_fmt_contratto(c_a.get(gid))} <i>({motivo})</i>")
-        for pid in p_in:
-            p = db.get_pick(pid)
-            if p:
-                rnd  = "1st" if p["round"] == 1 else "2nd"
-                orig = (tm.get_team_by_id(p["proprietario_orig"]) or {}).get("nome", p["proprietario_orig"])
-                prot = f" — {__import__('shared.protezioni', fromlist=['x']).testo(p['protezioni'])}" if p.get("protezioni") else ""
-                m = _motivo_asset("pick", pid, data_da, data_a, "Trade")
-                righe.append(f"  • {rnd} pick {p['anno']} by {orig}{prot} <i>({m})</i>")
-        for did in d_in:
-            r = db.get_rookie(did)
-            if r:
-                g = db.get_giocatore(r["giocatore_id"])
-                nome = g["nome_common"] if g else f"#{r['giocatore_id']}"
-                m = _motivo_asset("diritti", r["giocatore_id"], data_da, data_a, "Draft")
-                righe.append(f"  • Diritti di {nome} <i>({m})</i>")
-        righe.append("")
-
+        righe += _sezione("🟢 <b>IN</b>", team_id, "in", g_in, p_in, d_in, c_a, data_da, data_a)
     if g_out or p_out or d_out:
-        righe.append("🔴 <b>OUT</b>")
-        for gid in g_out:
-            g = db.get_giocatore(gid)
-            nome = g["nome_common"] if g else f"#{gid}"
-            motivo = _motivo_giocatore(team_id, gid, data_da, data_a, "out")
-            righe.append(f"  • {html.escape(nome)} {_fmt_contratto(c_da.get(gid))} <i>({motivo})</i>")
-        for pid in p_out:
-            p = db.get_pick(pid)
-            if p:
-                rnd  = "1st" if p["round"] == 1 else "2nd"
-                orig = (tm.get_team_by_id(p["proprietario_orig"]) or {}).get("nome", p["proprietario_orig"])
-                m = _motivo_asset("pick", pid, data_da, data_a, "Trade")
-                righe.append(f"  • {rnd} pick {p['anno']} by {orig} <i>({m})</i>")
-        for did in d_out:
-            r = db.get_rookie(did)
-            if r:
-                g = db.get_giocatore(r["giocatore_id"])
-                nome = g["nome_common"] if g else f"#{r['giocatore_id']}"
-                m = _motivo_asset("diritti", r["giocatore_id"], data_da, data_a, "—")
-                righe.append(f"  • Diritti di {nome} <i>({m})</i>")
-        righe.append("")
-
+        righe += _sezione("🔴 <b>OUT</b>", team_id, "out", g_out, p_out, d_out, c_da, data_da, data_a)
     if g_cambiati:
         righe.append("🔁 <b>CONTRATTO CAMBIATO</b>")
         for gid in sorted(g_cambiati, key=lambda g: -(c_a[g]["importo"] or 0)):
-            g = db.get_giocatore(gid)
-            nome = g["nome_common"] if g else f"#{gid}"
-            righe.append(f"  • {html.escape(nome)} {_fmt_contratto(c_da[gid])} → {_fmt_contratto(c_a[gid])}")
+            righe.append(f"  • {html.escape(_nome_giocatore(gid))} {_fmt_contratto(c_da[gid])} → {_fmt_contratto(c_a[gid])}")
         righe.append("")
-
     # v7.29.1 (Luca, 25/11): il computo complessivo prima → dopo
     try:
         righe += testo_computo(computo(team_id, data_da, c_da), computo(team_id, data_a, c_a))
     except Exception as err:
         logger.warning("team_diff, computo: %s", err)
-
-    await update.effective_message.reply_text(
-        "\n".join(righe).rstrip(), parse_mode="HTML"
-    )
+    await update.effective_message.reply_text("\n".join(righe).rstrip(), parse_mode="HTML")
 
 
 def get_handlers() -> list:

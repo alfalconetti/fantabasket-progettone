@@ -14,7 +14,6 @@ un'immagine con la notte dei giocatori seguiti (shared/watchlist.typ), solo se q
 """
 import asyncio
 import html
-import io
 import logging
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo

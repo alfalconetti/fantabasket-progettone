@@ -165,7 +165,6 @@ def giornate_vigilia(stagione: str, oggi, adesso=None) -> list[dict]:
     guardava la prima partita «domani, ora di Roma»: una giornata che inizia il giorno ET dopo faceva scattare il
     controllo la sera prima, con ancora da giocare stanotte le ultime partite della giornata precedente. Con `adesso`
     solo quelle la cui prima partita non è ancora iniziata (ora_vigilia: alle 20 o un'ora prima della prima partita)."""
-    from zoneinfo import ZoneInfo
     try:
         righe = db._q("""SELECT numero, dal, COALESCE(media, media_file) AS media,
                                 COALESCE(prima_partita, (SELECT MIN(p.inizio) FROM nba_partite p

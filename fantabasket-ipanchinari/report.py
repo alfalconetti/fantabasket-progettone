@@ -51,11 +51,109 @@ def scegli_giornata(n: int | None) -> dict | None:
     return comune.panchine_bloccate(s) or prossima_giornata(s) or giornata_in_corso(s)   # in corso fino alle 6
 
 
+class _Dati:
+    """I dati comuni del report: partite NBA, nomi, squadre NBA, stati ESPN e id ESPN dei giocatori schierati."""
+
+    def __init__(self, g: dict, tutti: set):
+        self.partite = partite_squadre_nba(g)
+        self.media = set(g.get("media") or [])
+        self.nomi = db.nomi_giocatori(list(tutti))
+        self.nba = db.squadre_nba_giocatori(list(tutti))
+        self.st, self.quando = db.stati_espn(list(tutti))
+        self.espn = {r["id"]: r["espn_id"] for r in db.q("SELECT id, espn_id FROM giocatori WHERE id = ANY(%s)", (list(tutti),),
+                                                          many=True) or []} if tutti else {}
+
+    def info(self, gid: int, rosa: dict) -> tuple[str, str, str, list[str], bool]:
+        """(squadra NBA, partite, stato, note, grave)"""
+        note, grave = [], False
+        sq = self.nba.get(gid)
+        mie = self.partite.get(sq, []) if sq else []
+        giocabili = [x for x in mie if x["stato"] not in ("STATUS_POSTPONED", "STATUS_CANCELED")]
+        if mie:
+            part = ", ".join(f"{GIORNI[x['data_et'].weekday()]} {x['data_et'].day} {'vs' if x['in_casa'] else '@'} {x['avversario']}"
+                             + (" (rinviata)" if x not in giocabili else "") for x in mie)
+        else:
+            part = "—"
+            if sq:
+                note.append("nessuna partita: media" if sq in self.media or not self.media else "nessuna partita")
+        stato = (self.st.get(gid) or {}).get("stato") or ""
+        if stato.strip().lower() in GRAVI:
+            grave = True
+        elif stato.strip().lower() in DUBBI:
+            note.append("da seguire")
+        if not self.espn.get(gid):
+            grave = True
+            note.append("senza id ESPN: 0 punti")
+        if gid not in rosa:
+            grave = True
+            note.append("non più in squadra")
+        return sq or "?", part, (segno_stato(stato).strip() if stato else "—"), note, grave
+
+
+def _righe_titolari(D: _Dati, q: dict, righe_p: list, rosa: dict) -> tuple[list[str], int]:
+    tab, prob = [], 0
+    for ruolo in RUOLI:
+        gid = q.get(ruolo)
+        if not gid:
+            prob += 1
+            tab.append(f"| Q-{ruolo} | — | {ruolo} | | | | **posto vuoto: 0 punti** |")
+            continue
+        sq, part, stato, note, grave = D.info(gid, rosa)
+        r_att = (rosa.get(gid) or {}).get("ruolo")
+        if r_att and r_att != ruolo:
+            note.append(f"ora è {r_att}")
+            grave = True
+        if any(r.get("giocatore_id") == gid for r in righe_p):
+            note.append("anche in panchina (lì quella posizione vale 0, gli altri non scalano)")
+        prob += grave or bool(note)
+        tab.append(f"| Q-{ruolo} | {_md(D.nomi.get(gid, gid))} | {ruolo} | {sq} | {_md(part)} | {_md(stato)} | "
+                   f"{_md('; '.join(note))} |")
+    return tab, prob
+
+
+def _righe_panchina(D: _Dati, p, righe_p: list, rosa: dict, titolari: set) -> tuple[list[str], int]:
+    if not p:
+        return ["| P | — | | | | | **panchina non mandata: niente supplementari** |"], 0
+    tab, prob = [], 0
+    for i, r in enumerate(righe_p, 1):
+        gid = r.get("giocatore_id")
+        if not gid:
+            prob += 1
+            tab.append(f"| P{i} | {_md(r.get('testo') or '?')} | | | | | **non abbinato** |")
+            continue
+        sq, part, stato, note, grave = D.info(gid, rosa)
+        if gid in titolari:
+            note.append("è anche titolare: tolto dalla panchina")
+        prob += grave or bool(note)
+        tab.append(f"| P{i} | {_md(D.nomi.get(gid, gid))} | {_md(r.get('ruolo') or (rosa.get(gid) or {}).get('ruolo') or '')} | "
+                   f"{sq} | {_md(part)} | {_md(stato)} | {_md('; '.join(note))} |")
+    if len(righe_p) != regole.giocatori_panchina():
+        prob += 1
+        tab.append(f"| | | | | | | **{len(righe_p)} panchinari invece di {regole.giocatori_panchina()}** |")
+    return tab, prob
+
+
+def _squadra(D: _Dati, t: dict, dati_t: tuple, c, av) -> tuple[str, list[str]]:
+    """La riga del riepilogo e la sezione di una squadra."""
+    q, p, righe_p, rosa = dati_t
+    stato_q = "✅ confermato" if c and c["stato"] == "confermato" else ("✏️ modificato" if c else "— da controllare")
+    avv = (f"{'vs' if av[1] else '@'} {config.nome(av[0])}") if av else "—"
+    tit, prob_t = _righe_titolari(D, q, righe_p, rosa)
+    pan, prob_p = _righe_panchina(D, p, righe_p, rosa, {v for v in q.values() if v})
+    tab = ["| Posto | Giocatore | Ruolo | Squadra NBA | Partite | Stato | Note |", "|---|---|---|---|---|---|---|"] + tit + pan
+    panca = ("❌ non mandata" if not p else ("⏰ in ritardo" if p.get("in_ritardo") else "🪑 mandata")
+             + (f" ({ora(p.get('inviata'))})" if p and p.get("inviata") else ""))
+    riga = f"| {_md(t['nome'])} | {_md(avv)} | {stato_q} | {panca} | {prob_t or ''} | {prob_p or ''} |"
+    titolo = f"## {_md(t['nome'])}" + (f" ({_md(avv)})" if av else "")
+    sezione = ["", titolo, "", f"Quintetto {stato_q} · panchina {panca}"
+               + (f" · titolo «{_md(p['titolo'])}»" if p and p.get("titolo") else ""), ""] + tab
+    return riga, sezione
+
+
 def report(g: dict) -> str:
+    """Il report delle formazioni della giornata, in Markdown. (v9.4.20: divisa in funzioni più piccole.)"""
     s, n = config.stagione(), g["numero"]
     chiusa = bool(db.stato_giornata(s, n)["chiusa"])
-    partite = partite_squadre_nba(g)
-    media = set(g.get("media") or [])
     conf, panche, acc = db.conferme(s, n), db.panchine(s, n), _accoppiamenti(s, n)
     from comune import in_gioco                   # v7.10.0: nelle giornate P solo chi gioca
     squadre = in_gioco(s, g)
@@ -67,42 +165,12 @@ def report(g: dict) -> str:
         rosa = {x["id"]: x for x in db.roster(t["id"], s)}
         dati[t["id"]] = (q, p, righe_p, rosa)
         tutti |= {v for v in q.values() if v} | {r.get("giocatore_id") for r in righe_p if r.get("giocatore_id")}
-    nomi = db.nomi_giocatori(list(tutti))
-    nba = db.squadre_nba_giocatori(list(tutti))
-    st, quando = db.stati_espn(list(tutti))
-    espn = {r["id"]: r["espn_id"] for r in db.q("SELECT id, espn_id FROM giocatori WHERE id = ANY(%s)", (list(tutti),), many=True) or []} if tutti else {}
-
-    def info(gid: int, rosa: dict) -> tuple[str, str, str, list[str], bool]:
-        """(squadra NBA, partite, stato, note, grave)"""
-        note, grave = [], False
-        sq = nba.get(gid)
-        mie = partite.get(sq, []) if sq else []
-        giocabili = [x for x in mie if x["stato"] not in ("STATUS_POSTPONED", "STATUS_CANCELED")]
-        if mie:
-            part = ", ".join(f"{GIORNI[x['data_et'].weekday()]} {x['data_et'].day} {'vs' if x['in_casa'] else '@'} {x['avversario']}"
-                             + (" (rinviata)" if x not in giocabili else "") for x in mie)
-        else:
-            part = "—"
-            if sq:
-                note.append("nessuna partita: media" if sq in media or not media else "nessuna partita")
-        stato = (st.get(gid) or {}).get("stato") or ""
-        if stato.strip().lower() in GRAVI:
-            grave = True
-        elif stato.strip().lower() in DUBBI:
-            note.append("da seguire")
-        if not espn.get(gid):
-            grave = True
-            note.append("senza id ESPN: 0 punti")
-        if gid not in rosa:
-            grave = True
-            note.append("non più in squadra")
-        return sq or "?", part, (segno_stato(stato).strip() if stato else "—"), note, grave
-
+    D = _Dati(g, tutti)
     righe = [f"# Formazioni della giornata {n} — stagione {s}", "",
              f"Scadenza: {ora(g.get('prima_partita'))} · giorni NBA {g['dal']:%d/%m}–{g['al']:%d/%m} · "
              f"{'**chiusa**: formazioni congelate (quelle del calcolo)' if chiusa else 'aperta: quintetti di adesso, possono ancora cambiare'}  ",
-             f"Infortunati: ultimo snapshot ESPN {ora(quando) if quando else '— (nessuno)'} · prendono la media: "
-             f"{', '.join(sorted(media)) or 'nessuna'}  ",
+             f"Infortunati: ultimo snapshot ESPN {ora(D.quando) if D.quando else '— (nessuno)'} · prendono la media: "
+             f"{', '.join(sorted(D.media)) or 'nessuna'}  ",
              f"Report del {adesso().astimezone(ROMA):%d/%m/%Y %H:%M} (ora italiana). Su Yahoo fa fede il quintetto vero: "
              "qui quello che sa il bot.", ""]
     _solo = db.solo_bot_in(g["dal"], g["al"])                      # v41: per loro fa fede il bot
@@ -116,54 +184,9 @@ def report(g: dict) -> str:
             "|---|---|---|---|---|---|"]
     sezioni = []
     for t in squadre:
-        q, p, righe_p, rosa = dati[t["id"]]
-        c = conf.get(t["id"])
-        stato_q = "✅ confermato" if c and c["stato"] == "confermato" else ("✏️ modificato" if c else "— da controllare")
-        av = acc.get(t["id"])
-        avv = (f"{'vs' if av[1] else '@'} {config.nome(av[0])}") if av else "—"
-        tab = ["| Posto | Giocatore | Ruolo | Squadra NBA | Partite | Stato | Note |", "|---|---|---|---|---|---|---|"]
-        prob_t = prob_p = 0
-        titolari = {v for v in q.values() if v}
-        for ruolo in RUOLI:
-            gid = q.get(ruolo)
-            if not gid:
-                prob_t += 1
-                tab.append(f"| Q-{ruolo} | — | {ruolo} | | | | **posto vuoto: 0 punti** |")
-                continue
-            sq, part, stato, note, grave = info(gid, rosa)
-            r_att = (rosa.get(gid) or {}).get("ruolo")
-            if r_att and r_att != ruolo:
-                note.append(f"ora è {r_att}")
-                grave = True
-            if any(r.get("giocatore_id") == gid for r in righe_p):
-                note.append("anche in panchina (lì quella posizione vale 0, gli altri non scalano)")
-            prob_t += grave or bool(note)
-            tab.append(f"| Q-{ruolo} | {_md(nomi.get(gid, gid))} | {ruolo} | {sq} | {_md(part)} | {_md(stato)} | "
-                       f"{_md('; '.join(note))} |")
-        if not p:
-            tab.append("| P | — | | | | | **panchina non mandata: niente supplementari** |")
-        else:
-            for i, r in enumerate(righe_p, 1):
-                gid = r.get("giocatore_id")
-                if not gid:
-                    prob_p += 1
-                    tab.append(f"| P{i} | {_md(r.get('testo') or '?')} | | | | | **non abbinato** |")
-                    continue
-                sq, part, stato, note, grave = info(gid, rosa)
-                if gid in titolari:
-                    note.append("è anche titolare: tolto dalla panchina")
-                prob_p += grave or bool(note)
-                tab.append(f"| P{i} | {_md(nomi.get(gid, gid))} | {_md(r.get('ruolo') or (rosa.get(gid) or {}).get('ruolo') or '')} | "
-                           f"{sq} | {_md(part)} | {_md(stato)} | {_md('; '.join(note))} |")
-            if len(righe_p) != regole.giocatori_panchina():
-                prob_p += 1
-                tab.append(f"| | | | | | | **{len(righe_p)} panchinari invece di {regole.giocatori_panchina()}** |")
-        panca = ("❌ non mandata" if not p else ("⏰ in ritardo" if p.get("in_ritardo") else "🪑 mandata")
-                 + (f" ({ora(p.get('inviata'))})" if p and p.get("inviata") else ""))
-        riep.append(f"| {_md(t['nome'])} | {_md(avv)} | {stato_q} | {panca} | {prob_t or ''} | {prob_p or ''} |")
-        titolo = f"## {_md(t['nome'])}" + (f" ({_md(avv)})" if av else "")
-        sezioni += ["", titolo, "", f"Quintetto {stato_q} · panchina {panca}"
-                    + (f" · titolo «{_md(p['titolo'])}»" if p and p.get("titolo") else ""), ""] + tab
+        riga, sezione = _squadra(D, t, dati[t["id"]], conf.get(t["id"]), acc.get(t["id"]))
+        riep.append(riga)
+        sezioni += sezione
     righe += [f"Panchine mancanti: **{len(senza_p)}**" + (f" — {_md(', '.join(senza_p))}" if senza_p else "") + "  ",
               f"Quintetti non confermati: **{len(senza_c)}**" + (f" — {_md(', '.join(senza_c))}" if senza_c else ""), ""]
     return "\n".join(righe + riep + sezioni) + "\n"

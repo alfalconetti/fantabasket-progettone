@@ -63,21 +63,17 @@ def _bref(m: dict | None) -> str:
     return " Basketball-Reference" if m and m.get("fonte") == "bref" else ""
 
 
-def punteggio_giocatori(stagione: str, g: dict, atleti: list[str]) -> dict[str, dict]:
-    """{atleta: {fp, come, partite, squadra, nota}}; come ∈ partite / media / zero."""
-    atleti = [a for a in dict.fromkeys(atleti) if a]
-    if not atleti:
-        return {}
-    dal, al = g["dal"], g["al"]
-    giorni = _giorni(dal, al)
-    tab = db.tabellini_atleti(atleti, dal, al)
-    partite_nba = db.partite_nba(dal, al)
-    giocano = {}                    # squadra NBA → partite della giornata (giocate, rinviate)
+def _giocano(partite_nba: list) -> dict:
+    """Squadra NBA → partite della giornata (giocate, rinviate)."""
+    giocano = {}
     for p in partite_nba:
         for sq in (p["casa"], p["trasferta"]):
             x = giocano.setdefault(sq, {"giocate": [], "rinviate": []})
             (x["rinviate"] if p["stato"] in ("STATUS_POSTPONED", "STATUS_CANCELED") else x["giocate"]).append(p)
-    media_giornata = set(g.get("media") if g.get("media") is not None else (g.get("media_file") or []))
+    return giocano
+
+
+def _squadre_prima(atleti: list, giorni: list, al) -> dict:
     # squadra NBA di chi non ha giocato nella giornata: quella dei roster ESPN di adesso (cambi di
     # squadra d'estate e trade), se no quella dell'ultimo tabellino
     # per una giornata finita da più di una settimana (ricalcolo o /partita mesi dopo) i roster ESPN di
@@ -94,6 +90,48 @@ def punteggio_giocatori(stagione: str, g: dict, atleti: list[str]) -> dict[str, 
     senza = [a for a in atleti if a not in squadre_prima]
     if senza:
         squadre_prima = {**db.prima_squadra_dopo(senza, al), **db.squadra_alla_data(senza, al), **squadre_prima}
+    return squadre_prima
+
+
+def _media_decisa(a: str, squadra: str, deciso: str, medie: dict) -> dict:
+    """Squadra senza partite (o solo rinviate) e status deciso da un admin."""
+    if fuori(deciso):
+        return {"fp": 0.0, "come": "zero", "partite": [], "squadra": squadra, "fuori": deciso,
+                "nota": f"{deciso} (deciso da un admin): niente media"}
+    m = medie.get(a)
+    return {"fp": m["media"] if m else 0.0, "come": "media", "partite": [], "squadra": squadra,
+            "nota": (f"media{_bref(m)} su {m['partite']} partite" if m else "nessuna partita giocata, media 0")
+                    + " (disponibile, deciso da un admin)"}
+
+
+def _media_o_zero(a: str, squadra: str, giorni: list, con_snap, stati: dict, medie: dict, solo_rinviate: bool) -> dict:
+    """Squadra senza partite (o solo rinviate): 0 se in tutti gli snapshot è fuori, se no la media."""
+    snap = sorted(d for d in giorni if d in con_snap)
+    ko = [stati.get((a, d)) for d in snap]
+    if snap and all(fuori(s) for s in ko):
+        return {"fp": 0.0, "come": "zero", "partite": [], "squadra": squadra, "fuori": ko[-1],
+                "nota": f"{ko[-1]}: niente media"}
+    m = medie.get(a)
+    perche = "partita rinviata" if solo_rinviate else "squadra senza partite"
+    out = {"fp": m["media"] if m else 0.0, "come": "media", "partite": [], "squadra": squadra,
+           "nota": f"{perche}: media{_bref(m)} su {m['partite']} partite" if m else f"{perche}: nessuna partita giocata, media 0"}
+    if not snap:
+        out["nota"] += " (nessuno snapshot infortunati: disponibilità non verificata)"
+    return out
+
+
+def punteggio_giocatori(stagione: str, g: dict, atleti: list[str]) -> dict[str, dict]:
+    """{atleta: {fp, come, partite, squadra, nota}}; come ∈ partite / media / zero.
+    (v9.4.20: divisa in funzioni più piccole, stesso risultato.)"""
+    atleti = [a for a in dict.fromkeys(atleti) if a]
+    if not atleti:
+        return {}
+    dal, al = g["dal"], g["al"]
+    giorni = _giorni(dal, al)
+    tab = db.tabellini_atleti(atleti, dal, al)
+    giocano = _giocano(db.partite_nba(dal, al))
+    media_giornata = set(g.get("media") if g.get("media") is not None else (g.get("media_file") or []))
+    squadre_prima = _squadre_prima(atleti, giorni, al)
     medie = db.medie_assenti(atleti, stagione, g)       # Basketball-Reference dalle giornate nuove (Luca, 11/11)
     stati = db.infortuni(atleti, giorni)
     decisi = db.status_validi(stagione, g["numero"], atleti) if g.get("numero") else {}
@@ -110,29 +148,9 @@ def punteggio_giocatori(stagione: str, g: dict, atleti: list[str]) -> dict[str, 
         sq = giocano.get(squadra, {"giocate": [], "rinviate": []})
         senza_partite = squadra in media_giornata or (squadra and not sq["giocate"] and not sq["rinviate"])
         solo_rinviate = bool(sq["rinviate"]) and not sq["giocate"]
-        if squadra and (senza_partite or solo_rinviate) and a in decisi:      # deciso da un admin
-            if fuori(decisi[a]):
-                out[a] = {"fp": 0.0, "come": "zero", "partite": [], "squadra": squadra, "fuori": decisi[a],
-                          "nota": f"{decisi[a]} (deciso da un admin): niente media"}
-            else:
-                m = medie.get(a)
-                out[a] = {"fp": m["media"] if m else 0.0, "come": "media", "partite": [], "squadra": squadra,
-                          "nota": (f"media{_bref(m)} su {m['partite']} partite" if m else "nessuna partita giocata, media 0")
-                                  + " (disponibile, deciso da un admin)"}
-            continue
         if squadra and (senza_partite or solo_rinviate):
-            snap = sorted(d for d in giorni if d in con_snap)
-            ko = [stati.get((a, d)) for d in snap]
-            if snap and all(fuori(s) for s in ko):
-                out[a] = {"fp": 0.0, "come": "zero", "partite": [], "squadra": squadra, "fuori": ko[-1],
-                          "nota": f"{ko[-1]}: niente media"}
-                continue
-            m = medie.get(a)
-            perche = "partita rinviata" if solo_rinviate else "squadra senza partite"
-            out[a] = {"fp": m["media"] if m else 0.0, "come": "media", "partite": [], "squadra": squadra,
-                      "nota": f"{perche}: media{_bref(m)} su {m['partite']} partite" if m else f"{perche}: nessuna partita giocata, media 0"}
-            if not snap:
-                out[a]["nota"] += " (nessuno snapshot infortunati: disponibilità non verificata)"
+            out[a] = (_media_decisa(a, squadra, decisi[a], medie) if a in decisi
+                      else _media_o_zero(a, squadra, giorni, con_snap, stati, medie, solo_rinviate))
             continue
         out[a] = {"fp": 0.0, "come": "zero", "partite": [], "squadra": squadra,
                   "nota": "non ha giocato" if squadra else "nessun tabellino: squadra NBA sconosciuta"}

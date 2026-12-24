@@ -222,7 +222,7 @@ async def cmd_pick(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     d = await asyncio.to_thread(dati_squadra, team, anno, giro, None, al)
     if not d["righe"]:
-        await msg.reply_text(f"❌ Nessuna pick" + (f" del draft {anno}" if anno else "") + (f" al {al:%d/%m/%Y}" if al else "")
+        await msg.reply_text("❌ Nessuna pick" + (f" del draft {anno}" if anno else "") + (f" al {al:%d/%m/%Y}" if al else "")
                              + " nel database.")
         return
     png = await asyncio.to_thread(immagine, TEMPLATE_SQUADRA, d)
