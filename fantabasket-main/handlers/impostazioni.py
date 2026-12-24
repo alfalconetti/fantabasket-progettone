@@ -192,25 +192,8 @@ def scrivi(chiave: str, valore) -> None:
         d["pesi_fantapunti"] = {**regole.PESI_FANTAPUNTI, **(d.get("pesi_fantapunti") or {}), chiave.split(".", 1)[1]: valore}
     else:
         d[chiave] = valore
-    testo = json.dumps(d, ensure_ascii=False, indent=2)
-    p = settings.SETTINGS_PATH
-    tmp = p + ".tmp"
-    try:
-        st = os.stat(p)
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write(testo)
-        os.chmod(tmp, st.st_mode & 0o7777)
-        try:
-            os.chown(tmp, st.st_uid, st.st_gid)       # resta di chi era (modificabile da fuori come prima)
-        except (PermissionError, AttributeError):
-            pass
-        os.replace(tmp, p)
-    except OSError:
-        # cartella non scrivibile: come prima della v5.8.0, sul file stesso
-        if os.path.exists(tmp):
-            os.remove(tmp)
-        with open(p, "w", encoding="utf-8") as f:
-            f.write(testo)
+    from shared import file_json                          # v9.4.17: la scrittura atomica in comune
+    file_json.scrivi(settings.SETTINGS_PATH, d)
 
 
 # ── testi e tastiere ───────────────────────────────────────────────────────────

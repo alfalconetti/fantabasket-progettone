@@ -75,7 +75,10 @@ const puo = (bot, nome) => S.azioni && S.azioni.has(`${bot}:${nome}`);
 
 // v9.4.0: foto dei giocatori e loghi (gettone di /api/io nell'indirizzo); senza immagine, le iniziali
 const iniziali = (n) => String(n || "?").split(/\s+/).filter(Boolean).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
-const avatar = (url, nome, cls = "av") => `<span class="${cls}">${url ? `<img src="${url}" alt="" loading="lazy" onerror="this.remove()">` : ""}<i>${E(iniziali(nome))}</i></span>`;
+// v9.4.17: niente onerror="…" nel markup (la CSP blocca i gestori inline): un'immagine che non arriva si toglie
+// qui, per tutte, e resta l'iniziale sotto
+document.addEventListener("error", (ev) => { const t = ev.target; if (t && t.tagName === "IMG" && t.hasAttribute("data-via")) t.remove(); }, true);
+const avatar = (url, nome, cls = "av") => `<span class="${cls}">${url ? `<img src="${url}" alt="" loading="lazy" data-via>` : ""}<i>${E(iniziali(nome))}</i></span>`;
 // v9.4.4: indirizzi fissi (il gettone va in un cookie, /api/io e /api/rinnova): il telefono le tiene in cache una settimana
 const fotoUrl = (espn) => espn && /^\d+$/.test(String(espn)) ? `/img/giocatore/${espn}` : "";
 const logoUrl = (team) => team ? `/img/squadra/${encodeURIComponent(team)}` : "";
@@ -171,10 +174,12 @@ function indietro() {
 function vai(t, senzaStoria) {
   if (!senzaStoria && S.tab && t !== S.tab) passo();
   S.tab = t; aggiornaIndietro();
-  document.querySelectorAll(".tab a").forEach((a) => a.classList.toggle("on", a.dataset.t === t));
+  // v9.4.17: aste (aste.js) e simulatore (simula.js) sono schermate sotto Mercato e Home
+  const sotto = { aste: "mercato", simula: "home" }[t] || t;
+  document.querySelectorAll(".tab a").forEach((a) => a.classList.toggle("on", a.dataset.t === sotto));
   window.scrollTo(0, 0);
   ({ home: schermataHome, squadra: schermataSquadra, giornata: schermataGiornata, giocatori: schermataGiocatori, lega: () => schermataLega(), mercato: schermataMercato,
-     gestione: schermataGestione, giochi: () => schermataGiochi(), altro: apriCassetto })[t]();
+     gestione: schermataGestione, giochi: () => schermataGiochi(), altro: apriCassetto, aste: schermataAste, simula: schermataSimula })[t]();
 }
 const nomeTeam = (id) => (S.squadre.find((t) => t.id === id) || {}).nome || id;
 function sceltaSquadra(id, cambia, tutti) {
@@ -184,7 +189,16 @@ function sceltaSquadra(id, cambia, tutti) {
   return `<select class="campo" id="${id}">${S.squadre.map((t) => `<option value="${t.id}" ${t.id === S.team ? "selected" : ""}>${E(t.nome)}</option>`).join("")}</select>`;
 }
 const chip = (n, bot, cmd) => `<a data-bot="${bot}" data-c="${E(cmd)}">${n}</a>`;
-function collegaChip(el) { el.querySelectorAll("[data-c]").forEach((x) => x.onclick = () => lancia(x.dataset.bot || "main", x.dataset.c, x.textContent)); }
+// v9.4.17: un chip che parte subito anche senza argomenti (le scorciatoie «la tua partita», «il tuo calendario»)
+const chipDiretto = (n, bot, cmd) => `<a data-bot="${bot}" data-c="${E(cmd)}" data-diretto="1">${n}</a>`;
+// v9.4.17: un comando che accetta argomenti (parametri.js) e arriva senza apre prima la scelta (squadra, giornata…)
+function lanciaOChiedi(bot, cmd, titolo) {
+  if (typeof parametriDi === "function" && parametriDi(bot, cmd)) return chiediParametri(bot, cmd, titolo, descrizioneComando(bot, cmd));
+  return lancia(bot, cmd, titolo);
+}
+function collegaChip(el) {
+  el.querySelectorAll("[data-c]").forEach((x) => x.onclick = () => (x.dataset.diretto ? lancia : lanciaOChiedi)(x.dataset.bot || "main", x.dataset.c, x.textContent));
+}
 
 
 // ── esecuzione e risposte ────────────────────────────────────────────────────────────────────────────────────────

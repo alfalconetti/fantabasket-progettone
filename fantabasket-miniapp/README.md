@@ -1,8 +1,11 @@
 # Mini app di Telegram (Quasi Fanta)
 
-L'unica parte del progettone esposta su internet. Si apre dal bot principale; le richieste vanno nella coda dei bot
+L'unica parte del progettone esposta su internet. Si apre dal bot «Quasi Fanta» (v9.3.1; prima dal principale); le richieste vanno nella coda dei bot
 (`shared/ponte_dashboard.py`) a nome di chi è entrato. Sicurezza e scelte: `app.py` (in testa) e il CHANGELOG del bot
 principale, v9.2.0.
+
+
+Guide: [GM](docs/guida_gm.md) · [admin](docs/guida_admin.md) · [Dev](docs/guida_dev.md) (architettura, sicurezza, bot Quasi Fanta, come aggiungere una schermata). Qui sotto il dettaglio tecnico per versione.
 
 ## Immagini e accessi (v9.4.0)
 

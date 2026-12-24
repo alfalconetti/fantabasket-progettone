@@ -30,13 +30,19 @@ cur.execute("INSERT INTO dashboard_bot (bot, versione, comandi, avviato, visto) 
 
 import app as A
 from fastapi.testclient import TestClient
-cl = TestClient(A.app)
+cl = TestClient(A.app, base_url="https://testserver")      # v9.4.17: il cookie è Secure
 
 ok(cl.get("/api/stato").status_code == 401, "senza accesso: 401")
 r = cl.post("/api/accedi", json={"password": "sbagliata"})
 ok(r.status_code == 401, "password sbagliata: 401")
 r = cl.post("/api/accedi", json={"password": "segreta"})
 ok(r.status_code == 200 and "fb_dashboard" in r.cookies, "password giusta: dentro (cookie di sessione)")
+sc = r.headers.get("set-cookie", "").lower()
+ok("secure" in sc and "httponly" in sc and "samesite=strict" in sc, f"v9.4.17: cookie Secure, HttpOnly, SameSite=Strict ({sc[:80]}…)")
+pg = cl.get("/")
+csp = pg.headers.get("content-security-policy", "")
+ok("script-src 'self'" in csp and "frame-ancestors 'none'" in csp, f"v9.4.17: la pagina ha la CSP ({csp[:60]}…)")
+ok("<script>" not in pg.text and cl.get("/static/tema.js").status_code == 200, "v9.4.17: niente script inline, il tema è in tema.js")
 st = cl.get("/api/stato").json()
 ok(st["agisce"]["id"] == 900 and st["agisce"]["ruolo"] == "dev", f"chi agisce è il Dev di globals.json {st['agisce']}")
 viv = {b["bot"]: b["vivo"] for b in st["bot"]}

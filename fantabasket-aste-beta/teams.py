@@ -25,8 +25,8 @@ def _load() -> dict:
 
 
 def _save(data: dict):
-    with open(TEAMS_PATH, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    from shared import file_json                          # v9.4.17: atomica (qui /config è in sola lettura)
+    file_json.scrivi(TEAMS_PATH, data)
 
 
 def get_all_teams() -> list[dict]:

@@ -53,6 +53,7 @@ from handlers.firma_pareggio import (
     pareggio_callback, pareggio_confirm_callback, _chiedi_firma_proprietario_senza_offerte,
     _chiedi_pareggio,
 )
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 
@@ -294,7 +295,7 @@ def _anni_kb_e_testo(asta: dict, pc: bool = False) -> tuple:
             ore_s = settings.timeout_firma_rfa_ore() if asta["tipo"] == "RFA" else settings.timeout_firma_fa_ore()
             scad = utils.format_dt((datetime.fromisoformat(asta["conclusa_at"]) + timedelta(hours=ore_s)).isoformat())
         except Exception:
-            pass
+            ingoiato(dato=True)
         s = settings.get()
         testo = (
             f"🛠 <b>Firma per conto di {team['nome'] if team else asta['offerente_team_id']}</b>\n\n"

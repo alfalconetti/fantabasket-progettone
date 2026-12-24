@@ -480,4 +480,6 @@ Gli admin possono dare una penalità alla squadra (panchina in ritardo, formazio
 
 ## La mini app «Quasi Fanta»
 
+> Per ora è in prova solo per alcuni tester. La guida completa: `fantabasket-miniapp/docs/guida_gm.md`.
+
 Dalla v9.2.0 c'è anche la mini app, dal bottone del menu del suo bot: le stesse cose dei bot (le fa il bot, con le sue regole e conferme), toccando invece di scrivere. In basso **Home** (cosa fare adesso, il tuo live), **Squadra** (roster, cap e slot liberi, le altre squadre, la scheda di ogni giocatore con lo status degli ultimi 7 giorni), **Giornata** (quintetto e panchina), **Lega** (classifica: tocchi una squadra e si apre; playoff, draft, pick, Cup, altre classifiche, tutti i comandi), **Mercato** (la trade fino a 4 squadre) e **Giochi**. In alto **🔎** cerca i giocatori, **?** spiega la scheda dove sei; dalle tre barre My Team e l'aspetto (colore). Le immagini si ingrandiscono con due dita; 📲 le manda nella tua chat col bot.

@@ -1,5 +1,6 @@
 import json
 import os
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 SETTINGS_PATH = os.environ.get("SETTINGS_PATH", "/config/settings.json")
 GLOBALS_PATH  = os.environ.get("GLOBALS_PATH",  "/config/globals.json")
@@ -14,8 +15,15 @@ def load_globals() -> dict:
         return json.load(f)
 
 def save_globals(data: dict):
-    with open(GLOBALS_PATH, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    """v9.4.17: atomica (shared/file_json): un riavvio a metà non lascia più globals.json troncato."""
+    from shared import file_json
+    file_json.scrivi(GLOBALS_PATH, data)
+
+
+def aggiorna_globals(funzione):
+    """v9.4.17: leggi-cambia-scrivi di globals.json sotto lock; funzione(g) cambia il dict sul posto."""
+    from shared import file_json
+    return file_json.aggiorna(GLOBALS_PATH, funzione)
 
 # ── cap ────────────────────────────────────────────────────────────────────────
 
@@ -165,7 +173,7 @@ def solo_privato(func):
                         reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Apri la chat", url=f"https://t.me/{nome}")]])
                         if nome else None)
                 except Exception:
-                    pass
+                    ingoiato(dato=True)
             return
         return await func(update, context, *args, **kwargs)
     wrapper._solo_privato = True

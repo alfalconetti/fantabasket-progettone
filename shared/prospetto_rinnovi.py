@@ -19,6 +19,7 @@ import os
 
 from shared import lettura as L
 from shared import regole as RG
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 FASI_STIMA = {"regular-season-fa", "regular-season-deadline", "playoff", "offseason-break"}
 FASE_RINNOVI = "offseason-rinnovi"
@@ -210,7 +211,7 @@ def calcola(team_id: str, fase: str, stagione: int) -> dict:
     try:
         cap = CAP.cap_occupato(L.q, team_id, off) if m == "reale" else cap + CAP.impatto_taglio(L.q, team_id, off)
     except Exception:
-        pass
+        ingoiato(dato=True)
     return {"modo": m, "off": off, "righe": righe, "rookie": rookie, "cap": cap,
             "usati": _usati(team_id, off) if m == "reale" else {}}
 

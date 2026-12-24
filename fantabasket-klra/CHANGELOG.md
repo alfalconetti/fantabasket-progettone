@@ -114,3 +114,7 @@
 ## v25 (2026-12-23, progettone v9.4.0)
 
 - **Sul canale log quello che cambia qualcosa dalla dashboard e dalla mini app** (progettone v9.4.0, Luca 23/12): una riga con 📱 mini app o 🧭 dashboard, chi, il comando o il bottone e com'è finita, più le righe del registro; le consultazioni no (`shared/ponte_dashboard.py`, elenco in `shared/scrive_dashboard.py`).
+
+## v26 (2026-12-24, progettone v9.4.17)
+
+- I comandi di loucabot dentro klra: anche gli album (le pagine di `/giocatori`) con «NON UFFICIALE» sulla prima didascalia; tolto un `__getattr__` doppio. Gli errori lasciati andare scrivono una riga nel log.

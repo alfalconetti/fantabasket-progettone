@@ -350,3 +350,10 @@ Il registro si tiene per sempre. Le azioni fatte prima della v6.0.0 non ci sono 
 Come si ripristina: `docs/RECOVERY.md` nella cartella principale del repo.
 
 **Date nei comandi.** Ovunque ci sia una data va bene GG/MM/AAAA, GG/MM/AA o AAAA-MM-GG, con `-`, `/` o `.` (20/10/2026, 20-10-26, 2026-10-20). Con l'anno a 2 cifre è sempre giorno, mese, anno.
+
+## Mini app e dashboard
+
+Dalla mini app «Quasi Fanta» (veste Admin, scheda 🛠 Gestione) fai dal telefono quasi tutto quello che c'è qui: le voci del
+pannello admin, i quintetti e le panchine di tutte le squadre (con «Avvisa il GM» e la correzione da admin a giornata
+in corso), il **controllo veloce su Yahoo** e il calcolo con la convalida. Ogni azione la fa il bot, come da Telegram, e va
+sul canale log. Guida: `fantabasket-miniapp/docs/guida_admin.md`. La dashboard è di Luca: `fantabasket-dashboard/docs/guida_admin.md`.

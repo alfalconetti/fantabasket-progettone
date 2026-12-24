@@ -15,6 +15,7 @@ from shared import calendario_squadra as CS
 import config
 import db
 import nba
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 e = html.escape
@@ -400,7 +401,7 @@ async def job_sync(context: ContextTypes.DEFAULT_TYPE):
             try:
                 await context.bot.send_message(chat_id=config.dev_id(), text=f"⚠️ loucabot job_sync: {err}")
             except Exception:
-                pass
+                ingoiato()
 
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):

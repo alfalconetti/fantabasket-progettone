@@ -41,11 +41,8 @@ GLOBALS_PATH  = os.environ.get("GLOBALS_PATH", "/config/globals.json")
 
 
 def _set_mercato(aperto: bool):
-    with open(GLOBALS_PATH, "r", encoding="utf-8") as f:
-        data = json.load(f)
-    data["mercato_aperto"] = aperto
-    with open(GLOBALS_PATH, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    from shared import file_json                          # v9.4.17
+    file_json.aggiorna(GLOBALS_PATH, lambda g: g.__setitem__("mercato_aperto", aperto))
 
 
 # ── /set_cap e /set_slot ──────────────────────────────────────────────────────

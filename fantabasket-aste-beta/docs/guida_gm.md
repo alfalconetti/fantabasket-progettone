@@ -183,3 +183,10 @@ Se il bot sembra bloccato ad aspettare una tua risposta: **`/annulla`**.
 - **Basketball-Reference**: le statistiche della stagione di ogni giocatore (medie a partita), aggiornate ogni giorno alle 12. Da lì la **fantamedia** del roster, della lista dei free agent e del foglio Roster.
 - **Yahoo**: la lega dove si schierano i quintetti (per il regolamento fa fede Yahoo) e le **posizioni eleggibili** dei giocatori, che decidono i ruoli.
 - Tutto il resto (contratti, trade, aste, panchine, risultati, classifica) è della lega e sta nel database dei bot.
+
+## Dalla mini app
+
+Nella mini app «Quasi Fanta» (per ora solo per alcuni tester), scheda **Mercato**, in cima c'è **💰 Aste dei free agent**:
+scrivi il nome e **Apri l'asta** (è `/nuova_fa`); sotto le aste aperte da offrire (`/offri`), i free agent (`/lista_fa`),
+quelle che segui (`/watched`) e il tuo cap (`/me`). Nella scheda di un free agent c'è anche **💰 Apri l'asta**. Le fa
+sempre questo bot, con le sue regole; le risposte e i bottoni compaiono nella mini app.

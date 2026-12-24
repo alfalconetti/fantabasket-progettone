@@ -946,3 +946,7 @@ Il calcolo dei fantapunti.
 ## v201 (2026-12-24, progettone v9.4.15)
 
 - `lega.classifica`: anche la conference di ogni squadra (config/divisions.json; vuoto se non configurate), per la scheda Conference della mini app.
+
+## v202 (2026-12-24, progettone v9.4.17)
+
+- `live.partita` porta le regole della partita (scarto, panchinari) e per ogni riga il punteggio di adesso (`fp`, `come`): li usa il simulatore della mini app. Gli errori lasciati andare scrivono una riga nel log (`shared/errori.py`).

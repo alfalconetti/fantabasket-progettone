@@ -33,6 +33,7 @@ from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes
 import database as db
 import teams as tm
 from utils import ROME
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 TEMPLATE = os.path.join(os.path.dirname(__file__), "..", "trova_trade.typ")
@@ -429,7 +430,7 @@ async def cb_trova_trade(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         await q.edit_message_reply_markup(reply_markup=None)
     except Exception:
-        pass
+        ingoiato()
     await _manda(q.message, tid)
 
 

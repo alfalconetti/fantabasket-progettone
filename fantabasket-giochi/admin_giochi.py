@@ -30,6 +30,7 @@ from datetime import datetime, timedelta, timezone
 
 import config
 import db
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 e = lambda x: html.escape(str(x), quote=False)
@@ -542,7 +543,7 @@ async def cb_admin(update, context):
     try:
         await q.answer(None if ok else "La grafica non è venuta: prova /admin_giocate")
     except Exception:
-        pass                                       # già risposto (annullo)
+        ingoiato()                                       # già risposto (annullo)
 
 
 async def cmd_gioca_per(update, context):

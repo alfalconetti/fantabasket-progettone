@@ -39,6 +39,7 @@ import database as db
 import settings
 import teams as tm
 from settings import solo_privato
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 
@@ -437,7 +438,7 @@ async def dopo_cambio_fase(bot, fase_vecchia: str, nuova_fase: str) -> str:
                 await log_warn(SimpleNamespace(bot=bot), f"🚨 Passaggio di fase '{nome}' ({fase_vecchia} → {nuova_fase}) "
                                                          f"fallito: {html.escape(str(e))}")
             except Exception:
-                pass
+                ingoiato(dato=True)
 
     async def rookie():
         piano = applica_stagione(stagione)       # rilanciabile: tornando ai rinnovi non rifà niente

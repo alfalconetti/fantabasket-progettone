@@ -21,6 +21,7 @@ from datetime import date, datetime, timedelta
 from shared import lettura as L
 from shared import non_ufficiale as NU          # v7.41.0: in klra i fantapunti e i pesi del sistema
 from shared import regole
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 INIZIO = date(2026, 10, 22)
 TIPI = (2, 3, 5)
@@ -134,7 +135,7 @@ def fanta(gid: int, giorno: date, inizio) -> dict:
                 pos = [i for i, x in enumerate(rr or [], 1) if x.get("giocatore_id") == gid]
                 out["ruolo"] = f"panchinaro n. {pos[0]}" if pos else ("fuori formazione" if pa else "")
         except Exception:
-            pass                                       # IPanchinari non c'è (prove, klra)
+            ingoiato(dato=True)                                       # IPanchinari non c'è (prove, klra)
     return out
 
 

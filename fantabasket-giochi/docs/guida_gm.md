@@ -149,3 +149,9 @@ Solo in privato col bot, per admin e dev:
 Oltre ai GM possono giocare degli **ospiti**, che il dev aggiunge: compaiono col loro nome, nella stessa classifica dei GM. Gli ospiti possono usare anche loucabot (le viste), non gli altri bot.
 - **Card ferma** (v8.8.6): se la rete salta e la card non si aggiorna, la risposta è comunque salvata: tocca un bottone qualsiasi della card e torna com'è adesso (la domanda di adesso, oppure la fine della partita). Un bottone vecchio non risponde mai a una domanda che non hai visto.
 - **Squadre con due GM** (v8.9.0): ognuno gioca per sé, con le sue partite, i suoi record e la sua riga in classifica, come «Squadra (Nome)». Due GM della stessa squadra non si sfidano. `/stats_giochi SQUADRA` mostra i due GM uno per uno; col nome di uno, solo lui.
+
+## Dalla mini app
+
+Nella mini app «Quasi Fanta» (per ora solo per alcuni tester) c'è la scheda **Giochi**: il saldo, Higher or lower,
+Indovina, le classifiche, la colonna del **Totofantabasket** (1 o 2 per ogni partita, «a caso le mancanti») e la
+**schedina** (tocchi le quote, il bot dice subito quota e vincita, poi la puntata). Le gioca sempre questo bot.

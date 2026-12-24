@@ -32,25 +32,9 @@ def _is_dev(uid) -> bool:
 
 
 def _scrivi(g: dict) -> None:
-    """globals.json in modo atomico, rileggendo il resto (non sovrascrive cambi fatti nel frattempo)."""
-    p = settings.GLOBALS_PATH
-    tmp = p + ".tmp"
-    testo = json.dumps(g, ensure_ascii=False, indent=2)
-    try:
-        st = os.stat(p)
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write(testo)
-        os.chmod(tmp, st.st_mode & 0o7777)
-        try:
-            os.chown(tmp, st.st_uid, st.st_gid)
-        except (PermissionError, AttributeError):
-            pass
-        os.replace(tmp, p)
-    except OSError:
-        if os.path.exists(tmp):
-            os.remove(tmp)
-        with open(p, "w", encoding="utf-8") as f:
-            f.write(testo)
+    """globals.json in modo atomico (v9.4.17: shared/file_json, la stessa scrittura di tutti)."""
+    from shared import file_json
+    file_json.scrivi(settings.GLOBALS_PATH, g)
 
 
 class Errore(Exception):

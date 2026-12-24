@@ -32,6 +32,7 @@ import db
 import risultati as R
 from shared import calendario_sorteggio as CS
 from shared import regole
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 CALENDARI = 2000
@@ -202,7 +203,7 @@ async def cmd_fortuna_calendario(update, context):
     try:
         await attesa.delete()
     except Exception:
-        pass
+        ingoiato()
     await msg.reply_photo(io.BytesIO(png), caption=didascalia(d), parse_mode="HTML", read_timeout=60, write_timeout=60)
 
 

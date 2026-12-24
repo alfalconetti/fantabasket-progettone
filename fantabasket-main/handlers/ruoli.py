@@ -615,11 +615,9 @@ async def cmd_deadline_ruoli(update: Update, context: ContextTypes.DEFAULT_TYPE)
     if not d:
         await update.effective_message.reply_text("❌ Formato non valido. Es: /deadline_ruoli 20/10/2026 23:59")
         return
-    path = os.environ.get("GLOBALS_PATH", "/config/globals.json")
-    g = json.load(open(path))
+    import settings as _settings
     prima = _deadline_str()
-    g["deadline_ruoli"] = d.strftime("%Y-%m-%dT%H:%M")
-    json.dump(g, open(path, "w"), indent=2, ensure_ascii=False)
+    _settings.aggiorna_globals(lambda g: g.__setitem__("deadline_ruoli", d.strftime("%Y-%m-%dT%H:%M")))   # v9.4.17
     await update.effective_message.reply_text(f"✅ Deadline dichiarazione ruoli: {_deadline_str()}")
     from handlers.registro import segna
     await segna(context.bot, update.effective_user, "admin", "deadline ruoli", oggetto="deadline dichiarazione ruoli",

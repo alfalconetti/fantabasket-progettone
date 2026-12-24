@@ -12,6 +12,7 @@ Impersonando un utente, le richieste partono col suo id (vede e può fare solo q
 <nome>», che finisce nel registro azioni e sul canale log dei bot; dopo IMPERSONA_MINUTI si torna sé stessi.
 """
 import asyncio
+import collections
 import hashlib
 import hmac
 import json
@@ -40,6 +41,8 @@ from shared.persone_dashboard import BOT
 
 app = FastAPI(title="Fantabasket · dashboard", docs_url=None, redoc_url=None, openapi_url=None)
 _sessioni: dict = {}                                            # gettone → {"scade", "impersona", "impersona_fino"}
+_sbagliate: collections.deque = collections.deque()             # v9.4.17: quando sono arrivate le password sbagliate
+TENTATIVI_MAX = 10
 
 
 # ── database e configurazione ────────────────────────────────────────────────────────────────────────────────────
@@ -112,13 +115,27 @@ async def accedi(request: Request, response: Response):
     pw = _password()
     if not pw:
         raise HTTPException(503, "manca secrets/dashboard_password.txt")
+    # v9.4.17: oltre al secondo d'attesa, al massimo TENTATIVI_MAX password sbagliate in 10 minuti (anche in
+    # parallelo); dietro dashboard-lan e tailscale serve l'indirizzo è quasi sempre lo stesso, quindi il limite è
+    # di fatto per tutti
+    ora = time.monotonic()
+    while _sbagliate and ora - _sbagliate[0] > 600:
+        _sbagliate.popleft()
+    if len(_sbagliate) >= TENTATIVI_MAX:
+        raise HTTPException(429, "troppe password sbagliate: riprova tra qualche minuto")
     if not hmac.compare_digest(hashlib.sha256(str(dati.get("password", "")).encode()).digest(),
                                hashlib.sha256(pw.encode()).digest()):
+        _sbagliate.append(ora)
         await asyncio.sleep(1)
         raise HTTPException(401, "password sbagliata")
+    adesso = time.time()
+    for k in [k for k, s in _sessioni.items() if s["scade"] < adesso]:      # v9.4.17: via le scadute
+        del _sessioni[k]
     g = secrets.token_urlsafe(32)
-    _sessioni[g] = {"scade": time.time() + SESSIONE_GIORNI * 86400, "impersona": None}
-    response.set_cookie("fb_dashboard", g, max_age=SESSIONE_GIORNI * 86400, httponly=True, samesite="strict")
+    _sessioni[g] = {"scade": adesso + SESSIONE_GIORNI * 86400, "impersona": None}
+    # v9.4.17: Secure (si apre solo in HTTPS: dashboard-lan e tailscale serve; localhost vale come sicuro)
+    response.set_cookie("fb_dashboard", g, max_age=SESSIONE_GIORNI * 86400, httponly=True, samesite="strict",
+                        secure=True)
     return {"ok": True}
 
 
@@ -400,16 +417,27 @@ async def dati_query(request: Request):
 
 
 # ── pagina ───────────────────────────────────────────────────────────────────────────────────────────────────────
+# v9.4.17 (review del 24/12): Content-Security-Policy. Script e stili solo da qui (niente script inline: il tema è in
+# tema.js), nessun'altra origine, mai dentro un iframe
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+       "connect-src 'self'; font-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; "
+       "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+INTESTAZIONI = {"Cache-Control": "no-store", "Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff",
+                "Referrer-Policy": "no-referrer"}
+STATICI = ("app.js", "pagine.js", "lente.js", "lettore.js", "tema.js", "marked.umd.js", "purify.min.js", "stile.css",
+           "icona.svg", "icona-192.png", "icona-512.png")
+
+
 @app.get("/")
 def pagina():
-    return FileResponse(os.path.join(QUI, "static", "index.html"), headers={"Cache-Control": "no-store"})
+    return FileResponse(os.path.join(QUI, "static", "index.html"), headers=INTESTAZIONI)
 
 
 @app.get("/static/{nome}")
 def statico(nome: str):
-    if nome not in ("app.js", "pagine.js", "lente.js", "lettore.js", "marked.umd.js", "purify.min.js", "stile.css", "icona.svg", "icona-192.png", "icona-512.png"):
+    if nome not in STATICI:
         raise HTTPException(404)
-    return FileResponse(os.path.join(QUI, "static", nome), headers={"Cache-Control": "no-store"})
+    return FileResponse(os.path.join(QUI, "static", nome), headers=INTESTAZIONI)
 
 
 @app.get("/manifest.webmanifest")

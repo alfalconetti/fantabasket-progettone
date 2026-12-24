@@ -27,6 +27,7 @@ from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, Con
 import database as db
 import settings
 import teams as tm
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 MOTIVO = 1
@@ -183,7 +184,7 @@ async def cb_panchina_mancante(update: Update, context: ContextTypes.DEFAULT_TYP
         try:
             await q.edit_message_text(t, parse_mode="HTML", reply_markup=k)
         except Exception:
-            pass
+            ingoiato()
 
 
 def revoca(pid: int, chi: str) -> dict | None:

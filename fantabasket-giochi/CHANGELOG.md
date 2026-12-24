@@ -220,3 +220,7 @@
 ## v46 (2026-12-23, progettone v9.4.5)
 
 - **Azioni per la mini app** (`dashboard_azioni.py`, Luca 23/12: «giochi deve essere proprio una cosa a parte»): `giochi.riassunto` (saldo, schedine e toto), `toto.stato` (partite, bozza, colonne, costo, montepremi), `schedine.mercati` (quote di partite e giocatori, bozza, puntata massima), `schedine.controlla` (le regole della schedina, senza salvarla). Le giocate passano sempre dai bottoni (tt:…, fs:…).
+
+## v47 (2026-12-24, progettone v9.4.17)
+
+- Gli errori lasciati andare scrivono una riga nel log (`shared/errori.py`). Nella mini app `/stats_giochi` chiede di chi.

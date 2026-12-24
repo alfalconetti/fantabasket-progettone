@@ -14,6 +14,7 @@ import logging
 import os
 import re
 import sqlite3
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 
@@ -243,7 +244,7 @@ def _migrate():
             try:
                 conn.execute(sql)
             except Exception:
-                pass  # colonna già esistente, ignora
+                ingoiato()  # colonna già esistente, ignora
 
 
 # ── aste ──────────────────────────────────────────────────────────────────────

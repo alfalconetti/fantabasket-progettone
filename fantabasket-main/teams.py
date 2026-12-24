@@ -29,11 +29,10 @@ def is_gm(user_id: int) -> bool:
 
 def set_campo_team(team_id: str, campo: str, valore: str):
     """Aggiorna un campo editabile in teams.json."""
-    import json, threading
-    _lock = threading.Lock()
-    with _lock:
-        with open(TEAMS_PATH, "r", encoding="utf-8") as f:
-            data = json.load(f)
+    # v9.4.17: sotto lock e atomica (prima il lock era nuovo a ogni chiamata, quindi non serviva)
+    from shared import file_json
+
+    def cambia(data):
         for t in data["teams"]:
             if t["id"] == team_id:
                 if valore == "" and campo in t:
@@ -41,5 +40,4 @@ def set_campo_team(team_id: str, campo: str, valore: str):
                 else:
                     t[campo] = valore
                 break
-        with open(TEAMS_PATH, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+    file_json.aggiorna(TEAMS_PATH, cambia)

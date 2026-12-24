@@ -276,3 +276,7 @@ Primo rilascio: panchine e quintetti.
 ## v59 (2026-12-24, progettone v9.4.15)
 
 - `squadra.panchina`: ogni giocatore anche con l'id ESPN (le facce nella Giornata della mini app).
+
+## v60 (2026-12-24, progettone v9.4.17)
+
+- Gli errori lasciati andare scrivono una riga nel log (`shared/errori.py`).

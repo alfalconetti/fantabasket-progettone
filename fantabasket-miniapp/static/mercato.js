@@ -14,8 +14,10 @@ async function schermataMercato() {
     // v9.4.12 (Luca 23/12: «attivazione diritti va messa in mercato»): le altre mosse di mercato della tua squadra
     const mosse = S.io.squadra_id ? [["📜 Attiva diritti", "/attiva_diritti"], ["✂️ Taglia", "/taglia"], ["📝 10-day", "/firma_10day"], ["🏥 DPE", "/dpe"]] : [];   // le mie trade e le bozze sono già sotto
     c.innerHTML = `<a class="cerca" id="m-cerca" style="display:block;cursor:pointer;color:var(--grigio)">🔍 Cerca un giocatore (FA, firmati, filtri)…</a>
-      ${S.io.squadra_id ? `<div class="cd aste"><div class="cdt"><b>💰 Aste dei free agent</b></div>
-        <div style="display:flex;gap:8px;margin-top:8px"><input class="campo" id="asta-nome" placeholder="Nome del free agent" style="margin:0;flex:1"><button class="btn" id="asta-apri" style="width:auto;margin:0;padding:0 16px">Apri l'asta</button></div>
+      <div id="aste-evid"></div>
+      ${S.io.squadra_id ? `<div class="cd aste"><div class="cdt"><b>💰 Apri un'asta</b></div><p class="g" style="margin:2px 0 6px">Nome o cognome, anche senza accenti</p>
+        <div style="position:relative"><input class="campo" id="asta-nome" placeholder="Nome del free agent" autocomplete="off" style="margin:0"><div id="asta-tendina" class="tendina" hidden></div></div>
+        <button class="btn" id="asta-apri" disabled>💰 Apri l'asta</button>
         <div class="chips" style="margin-top:8px">${chip("⚖️ Aste aperte · offri", "aste", "/offri")}${chip("📋 Free agent", "aste", "/lista_fa")}${chip("👁 Che seguo", "aste", "/watched")}${chip("💼 Il mio cap", "aste", "/me")}</div></div>` : ""}
       ${mosse.length ? `<div class="griglia2" style="margin-bottom:10px">${mosse.map(([n, cmd]) => { const m = chiuso(cmd.slice(1));
         return `<a class="az2 ${m ? "chiuso" : ""}" data-mossa="${cmd}" data-n="${E(n)}">${n}${m ? `<small>${E(m)}</small>` : ""}</a>`; }).join("")}</div>` : ""}<div class="card"><h3>Nuova trade · fino a ${MAX_SQUADRE_TRADE} squadre</h3>
@@ -29,8 +31,9 @@ async function schermataMercato() {
     $("#t-via").onclick = () => { if (T.squadre.length >= 2) { T.pronta = true; schermataMercato(); } };
     $("#m-cerca").onclick = () => vai("giocatori");
     // v9.4.15 (Luca 23/12: «apri asta deve diventare più evidente in mercato»): /nuova_fa del bot aste, col nome scritto
-    const aa = $("#asta-apri"); if (aa) { const v = () => { const n = $("#asta-nome").value.trim(); if (n) lancia("aste", `/nuova_fa ${n}`, `Asta · ${n}`); };
-      aa.onclick = v; $("#asta-nome").onkeydown = (e) => { if (e.key === "Enter") v(); }; }
+    // v9.4.17 (Luca 24/12): i free agent mentre scrivi, senza accenti e anche dal cognome (completaFA, sotto)
+    if ($("#asta-nome")) completaFA();
+    asteInEvidenza();
     collegaChip(c);
     c.querySelectorAll("[data-mossa]").forEach((a) => a.onclick = () => {
       const m = chiuso(a.dataset.mossa.slice(1)); if (m) { try { tg.showAlert(m); } catch (e) { /* fuori da Telegram */ } return; }
@@ -100,4 +103,53 @@ function rivediTrade() {
     await sequenza("main", gm ? [{ tipo: "comando", testo: "/import_trade" }, { tipo: "testo", testo: an.testo }]
       : [{ tipo: "comando", testo: "/admin_menu" }, { tipo: "bottone", data: "adm:trade" }, { tipo: "bottone", data: "adm:trade_import" }, { tipo: "testo", testo: an.testo }]);
   };
+}
+
+
+// ── Completamento dei free agent (v9.4.17, Luca 24/12: «mentre cerco in quella finestra vada già in completamento con
+//    menù a tendina… con normalizzazione dei diacritici e potendo scrivere anche il cognome») ─────────────────────────
+// La lista la dà il bot principale (fa.elenco) una volta per apertura; il filtro gira qui, a ogni lettera. Un nome vale
+// se ogni parola scritta è l'inizio di una parola del nome (o un pezzo del nome intero): «saric», «vucev», «bogdan».
+const FA = { righe: null, scelto: null };
+const senzaAccenti = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").replace(/[łŁ]/g, "l")
+  .replace(/ø/g, "o").replace(/ß/g, "ss").toLowerCase();
+function cercaFA(testo, righe, n = 8) {
+  const q = senzaAccenti(testo).replace(/[^a-z0-9 ]/g, " ").trim();
+  if (!q) return [];
+  const pezzi = q.split(/\s+/);
+  const punti = (x) => {
+    const nome = senzaAccenti(x.nome).replace(/[^a-z0-9 ]/g, " "), parole = nome.split(/\s+/);
+    if (pezzi.every((p) => parole.some((w) => w.startsWith(p)))) return parole.slice(1).some((w) => w.startsWith(pezzi[0])) ? 2 : 1;
+    return nome.replace(/ /g, "").includes(q.replace(/ /g, "")) ? 0.5 : 0;
+  };
+  return righe.map((x) => [punti(x), x]).filter(([p]) => p > 0).sort((a, b) => b[0] - a[0] || (b[1].media ?? -1) - (a[1].media ?? -1)).slice(0, n).map(([, x]) => x);
+}
+// il nome col pezzo trovato evidenziato (carattere per carattere, così «saric» accende «Šarić»)
+function evidenziaFA(nome, testo) {
+  const q = senzaAccenti(testo).replace(/[^a-z0-9 ]/g, " ").trim().split(/\s+/).filter(Boolean);
+  return nome.split(" ").map((w) => {
+    const ch = [...w], piatti = ch.map(senzaAccenti), p = q.find((x) => piatti.join("").startsWith(x));
+    if (!p) return E(w);
+    let len = 0, k = 0;
+    while (k < p.length && len < ch.length) { k += piatti[len].length; len++; }
+    return `<mark>${E(ch.slice(0, len).join(""))}</mark>${E(ch.slice(len).join(""))}`;
+  }).join(" ");
+}
+async function completaFA() {
+  const inp = $("#asta-nome"), tend = $("#asta-tendina"), btn = $("#asta-apri");
+  const apri = () => { const n = FA.scelto ? FA.scelto.nome : inp.value.trim(); if (n) lancia("aste", `/nuova_fa ${n}`, `Asta · ${n}`); };
+  const bottone = () => { const n = FA.scelto ? FA.scelto.nome : inp.value.trim(); btn.disabled = !n; btn.textContent = n ? `💰 Apri l'asta per ${n}` : "💰 Apri l'asta"; };
+  const mostra = () => {
+    const t = inp.value;
+    if (!FA.righe || !t.trim()) { tend.hidden = true; return; }
+    const trovati = cercaFA(t, FA.righe);
+    tend.innerHTML = trovati.length ? trovati.map((x, i) => `<div class="riga" data-i="${i}"><span>${evidenziaFA(x.nome, t)} ${(x.pos || []).length || x.nba ? `<span class="g">· ${E([(x.pos || []).join("/"), x.nba].filter(Boolean).join(" · "))}</span>` : ""}</span><span class="n">${x.media != null ? virgola(x.media) : "—"}</span></div>`).join("")
+      : `<div class="riga" style="cursor:default"><span class="g">Nessun free agent con «${E(t.trim())}»: l'asta si può aprire lo stesso col nome scritto</span></div>`;
+    tend.hidden = false;
+    tend.querySelectorAll("[data-i]").forEach((r) => r.onclick = () => { FA.scelto = trovati[+r.dataset.i]; inp.value = FA.scelto.nome; tend.hidden = true; bottone(); });
+  };
+  inp.oninput = () => { FA.scelto = null; bottone(); mostra(); };
+  inp.onfocus = async () => { if (!FA.righe) { try { FA.righe = (await az("main", "fa.elenco")).righe || []; } catch (e) { FA.righe = []; } } mostra(); };
+  inp.onkeydown = (e) => { if (e.key === "Enter") { const t = cercaFA(inp.value, FA.righe || [], 1)[0]; if (t && !FA.scelto) { FA.scelto = t; inp.value = t.nome; } tend.hidden = true; bottone(); } };
+  btn.onclick = apri; bottone();
 }

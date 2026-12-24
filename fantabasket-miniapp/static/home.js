@@ -49,13 +49,13 @@ async function schermataHome() {
   if (fare.length) h += `<div class="sez">${inCorso ? "Intanto" : "Da fare adesso"}</div>${fare.join("")}`;
   if (admin()) h += `<div id="home-admin"></div>`;
   if (!inCorso && mio) h += `<div class="cd"><div class="cdt"><b>⚔️ La tua partita</b>${g && g.prossima ? `<span class="g">giornata ${g.prossima.numero}</span>` : ""}</div>
-      <div class="chips">${chip("Partita attesa", "louca", "/xpartita")}${chip("Calendario", "louca", "/calendario")}${chip("Ultima partita", "louca", "/partita")}</div></div>`;
+      <div class="chips">${chipDiretto("Partita attesa", "louca", "/xpartita")}${chipDiretto("Calendario", "louca", "/calendario")}${chipDiretto("Ultima partita", "louca", "/partita")}</div></div>`;
   h += `<div class="sez">La lega</div><div class="griglia">
       ${[["⚔️ La partita", "louca", `/partita${arg}`, "punteggi e dettaglio"], ["🔮 Partita attesa", "louca", `/xpartita${arg}`, "xFP e probabilità"],
          ["🔴 Live", "louca", "/live", "la giornata in corso"], ["📊 Classifica", "louca", "/classifica", ""],
          ["📅 Calendario", "louca", `/calendario${arg}`, "le tue giornate"], ["🌙 La notte", "louca", "/notte", "le prestazioni"],
          ["🎲 Giochi", "giochi", "/giochi", "QF Games"]]
-        .map(([n, b, cmd, d]) => `<a data-bot="${b}" data-c="${E(cmd)}">${n}<small>${d}</small></a>`).join("")}
+        .map(([n, b, cmd, d]) => `<a data-bot="${b}" data-c="${E(cmd)}" data-diretto="1">${n}<small>${d}</small></a>`).join("")}
       ${[["playoff", "🏆 Playoff", "tabellone e scenari"], ["draft", "🎯 Draft", l && l.fase === "offseason-draft" ? "in corso: scegli da qui" : "tabellone e lottery"],
          ["pick", "🗂 Pick", "di tutta la lega"], ["cup", "🥇 Quasi Cup", "qualificazione e tabellone"]].map(([v, n, d]) => `<a data-st="${v}">${n}<small>${d}</small></a>`).join("")}</div>`;
   c.innerHTML = h;
@@ -102,7 +102,7 @@ async function liveHome(live) {
       ${la.nota ? `<div class="wa" style="font-size:12px;margin-top:4px">${E(la.nota)}</div>` : ""}
       ${puo("louca", "live.partita") ? `<div id="lp"><p class="g" style="margin:8px 0 0">Chiedo il dettaglio delle notti…</p></div>`
         : (live.miei || []).length ? `<div style="margin-top:8px">${live.miei.map((x) => `<div class="riga" style="cursor:default;padding:5px 0">${avatar(fotoUrl(x.atleta), x.nome, "av")}<span style="flex:1"><b>${E(x.nome)}</b><br><span class="g">${E(x.ruolo || "")}${x.nba ? " · " + E(x.nba) : ""} · <span class="${x.stato === "in campo" ? "ok" : ""}">${E(x.stato)}</span></span></span><span class="n">${virgola(x.punti)}</span></div>`).join("")}</div>` : ""}
-      <div class="chips" style="margin-top:8px">${chip("Live completo", "louca", "/live")}${chip("La mia partita", "louca", "/partita")}</div></div>`;
+      <div class="chips" style="margin-top:8px">${puo("louca", "live.partita") && !(la.casa.finito && la.tras.finito) ? `<a class="on" data-simula="${E(mio)}">🎛️ Simula</a>` : ""}${chip("Live completo", "louca", "/live")}${chipDiretto("La mia partita", "louca", "/partita")}</div></div>`;
   h += `<div class="cd"><div class="cdt"><b>Live della giornata ${live.numero}</b><span class="g">${E(live.notte || "")}</span></div>
       ${righeLive(live.partite.filter((p) => p !== la))}
       ${chip("Tutte nell'immagine", "louca", "/live")}</div>`;
@@ -111,6 +111,8 @@ async function liveHome(live) {
   box.innerHTML = h;
   collegaChip(box);
   box.querySelectorAll(".lt [data-sq]").forEach((a) => a.onclick = () => apriSquadra(a.dataset.sq));
+  // v9.4.17: il simulatore (simula.js), dal tuo live e da ogni altra partita non finita
+  box.querySelectorAll("[data-simula]").forEach((a) => a.onclick = (ev) => { ev.stopPropagation(); apriSimula(a.dataset.simula); });
   box.querySelectorAll("[data-partita]").forEach((a) => a.onclick = () => (puo("louca", "live.partita")
     ? apriPartita(a.dataset.partita, a.dataset.titolo) : lancia("louca", `/partita ${nomeTeam(a.dataset.partita)}`, a.dataset.titolo)));
   if (la && puo("louca", "live.partita")) livePartita();
@@ -177,7 +179,12 @@ async function apriPartita(team, titolo) {
   apriFoglio(titolo, `<div id="lp-f"><p class="g">Chiedo la partita al bot…</p></div>`);
   const st = { lato: null, panca: false, d: null };
   try { st.d = await az("louca", "live.partita", { team_id: team }); } catch (e) { const b = $("#lp-f"); if (b) b.innerHTML = `<p class="g">${E(e.message)}</p>`; return; }
-  const b = $("#lp-f"); if (b) vistaPartita(b, st);
+  const b = $("#lp-f"); if (!b) return;
+  vistaPartita(b, st);
+  if (st.d && st.d.in_corso) {                                  // v9.4.17: il simulatore anche da qui
+    const s = document.createElement("a"); s.className = "btn s"; s.textContent = "🎛️ Simula questa partita";
+    s.onclick = () => { chiudiFoglio(); apriSimula(team); }; b.prepend(s);
+  }
 }
 
 // v9.4.0 (Luca 23/12: «vedere comodamente le partite degli altri, con il live intero»): ogni partita si tocca e si
@@ -185,5 +192,5 @@ async function apriPartita(team, titolo) {
 function righeLive(partite) {
   return partite.map((p) => `<div class="riga" data-partita="${E(p.casa.id)}" data-titolo="${E(p.casa.nome)} – ${E(p.tras.nome)}"><span class="mini">${logo(p.casa.id, p.casa.nome, "logo s")}${E(p.casa.nome)}</span>
     <span class="n" style="text-align:center">${E(p.casa.punti)} – ${E(p.tras.punti)}<br><span class="g" style="font-weight:400">${p.casa.finito && p.tras.finito ? "finita" : `${(p.casa.campo || 0) + (p.tras.campo || 0)} in campo`}</span></span>
-    <span class="mini dx">${E(p.tras.nome)}${logo(p.tras.id, p.tras.nome, "logo s")}</span></div>`).join("");
+    <span class="mini dx">${E(p.tras.nome)}${logo(p.tras.id, p.tras.nome, "logo s")}${puo("louca", "live.partita") && !(p.casa.finito && p.tras.finito) ? `<a data-simula="${E(p.casa.id)}" title="Simula" style="margin-left:6px">🎛️</a>` : ""}</span></div>`).join("");
 }

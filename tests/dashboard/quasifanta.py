@@ -96,6 +96,13 @@ ok("bottone" in esegui(Q.cmd_stato, uid=101), "un GM: solo il bottone della mini
 t = esegui(Q.cmd_stato)
 ok("Mini app viva" in t and "Dentro adesso: 1" in t and "progettone v9.4.12" in t, f"/stato ({t[:80]})")
 ok("entrati (da 1 persona)" in t, "v2: accessi dell'ultima ora con quante persone diverse")
+# v4: /tempi, attese e durate della coda per bot
+cur.execute("""INSERT INTO dashboard_coda (bot, da_id, utente, tipo, testo, stato, creata, iniziata, finita, origine)
+               VALUES ('louca', 101, '{}', 'comando', '/live', 'fatta', NOW() - INTERVAL '10 seconds', NOW() - INTERVAL '8 seconds', NOW() - INTERVAL '3 seconds', 'miniapp'),
+                      ('louca', 101, '{}', 'comando', '/live', 'fatta', NOW() - INTERVAL '20 seconds', NOW() - INTERVAL '19 seconds', NOW() - INTERVAL '18 seconds', 'miniapp')""")
+t = esegui(Q.cmd_tempi)
+ok("Tempi della coda" in t and "louca" in t and "2 richieste" in t and "peggiore 2,0 s" in t, f"v4: /tempi per bot, con l'attesa peggiore ({t[-120:]!r})")
+ok("Nessuna richiesta" in esegui(Q.cmd_tempi, args=["1"]) or "louca" in esegui(Q.cmd_tempi, args=["1"]), "v4: /tempi ORE")
 jq = JQ()
 esegui(Q.cmd_reboot, jq=jq)
 cur.execute("SELECT COUNT(*) FROM miniapp_manutenzione WHERE fatta IS NULL AND tipo = 'reboot'")

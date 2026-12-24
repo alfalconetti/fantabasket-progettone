@@ -25,6 +25,7 @@ import db
 import nba
 import risultati as R
 from zoneinfo import ZoneInfo as _ZI
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 ROMA = _ZI("Europe/Rome")
 
 logger = logging.getLogger(__name__)
@@ -629,7 +630,7 @@ async def cb_risultati(update: Update, context: ContextTypes.DEFAULT_TYPE):
             import live as _lv
             live_esiti_prima = _lv._esiti(s, n) or None    # chi vinceva nella convalida di prima, per l'avviso sul canale
         except Exception:
-            pass
+            ingoiato(dato=True)
         R.convalida(s, n, update.effective_user.id)
         from registro import segna_sync
         _nota_cup = None                                 # v7.13.0: la Quasi Cup della settimana nella nota

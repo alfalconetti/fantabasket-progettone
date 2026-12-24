@@ -180,7 +180,10 @@ def live_partita(dati: dict, utente: dict) -> dict:
         for t in sq.get("tribuna") or []:
             if isinstance(t, dict):
                 t.pop("foto", None)
-    out = {"in_corso": True, "numero": g["numero"], **d}
+    from shared import regole as RG
+    # v9.4.17: le regole della partita per il simulatore (scarto per vincere, panchinari nei supplementari)
+    out = {"in_corso": True, "numero": g["numero"], **d,
+           "regole": {"scarto": RG.scarto_minimo(), "panchina": RG.giocatori_panchina()}}
     _partita_cache[chiave] = (time.monotonic(), out)
     return {**out, "mia": team}
 

@@ -35,6 +35,7 @@ logger = logging.getLogger(__name__)
 ROMA = ZoneInfo("Europe/Rome")
 OGNI = timedelta(minutes=10)
 from shared import regole as _rg       # orari in settings.json («orari»), letti all'avvio
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 FINE_NOTTE = _rg.orario("fine_live_notte")      # fine degli aggiornamenti della notte (mattino dopo, Roma)
 # 5 minuti dopo il controllo dei tabellini (handlers_risultati.job_controllo)
 ORA_CONTROLLO = _rg.orario("primo_controllo")     # 11:05: primo controllo della notte (v60; era 10:05)
@@ -784,7 +785,7 @@ async def aggiorna(bot, g: dict, d: date | None, ora: datetime, controllo: bool 
             try:
                 await bot.delete_message(chat_id=st["chat_id"], message_id=st["message_id"])
             except Exception:
-                pass
+                ingoiato()
     if nuovo:
         m = await bot.send_photo(chat_id=canale, photo=png, caption=cap, parse_mode="HTML", **TEMPI)
         _salva(s, n, chat_id=canale, message_id=m.message_id)

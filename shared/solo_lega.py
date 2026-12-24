@@ -27,6 +27,7 @@ import os
 
 from telegram import InlineQueryResultArticle, InputTextMessageContent, Update
 from telegram.ext import ApplicationHandlerStop, TypeHandler
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 
@@ -139,7 +140,7 @@ async def _avvisa_dev(bot, chat, chi) -> None:
     try:
         await bot.send_message(dev, f"👋 Mi hanno aggiunto a «{nome}» ({chat.id}){da}: non è della lega, sono uscito.")
     except Exception:
-        pass
+        ingoiato()
 
 
 async def guardia(update: Update, context) -> None:
@@ -197,7 +198,7 @@ async def guardia(update: Update, context) -> None:
             else:
                 await update.effective_message.reply_text(RISERVATO_ALTRI)
     except Exception:
-        pass
+        ingoiato()
     raise ApplicationHandlerStop
 
 

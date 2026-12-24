@@ -20,6 +20,7 @@ import os
 import signal
 
 from telegram.ext import CommandHandler
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 buffer: collections.deque = collections.deque(maxlen=300)
@@ -105,7 +106,7 @@ def error_handler(nome: str, canale_log, dev_id):
                 try:
                     await q.answer()
                 except Exception:
-                    pass
+                    ingoiato()
             return
         # BadRequest in PTB è una sottoclasse di NetworkError, ma è un errore nostro (messaggio troppo
         # lungo, HTML sbagliato…), non di rete: va segnalato come gli altri
@@ -116,7 +117,7 @@ def error_handler(nome: str, canale_log, dev_id):
                 try:
                     await context.bot.send_message(chat_id=canale, text=f"⚠️ {nome}: errore di rete\n{err}\n{descrivi_update(update)}"[:3000])
                 except Exception:
-                    pass
+                    ingoiato()
             return
         logger.error("Errore non gestito (%s)", descrivi_update(update), exc_info=err)
         testo = f"⚠️ {nome}: {err!r}\n{descrivi_update(update)}"[:3000]
@@ -125,5 +126,5 @@ def error_handler(nome: str, canale_log, dev_id):
                 try:
                     await context.bot.send_message(chat_id=chat, text=testo)
                 except Exception:
-                    pass
+                    ingoiato()
     return gestisci

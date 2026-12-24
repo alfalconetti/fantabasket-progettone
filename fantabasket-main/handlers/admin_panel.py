@@ -19,6 +19,7 @@ import teams as tm
 import database as db
 from handlers.dpe import _importo_dpe
 from utils import ROME, format_dt
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 
@@ -678,7 +679,7 @@ def testo_annuncio_fase(fase: str) -> str:
                 d = get_deadline()
                 deadline = d.strftime("il %d/%m alle %H:%M") if d else "la deadline che verrà comunicata"
             except Exception:
-                pass
+                ingoiato(dato=True)
         righe.append("")
         righe += [f"• {r.format(deadline=deadline)}" for r in indicazioni]
     righe += ["", "Comandi disponibili: /menu · Guida: /guida"]
@@ -922,7 +923,8 @@ async def _esegui_cambio_fase(query, fase_vecchia: str, nuova_fase: str):
         db.segna_inizio_stagione(stagione_nuova)          # v7.35.4: per la stagione di una data passata
         nota_stagione = f"\n📅 Stagione aggiornata: <b>{stagione_nuova}</b>"
 
-    json.dump(g, open(globals_path, "w"), indent=2, ensure_ascii=False)
+    from shared import file_json                          # v9.4.17: atomica
+    file_json.scrivi(globals_path, g)
 
     # v3.11: passaggi automatici sui contratti (nuova stagione → rookie scale; FA → x0
     # scaduti; RFA → pick nuove; regular season → report cap). Dopo aver scritto la fase:
@@ -960,7 +962,7 @@ async def _esegui_cambio_fase(query, fase_vecchia: str, nuova_fase: str):
                 parse_mode="HTML",
             )
     except Exception:
-        pass
+        ingoiato(dato=True)
 
     # Annuncio sul canale principale con le indicazioni della nuova fase
     try:
@@ -1052,11 +1054,8 @@ def riassegna(team_id: str, gm_id: int, gm_nome: str) -> dict:
         raise ValueError(f"squadra {team_id} non trovata")
     prima = copy.deepcopy(t)
     t["gm_ids"], t["gm_nome"] = [int(gm_id)], gm_nome
-    tmp = tm.TEAMS_PATH + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    import os
-    os.replace(tmp, tm.TEAMS_PATH)
+    from shared import file_json                          # v9.4.17: la scrittura atomica in comune
+    file_json.scrivi(tm.TEAMS_PATH, data)
     return prima
 
 
@@ -1141,12 +1140,12 @@ async def cb_riassegna(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try:
             await context.bot.send_message(int(uid), f"ℹ️ La squadra {nome_sq} è stata riassegnata a un nuovo GM. Grazie di aver giocato!")
         except Exception:
-            pass
+            ingoiato()
     try:
         await context.bot.send_message(p["uid"], f"🏀 Benvenuto! Da ora sei il GM di <b>{html.escape(nome_sq)}</b>. "
                                                  f"Scrivi /start per cominciare.", parse_mode="HTML")
     except Exception:
-        pass                                             # non ha ancora avviato il bot: lo vedrà con /start
+        ingoiato()                                             # non ha ancora avviato il bot: lo vedrà con /start
     try:
         from gas_client import sync_teams
         sync_teams([p["team"]])

@@ -98,3 +98,9 @@ Se qualcosa non va, scrivi a un admin: può mettere panchina e quintetto al post
 ## Playoff
 
 Nelle giornate dei playoff (P) mandano quintetto e panchina solo le squadre che giocano quella giornata: le prime due di ogni conference al primo turno e le eliminate non ricevono promemoria e non compaiono nello stato (v39).
+
+## Dalla mini app
+
+Nella mini app «Quasi Fanta» (per ora solo per alcuni tester), scheda **Giornata**: il quintetto con le facce (tocca un ruolo
+e scegli chi gioca, poi «Salva e conferma») e la panchina (aggiungi i panchinari in ordine, scrivi il soprannome, poi
+«Manda»). Le manda questo bot, con gli stessi controlli e avvisi; a giornata iniziata sono solo da vedere.

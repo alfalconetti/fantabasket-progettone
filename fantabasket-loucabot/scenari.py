@@ -41,6 +41,7 @@ import config
 import db
 from shared import lottery as LT
 from shared import regole
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 SIMULAZIONI = 20000
@@ -564,7 +565,7 @@ async def cmd_scenari(update, context):
     try:
         await attesa.delete()
     except Exception:
-        pass
+        ingoiato()
     await _manda(context.bot, msg.chat_id, imm, d, reply_to_message_id=msg.message_id)
 
 

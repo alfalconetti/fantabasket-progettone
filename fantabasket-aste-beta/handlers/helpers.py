@@ -6,6 +6,7 @@ import logging
 import teams as tm
 import database as db
 import utils
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +55,7 @@ async def aggiorna_canale(context, asta_id: int):
                         text=f"⚠️ Aggiornamento canale fallito asta_id={asta_id}: {e}",
                     )
                 except Exception:
-                    pass
+                    ingoiato()
 
 
 async def notifica_watchers(context, asta_id: int, testo: str, escludi_gm: int = None):

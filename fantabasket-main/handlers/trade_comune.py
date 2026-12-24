@@ -9,6 +9,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 import database as db
 import settings
 import teams as tm
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +76,7 @@ async def cb_annulla_trade(update, context) -> int:
         else:
             await q.edit_message_text("✖️ Trade annullata.")
     except Exception:
-        pass
+        ingoiato()
     return ConversationHandler.END
 
 

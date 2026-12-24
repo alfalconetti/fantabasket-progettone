@@ -28,6 +28,7 @@ import teams as tm
 from settings import solo_privato
 from handlers import roster as R
 from handlers.roster import colori_effettivi, _contrasto, DEFAULT_HEADER
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 
@@ -180,7 +181,7 @@ async def cb_pal_campo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
         try:
             await query.edit_message_reply_markup(reply_markup=None)
         except Exception:
-            pass
+            ingoiato()
         await query.message.reply_text(testo, parse_mode="HTML", reply_markup=_kb_attendi(campo))
     else:
         await query.edit_message_text(testo, parse_mode="HTML", reply_markup=_kb_attendi(campo))
@@ -234,7 +235,7 @@ async def cb_pal_ok(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     try:
         await query.edit_message_reply_markup(reply_markup=None)
     except Exception:
-        pass
+        ingoiato()
     return await _menu(query, context, f"✅ <b>{CAMPI_COLORE[campo]}</b> → <code>{hex_val}</code> (non ancora salvato).",
                        nuovo=True)
 
@@ -246,7 +247,7 @@ async def cb_pal_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
         try:
             await query.edit_message_reply_markup(reply_markup=None)
         except Exception:
-            pass
+            ingoiato()
         return await _menu(query, context, nuovo=True)
     return await _menu(query, context)
 
@@ -316,7 +317,7 @@ async def cb_pal_annulla(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         else:
             await query.edit_message_text("✖️ Palette chiusa, nessuna modifica salvata.")
     except Exception:
-        pass
+        ingoiato()
     return ConversationHandler.END
 
 

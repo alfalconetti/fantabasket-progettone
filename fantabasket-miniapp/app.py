@@ -47,7 +47,8 @@ RICHIESTE_MINUTO = 90          # per persona
 FALLITI_MINUTO = 20            # per indirizzo
 ATTESA_AZIONE = 20
 STATICI = ("stile.css", "icona.svg") + tuple(f"{f}.js" for f in (   # v9.4.4: un file per schermata
-    "lente", "core", "home", "squadra", "stagione", "lega", "giocatori", "giornata", "mercato", "gestione", "giochi", "altro", "avvio"))
+    "lente", "core", "parametri", "home", "simula", "squadra", "stagione", "lega", "giocatori", "giornata", "mercato", "aste", "gestione",
+    "giochi", "altro", "avvio"))
 FOTO_DIR = os.environ.get("FOTO_DIR", "/dati/foto")          # v9.4.0: config/foto e config/loghi, in sola lettura
 LOGHI_DIR = os.environ.get("LOGHI_DIR", "/dati/loghi")
 DURATA_IMMAGINI = 6 * 3600     # secondi di validità del gettone delle immagini (rinnovato a ogni apertura)
@@ -72,6 +73,9 @@ AZIONI = {
     ("main", "squadra.info"): {"ruoli": ("gm", "admin", "dev"), "propria": True},
     ("main", "pannello.admin"): {"ruoli": ("admin", "dev")},
     ("main", "giocatore.status"): {"ruoli": ("gm", "admin", "dev")},      # v9.4.7: la sezione Status della scheda
+    # v9.4.17: i free agent per il completamento in Mercato e le aste live (FA e RFA)
+    ("main", "fa.elenco"): {"ruoli": ("gm", "admin", "dev")},
+    ("main", "aste.live"): {"ruoli": ("gm", "admin", "dev")},
     # v9.4.5: QF Games (sempre a nome di chi è entrato: la giocata è sua)
     ("giochi", "giochi.riassunto"): {"ruoli": ("gm", "admin", "dev", "ospite")},
     ("giochi", "toto.stato"): {"ruoli": ("gm", "admin", "dev", "ospite")},
@@ -90,11 +94,19 @@ _finestre: dict = collections.defaultdict(collections.deque)
 
 
 # ── firma di Telegram ────────────────────────────────────────────────────────────────────────────────────────────
+_chiave_cache: dict = {}
+
+
 def _chiave() -> bytes | None:
+    """La chiave di verifica; v9.4.17: riletta dal file solo se cambia (prima a ogni richiesta, anche più volte)."""
     try:
-        with open(CHIAVE_FILE, encoding="utf-8") as f:
-            return bytes.fromhex(f.read().strip())
+        mt = os.stat(CHIAVE_FILE).st_mtime_ns
+        if _chiave_cache.get("mt") != mt:
+            with open(CHIAVE_FILE, encoding="utf-8") as f:
+                _chiave_cache.update(mt=mt, k=bytes.fromhex(f.read().strip()))
+        return _chiave_cache["k"]
     except (OSError, ValueError):
+        _chiave_cache.clear()
         return None
 
 
@@ -485,7 +497,14 @@ def immagine(request: Request, tipo: str, nome: str, t: str = ""):
 
 
 # ── pagina ───────────────────────────────────────────────────────────────────────────────────────────────────────
-INTESTAZIONI = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
+# v9.4.17 (review del 24/12): Content-Security-Policy, la seconda difesa dopo E() se un testo riuscisse a portare HTML:
+# script solo da qui e da telegram.org, niente gestori inline, niente risorse di altri siti; dentro un iframe solo da
+# Telegram Web
+CSP = ("default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; "
+       "img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; "
+       "form-action 'self'; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org")
+INTESTAZIONI = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+                "Content-Security-Policy": CSP}
 
 
 @app.get("/")

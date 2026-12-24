@@ -38,6 +38,7 @@ import db
 from shared import codici_giornata as CG
 from shared import playoff_base as PB
 from shared import regole
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 ROMA = ZoneInfo("Europe/Rome")
@@ -452,7 +453,7 @@ async def manda_bozza(bot, s: str) -> None:
         try:
             await bot.edit_message_reply_markup(chat_id=st["bozza_chat"], message_id=st["bozza_msg"], reply_markup=None)
         except Exception:
-            pass
+            ingoiato()
     _salva_stato(s, bozza_chat=gruppo, bozza_msg=t.message_id)
 
 
@@ -1239,7 +1240,7 @@ async def cb_playoff(update, context):
     try:
         await q.edit_message_reply_markup(reply_markup=None)
     except Exception:
-        pass
+        ingoiato()
     await q.message.reply_text(f"✅ Tabellone confermato da {chi}: {esito}.")
 
 

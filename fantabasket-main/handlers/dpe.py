@@ -25,6 +25,7 @@ import settings
 from settings import solo_privato, richiede_fase
 import teams as tm
 from shared import regole
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 
@@ -179,7 +180,7 @@ async def applica_dpe(bot, gid: int, team_id: str, admin_tag: str, da_admin: boo
         try:
             await bot.send_message(chat_id=gm_id, text=testo_gm, parse_mode="HTML")
         except Exception:
-            pass
+            ingoiato()
     main_channel = settings.load_globals().get("main_channel_id")
     if main_channel:
         try:
@@ -341,7 +342,7 @@ async def cb_rifiuta_dpe(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 parse_mode="HTML",
             )
         except Exception:
-            pass
+            ingoiato()
     logger.info("DPE rifiutata: team=%s giocatore=%d", team_id, gid)
     from handlers.registro import segna
     await segna(context.bot, query.from_user, "admin", "DPE rifiutata", squadre=team_id, giocatore_id=gid,

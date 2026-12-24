@@ -300,6 +300,9 @@ def dati(s: str, n: int, casa: str, trasferta: str, ora: datetime | None = None,
                           "titolare": tit, "nome": x.get("nome") or "—", "nba": sq_nba or "", "celle": celle,
                           "media": tp(m) if m is not None else ("0,00" if a else ""),
                           "conta": conta, "tag": tag, "foto": (foto.percorso(a) or "") if a else "",
+                          # v9.4.17: per il simulatore della mini app, il punteggio della giornata com'è adesso (anche
+                          # per i panchinari che non entrano) e come nasce (partite, media, zero)
+                          "fp": round(float(p.get("fp") or 0.0), 4) if a else 0.0, "come": p.get("come") or "",
                           "inf": INF_BREVE.get(inf.get(a), inf.get(a) or "") if a else "",
                           "inf_k": "out" if inf.get(a) in ("Out", "Suspension") else "dubbio" if inf.get(a) else ""})
         if fadd:

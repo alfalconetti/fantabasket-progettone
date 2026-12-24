@@ -760,3 +760,7 @@ Niente cambia per chi usa il bot: codice spostato senza modifiche.
 
 - **Sul canale log quello che cambia qualcosa dalla dashboard e dalla mini app** (progettone v9.4.0, Luca 23/12): una riga con 📱 mini app o 🧭 dashboard, chi, il comando o il bottone e com'è finita, più le righe del registro; le consultazioni no (`shared/ponte_dashboard.py`, elenco in `shared/scrive_dashboard.py`).
 - **Riavvii di Postgres** (progettone v9.4.0, `shared/pool_pg.py`): una connessione del pool morta (Postgres riavviato, per esempio a metà deploy) si butta invece di far fallire la query, e il rollback dopo un errore non aggiunge più «connection already closed».
+
+## v94 (2026-12-24, progettone v9.4.17)
+
+- `teams.json` e `globals.json` scritti con la scrittura atomica in comune (`shared/file_json.py`); gli errori lasciati andare scrivono una riga nel log (`shared/errori.py`). Dalla mini app: aste live (`/start offri_ID`, `/watch ID`, pareggio coi bottoni di sempre).

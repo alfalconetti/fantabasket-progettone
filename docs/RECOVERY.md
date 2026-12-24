@@ -52,6 +52,12 @@ d'emergenza delle aste (dalla v8.7.0 il file ricreato da Postgres).
 - il codice → è su GitHub;
 - la dashboard NocoDB (database `nocodb` e volume `nocodb_data`: account e viste) → non serve ai bot; dopo un ripristino si rilancia `./scripts/setup_dashboard.sh`, ci si registra di nuovo (`/#/signup`) e si ricollega il database
 - le richieste e la cronologia della dashboard di Luca e della mini app (`dashboard_coda`: nel backup solo la struttura) → non servono ai bot; dashboard e mini app si riaccendono solo con Luca (sezione 7)
+- i file `config/*.lock` (v9.4.17: i lock di `globals.json` e `teams.json`, vuoti) → si ricreano da soli; se ne trovi uno dopo un ripristino si può cancellare
+
+**Cosa c'è nel backup della parte mini app (v9.4.17)**, perché sta nel database della lega: chi sono i tester e se la mini
+app è aperta a tutti (`miniapp_tester`, `miniapp_regole`), gli indirizzi bloccati (`miniapp_bloccati`), gli accessi
+degli ultimi 90 giorni (`miniapp_accessi`) e il numero del bot della mini app che firma le richieste
+(`dashboard_config.miniapp_bot_id`). Dopo un ripristino la mini app riparte con gli stessi tester.
 - gli script Google Apps Script → stanno su Google e non cambiano: per riattaccarli bastano
   gli URL delle web app e il token, che sono tra i secrets.
 
@@ -87,6 +93,17 @@ docker compose up -d --build postgres gas-router bot-main bot-aste-beta loucabot
   riga per bot); con cron ogni 10 minuti avvisa nel canale di log con la diagnosi (🌐 rete tua, 📡 Telegram,
   🐳 container), una volta, e quando torna; un blackout della rete si segna lo stesso e al ritorno arriva un
   messaggio con inizio, fine e durata (istruzioni in testa allo script).
+- **Un file di configurazione rotto** (`globals.json` o `teams.json` illeggibile, i bot non partono): dalla v9.4.17 il
+  bot principale li scrive in modo atomico (prima un file temporaneo, poi lo scambio), quindi un riavvio a metà non li
+  tronca più. Se succede lo stesso (un editor, un disco pieno): si riprende il file dalla cartella `config/` dello zip
+  dell'ultimo backup (sezione 1) o si corregge a mano il JSON.
+- **La mini app dice «firma di Telegram non valida»** (v9.4.14): i bot ricontrollano la firma di Telegram con il numero
+  del bot della mini app in `dashboard_config.miniapp_bot_id`, scritto dal deploy dal token. Rilanciare il deploy della
+  versione installata lo riscrive; poi riavviare i bot (lo leggono all'avvio).
+- **La dashboard dice «troppe password sbagliate»** (v9.4.17): dopo 10 password sbagliate in 10 minuti risponde 429 per
+  10 minuti. Aspetta, oppure `docker compose restart dashboard`.
+- **La mini app è lenta a rispondere**: `/tempi` al bot «Quasi Fanta» dice, per ogni bot, quanto aspettano le richieste
+  in coda e quanto dura eseguirle (v9.4.17).
 - **Deploy che cambia Apps Script**: dalla v7.19.0 `deploy.sh` lo dice prima di procedere e alla fine scrive i due
   passi (`clasp push` e Nuova versione).
 
@@ -379,6 +396,10 @@ Non fanno parte del ripristino (vedi in cima). Quando Luca c'è, dopo che i bot 
    `sudo tailscale funnel --bg --https=443 http://127.0.0.1:8096` (mini app). Se il nome del server cambia, cambia anche
    l'indirizzo: va aggiornato su BotFather (bot «Quasi Fanta» → Configure Mini App e Menu Button).
 3. Prova: la dashboard da `https://<ip>:8094` in LAN e dalla tailnet, la mini app da Telegram, `/stato` al bot «Quasi Fanta».
+4. Se la mini app non deve essere ancora di tutti: `/tester` al bot «Quasi Fanta» (i tester tornano col backup; il deploy
+   mette «solo tester» solo se la regola non c'è).
+5. Se il numero del bot della mini app è cambiato (bot nuovo su BotFather), il deploy riscrive
+   `dashboard_config.miniapp_bot_id` dal token: poi `docker compose restart bot-main bot-aste-beta loucabot ipanchinari giochi klra`.
 
 Senza questi passi i bot vanno lo stesso: la coda della dashboard resta vuota e non dà fastidio a nessuno.
 

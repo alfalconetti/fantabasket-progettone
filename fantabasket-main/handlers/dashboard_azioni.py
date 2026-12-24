@@ -17,6 +17,7 @@ import settings
 import teams as tm
 from shared import cap as _cap
 from shared.ruoli_core import CATEGORIA
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 
 def _nome_team(team_id: str) -> str:
@@ -164,7 +165,7 @@ def giocatori_cerca(dati: dict, utente: dict) -> dict:
             from shared import watchlist as W
             seguiti = W.seguiti(int(utente["id"]))
         except Exception:
-            pass
+            ingoiato(dato=True)
     if EG.usa_watch(f) and not utente.get("id"):
         return {"errore": "la watchlist è solo tua", "righe": []}
     tutti = EG.dati(f["anno"], oggi)
@@ -289,6 +290,76 @@ def giocatore_status(dati: dict, utente: dict) -> dict:
     return SGI.azione(dati)
 
 
+def fa_elenco(dati: dict, utente: dict) -> dict:
+    """v9.4.17 (Luca 24/12: completamento in Mercato «con normalizzazione dei diacritici e potendo scrivere anche il
+    cognome»): i free agent di oggi in NBA (con un id ESPN o almeno una partita), compatti, per filtrarli nella mini
+    app mentre si scrive; i più forti prima."""
+    from shared import elenco_giocatori as EG, lettura as L
+    oggi = int(L.stagione())
+    righe = [x for x in EG.dati(oggi, oggi) if EG.stato(x) == "fa" and (x.get("atleta") or x.get("g"))]
+    righe.sort(key=lambda x: (-(x.get("media") or -1), x["nome"]))
+    return {"righe": [{"id": x["id"], "nome": x["nome"], "pos": x.get("pos") or [], "nba": x.get("nba"),
+                       "media": round(x["media"], 1) if x.get("media") is not None else None} for x in righe]}
+
+
+def _iso(t):
+    """I tempi delle aste sono testo ISO (lo schema viene da SQLite): datetime con fuso, o None."""
+    from datetime import datetime, timezone
+    if not t:
+        return None
+    try:
+        d = datetime.fromisoformat(str(t).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def aste_live(dati: dict, utente: dict) -> dict:
+    """v9.4.17 (Luca 24/12: «in Mercato una sezione delle aste live, bella in evidenza… pronta anche per le aste RFA»):
+    le aste aperte (FA e RFA) e le RFA che aspettano il pareggio, con chi guida, quando chiudono, quante offerte, se le
+    segui e com'è messa la tua squadra. Solo lettura: offrire, seguire e pareggiare passano dal bot aste."""
+    from datetime import timedelta
+    from shared import lettura as L
+    io = tm.get_team_by_gm(int(utente["id"])) if utente.get("id") else None
+    mio = io["id"] if io else None
+    cfg = settings.get() or {}
+    ore_par, ore_asta = int(cfg.get("timeout_pareggio_ore") or 24), int(cfg.get("durata_asta_ore") or 18)
+    righe = db._q("""SELECT a.*, (SELECT COUNT(*) FROM aste_offerte o WHERE o.asta_id = a.id) AS offerte,
+                            EXISTS (SELECT 1 FROM aste_watch w WHERE w.asta_id = a.id AND w.gm_id = %s) AS seguita
+                     FROM aste a WHERE a.stato IN ('APERTA', 'PAREGGIO') ORDER BY a.scade_at, a.id""",
+                  (int(utente.get("id") or 0),), many=True) or []
+    gid = [r["giocatore_id"] for r in righe if r.get("giocatore_id")]
+    extra = {}
+    if gid:
+        for g in db._q("SELECT id, espn_id FROM giocatori WHERE id = ANY(%s)", (gid,), many=True) or []:
+            extra[g["id"]] = {"espn_id": g["espn_id"]}
+    out = []
+    for r in righe:
+        rfa = (r.get("tipo") or "").upper() == "RFA"
+        if r["stato"] == "PAREGGIO":
+            fine = _iso(r.get("conclusa_at"))
+            fine = fine + timedelta(hours=ore_par) if fine else None
+        else:
+            fine = _iso(r.get("scade_at"))
+        guida = r.get("offerente_team_id")
+        tuo = None
+        if mio:
+            tuo = ("pareggio" if r["stato"] == "PAREGGIO" and r.get("squadra_proprietaria") == mio else
+                   "vinci" if guida == mio else
+                   "superato" if db._q("SELECT 1 FROM aste_offerte WHERE asta_id = %s AND team_id = %s LIMIT 1",
+                                       (r["id"], mio), one=True) else None)
+        out.append({"id": r["id"], "tipo": "RFA" if rfa else "FA", "stato": r["stato"], "giocatore": r["giocatore"],
+                    "giocatore_id": r.get("giocatore_id"), **extra.get(r.get("giocatore_id"), {}),
+                    "offerta": r.get("offerta_corrente"), "anni": r.get("anni_offerti"),
+                    "guida": guida, "guida_nome": L.nome(guida) if guida else None,
+                    "proprietario": r.get("squadra_proprietaria"),
+                    "proprietario_nome": L.nome(r["squadra_proprietaria"]) if r.get("squadra_proprietaria") else None,
+                    "vecchio": r.get("vecchio_compenso"), "offerte": r.get("offerte") or 0, "seguita": bool(r.get("seguita")),
+                    "fine": fine.isoformat() if fine else None, "tuo": tuo})
+    return {"aste": out, "mia_squadra": mio, "ore_asta": ore_asta, "ore_pareggio": ore_par}
+
+
 AZIONI = {"squadra.info": squadra_info, "giocatore.status": giocatore_status, "pannello.admin": pannello_admin,
           "lega.squadre": squadre, "lega.cap_roster": cap_roster, "squadra.asset": asset,
-          "trade.anteprima": trade_anteprima, "contesto.lega": contesto, "giocatori.cerca": giocatori_cerca}
+          "trade.anteprima": trade_anteprima, "contesto.lega": contesto, "giocatori.cerca": giocatori_cerca,
+          "fa.elenco": fa_elenco, "aste.live": aste_live}

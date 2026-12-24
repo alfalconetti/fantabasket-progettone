@@ -140,6 +140,54 @@ script = _r2.findall(r'src="/static/([a-z]+\.js)"', pagina)
 ok(script[:2] == ["lente.js", "core.js"] and script[-1] == "avvio.js" and all(cl.get(f"/static/{f}").status_code == 200 for f in script)
    and set(script) == {f for f in M.STATICI if f.endswith(".js")},
    f"v9.4.4: i file della pagina, uno per schermata, lente e core per primi (v9.4.7), avvio per ultimo {script}")
+# v9.4.17: CSP sulla pagina e niente gestori inline nel JavaScript (la CSP li bloccherebbe)
+csp = cl.get("/").headers.get("content-security-policy", "")
+ok("script-src 'self' https://telegram.org" in csp and "frame-ancestors" in csp and "object-src 'none'" in csp, f"v9.4.17: la CSP sulla pagina ({csp[:70]}…)")
+_qui = os.path.join(ROOT, "fantabasket-miniapp", "static")
+inline = [(f, m) for f in os.listdir(_qui) if f.endswith(".js") for m in _r2.findall(r'<[a-z]+[^>]*\son[a-z]+="', open(os.path.join(_qui, f), encoding="utf-8").read())]
+ok(not inline and "<script>" not in pagina, f"v9.4.17: nessun onclick=/onerror= nel markup né script inline {inline[:2]}")
+# v9.4.17: il completamento dei free agent e il conto del simulatore, provati in node con le funzioni vere dei file
+import shutil as _sh
+if _sh.which("node"):
+    _js = open(os.path.join(_qui, "mercato.js"), encoding="utf-8").read(), open(os.path.join(_qui, "simula.js"), encoding="utf-8").read()
+    def _f(src, nome):
+        i = src.index(nome); j = src.index("\n}\n", i) + 3 if src[i:].startswith("function") else src.index(";\n", i) + 2
+        return src[i:j]
+    prova = "\n".join([
+        'const E = (t) => String(t ?? ""); const virgola = (x, d = 1) => Number(x).toFixed(d).replace(".", ",");',
+        _f(_js[0], "const senzaAccenti"), _f(_js[0], "function cercaFA"), _f(_js[0], "function evidenziaFA"),
+        _f(_js[1], "const numIt"), _f(_js[1], "const ottavi"), "const SIM = { v: {} };",
+        _f(_js[1], "function cursoriRiga"), _f(_js[1], "function punteggioRiga"), _f(_js[1], "function contaSimula"),
+        'const R = [{nome: "Dario Šarić", media: 18}, {nome: "Nikola Vučević", media: 20}, {nome: "Bogdan Bogdanović", media: 15}, {nome: "Bojan Bogdanović", media: 12}, {nome: "Luka Dončić", media: 50}];',
+        'const out = {saric: cercaFA("saric", R).map(x => x.nome), vucev: cercaFA("vucev", R).map(x => x.nome), bogdan: cercaFA("bogdan", R).map(x => x.nome),',
+        '  doncic: cercaFA("DONCIC", R).map(x => x.nome), nulla: cercaFA("zzz", R).length, ev: evidenziaFA("Dario Šarić", "saric")};',
+        'const fp = (t) => ({t, k: "fp"}), pr = {t: "vs DEN", k: "prossima"}, vu = {t: "", k: "vuota"};',
+        'const riga = (posto, tit, celle, media, gid, tag = "", f = 0) => ({posto, titolare: tit, celle, media, gid, tag, fp: f, nome: posto});',
+        'SIM.d = {notti: ["a", "b"], bonus: "3,00", regole: {scarto: 5, panchina: 2}, squadre: [',
+        ' {id: "A", lato: "casa", bonus: "3,00", righe: [riga("PG", true, [fp("30,00"), vu], "20", 1), riga("SG", true, [fp("41,00"), pr], "38,25", 2), riga("SF", true, [vu, vu], "10", 3, "", 10),',
+        '   riga("PF", true, [fp("20,00"), vu], "1", 4), riga("C", true, [fp("10,00"), vu], "1", 5), riga("1", false, [fp("14,00"), vu], "1", 6), riga("2", false, [vu, vu], "1", 7, "doppio", 9)]},',
+        ' {id: "B", lato: "trasferta", bonus: "", righe: [riga("PG", true, [fp("40,00"), vu], "1", 11), riga("SG", true, [fp("30,00"), vu], "1", 12), riga("SF", true, [fp("20,00"), vu], "1", 13),',
+        '   riga("PF", true, [fp("20,00"), vu], "1", 14), riga("C", true, [fp("27,00"), vu], "1", 15), riga("1", false, [fp("11,00"), vu], "1", 16), riga("2", false, [fp("5,00"), vu], "1", 17)]}]};',
+        'let r = contaSimula(); out.media = [r.c, r.t, r.supp, r.vince];',
+        'SIM.v["A|1|1"] = 0; r = contaSimula(); out.zero = [r.c, r.t, r.supp, r.vince];',
+        'SIM.v["A|1|1"] = 100; r = contaSimula(); out.cento = [r.c, r.t, r.supp, r.vince];',
+        'console.log(JSON.stringify(out));'])
+    _o = subprocess.run(["node", "-e", prova], capture_output=True, text=True)
+    try:
+        J = json.loads(_o.stdout)
+    except ValueError:
+        J = {}
+        print(_o.stderr[-600:])
+    ok(J.get("saric") == ["Dario Šarić"] and J.get("vucev") == ["Nikola Vučević"] and J.get("bogdan") == ["Bogdan Bogdanović", "Bojan Bogdanović"]
+       and J.get("doncic") == ["Luka Dončić"] and J.get("nulla") == 0 and J.get("ev") == "Dario <mark>Šarić</mark>",
+       f"v9.4.17: free agent senza accenti, dal cognome o da un pezzo, più forti prima {J.get('bogdan')} {J.get('ev')}")
+    # A: 30 + media(41, 38.25)=39.625 + 10 (senza partite: com'è adesso) + 20 + 10 = 109.625 + 3; B: 137. Scarto 24.375 → vince B
+    ok(J.get("media") == [112.625, 137, 0, "trasferta"], f"simulatore: alla media vince la trasferta, nessun supplementare {J.get('media')}")
+    # SG a 0: media(41, 0)=20.5 → A 93.5; a 100: media(41, 100)=70.5 → A 143.5 vs 137: scarto 6.5, vince A
+    ok(J.get("zero") == [93.5, 137, 0, "trasferta"] and J.get("cento") == [143.5, 137, 0, "casa"],
+       f"simulatore: la partita da giocare fa media con quelle giocate {J.get('zero')} {J.get('cento')}")
+else:
+    ok(True, "(node non c'è: niente prova del JavaScript)")
 ok(M.FIRMA_ORE == 2 and M.verifica(firma(GM, auth_date=time.time() - 3600), M.chiave_da_token(TOKEN))["id"] == GM["id"],
    "v9.4.4: la firma vale 2 ore (un'ora fa sì, tre ore fa no)")
 io3 = cl.post("/api/io", headers=H(GM)).json()

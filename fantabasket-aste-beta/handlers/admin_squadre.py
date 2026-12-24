@@ -14,6 +14,7 @@ import teams as tm
 import utils
 import settings
 from handlers.admin_comune import is_admin
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 
@@ -191,7 +192,7 @@ async def cb_reset_cap_anticipato(update: Update, context: ContextTypes.DEFAULT_
         import database as db_aste
         cap_virt = db_aste.get_cap_virtuale(team_id)
     except Exception:
-        pass
+        ingoiato(dato=True)
 
     if pg_client.pg_disponibile():
         cap_occ = pg_client.get_cap_contratti(team_id, stagione) + pg_client.get_impatto_taglio(team_id, stagione) + cap_pen

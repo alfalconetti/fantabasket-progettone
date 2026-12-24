@@ -19,6 +19,7 @@ import codici
 import config
 import db
 from shared.numeri import testo as tp
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 TPL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "storico.typ")
 ROMA = ZoneInfo("Europe/Rome")
@@ -251,7 +252,7 @@ def _hol(p: dict, mm: list[dict]) -> dict:
     try:
         pool = hol.giocatori(p["modo"])
     except Exception:
-        pass
+        ingoiato(dato=True)
     nome = lambda k: (pool.get(k) or {}).get("nome") or (k or "—")
     righe, prima, n = [], None, 0
     for m in mm:

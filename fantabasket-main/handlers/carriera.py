@@ -53,6 +53,7 @@ GRIGIO_FA = "#9AA3B5"
 
 # squadre NBA: nome, colore e logo in shared/squadre_nba.py (v6.13.0: in comune con /roster e col live di loucabot)
 from shared import squadre_nba as SN
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 NBA, SIGLE_BREF = SN.NBA, SN.SIGLE
 
 
@@ -503,7 +504,7 @@ async def cb_carriera(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         await q.edit_message_reply_markup(reply_markup=None)
     except Exception:
-        pass
+        ingoiato()
     await _manda(q.message, gid)
 
 

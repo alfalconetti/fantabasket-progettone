@@ -32,6 +32,7 @@ from klra import motore as M
 from klra import regole as KR
 from klra import sistemi as SI
 from klra import viste as V
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 TEMPI = {"read_timeout": 60, "write_timeout": 60, "connect_timeout": 30}
@@ -251,7 +252,7 @@ async def _cancella(m):
         try:
             await m.delete()
         except Exception:
-            pass
+            ingoiato()
 
 
 async def manda_classifica(msg, s):
@@ -447,12 +448,19 @@ class _NonUfficiale:
             return await self._m.reply_text(c, parse_mode=k.get("parse_mode"))
         return await self._m.reply_photo(photo, caption=c, **{**TEMPI, **k})
 
+    async def reply_media_group(self, media, **k):
+        """v9.4.17: anche gli album (le pagine di /giocatori) col NON UFFICIALE sulla prima didascalia."""
+        if media:
+            from telegram import InputMediaPhoto
+            p = media[0]
+            c = self._testo(getattr(p, "caption", None) or "", getattr(p, "parse_mode", None) == "HTML")
+            if len(c) <= 1024 and isinstance(p, InputMediaPhoto):
+                media = [InputMediaPhoto(media=p.media, caption=c, parse_mode=getattr(p, "parse_mode", None)), *media[1:]]
+        return await self._m.reply_media_group(media, **k)
+
     async def reply_document(self, document=None, caption=None, **k):
         return await self._m.reply_document(document=document, caption=self._testo(caption or "", k.get("parse_mode") == "HTML"),
                                             **{**TEMPI, **k})
-
-    def __getattr__(self, nome):
-        return getattr(self._m, nome)
 
 
 async def _di_loucabot(update, context, funzione):

@@ -30,6 +30,7 @@ function schermataAltro() {
   c.querySelectorAll("[data-n]").forEach((el) => el.onclick = () => {
     const b = S.bot.find((x) => x.bot === el.dataset.b), x = b.comandi.find((y) => y.nome === el.dataset.n);
     chiudiCassetto();
+    if (parametriDi(b.bot, `/${x.nome}`)) return chiediParametri(b.bot, `/${x.nome}`, `/${x.nome}`, descrizioneComando(b.bot, `/${x.nome}`));   // v9.4.17
     apriFoglio(`/${x.nome}`, `<div class="card"><span class="g">${E(b.nome)} · ${E(x.descrizione)}</span>
       <input class="campo" id="argomenti" style="margin-top:10px" placeholder="Argomenti (facoltativi)"><button class="btn" id="vai">▶ Esegui</button></div>`);
     $("#vai").onclick = () => lancia(b.bot, `/${x.nome} ${$("#argomenti").value}`.trim());

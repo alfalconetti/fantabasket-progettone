@@ -210,3 +210,10 @@ Il bot scarica ogni mattina i tabellini delle partite della notte e calcola i fa
 `/start` ti ricorda i comandi, `/guida` ti manda questa guida.
 
 Se qualcosa non torna, scrivi a un admin.
+
+## Dalla mini app
+
+Nella mini app «Quasi Fanta» (per ora solo per alcuni tester) i dati di questo bot sono schermate: nella **Home** il tuo
+live notte per notte come `/partita` (punti di ogni notte, chi è in campo, punti effettivi, panchina; tocchi un punteggio e
+arriva `/prestazione` di quella notte) e tutte le altre partite allo stesso modo; in **Lega** la classifica e la conference
+dove tocchi una squadra, il tabellone dei playoff, la Cup, top e fortuna del calendario. Li calcola sempre questo bot.

@@ -167,6 +167,11 @@ async def cb_dp(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     categoria = parts[1]  # a=anagrafico, c=contrattuale, r=rookie
     gid       = int(parts[2])
     campo     = parts[3]
+    # v9.4.17: il nome della colonna finisce nella query; callback_data la scrive il client (e ora anche la coda
+    # della dashboard): solo quelle dei bottoni
+    if campo not in {"a": _CAMPI_ANAGRAFICI, "c": _CAMPI_CONTRATTUALI, "r": _CAMPI_ROOKIE}.get(categoria, ()):
+        await query.edit_message_text("❌ Campo non modificabile.")
+        return DP_SCEGLI_CAMPO
 
     context.user_data["dp_gid"]       = gid
     context.user_data["dp_campo"]     = campo

@@ -13,6 +13,7 @@ from telegram import (BotCommand, BotCommandScopeAllPrivateChats, BotCommandScop
 
 import settings
 from settings import FASI_TRADE_APERTE
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 
@@ -271,12 +272,12 @@ async def registra_comandi(bot) -> None:
             try:
                 await bot.set_my_commands(c["admin"], scope=BotCommandScopeChat(chat_id=aid))
             except Exception:
-                pass
+                ingoiato()
         if dev_id:
             try:
                 await bot.set_my_commands(c["dev"], scope=BotCommandScopeChat(chat_id=dev_id))
             except Exception:
-                pass
+                ingoiato()
         logger.info("Comandi registrati per la fase %s.", settings.fase())
     except Exception as e:
         logger.warning("Registrazione comandi fallita: %s", e)

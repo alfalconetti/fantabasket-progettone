@@ -34,6 +34,11 @@ le procedure e tengono il foglio aggiornato.
 - **Storia della lega**: genealogia dei GM di ogni franchigia e, man mano, gli archivi degli anni
   prima del bot (draft, classifiche, trofei).
 - **Foglio della lega**: il Google Sheet condiviso resta aggiornato in automatico.
+- **Mini app «Quasi Fanta»**: la lega dentro Telegram a schermate (squadra, giornata col live notte per notte, classifica,
+  trade a più squadre, aste live FA e RFA, simulatore della partita, giochi, gestione per gli admin); le azioni le fanno
+  sempre i bot. Per ora solo per alcuni tester.
+- **Dashboard del Dev**: tutti i comandi dei bot come strumenti da un browser, pagine grafiche, dati e impersonazione,
+  solo dalla rete di casa e dalla tailnet.
 
 ## Architettura
 
@@ -76,7 +81,9 @@ PostgreSQL, ognuno scrive solo le sue tabelle; quelli che non devono scrivere i 
      │  · public: i dati nati nel bot (anche le aste)│   NocoDB (sola lettura, rete di casa)
      │  · storico: gli archivi importati, a parte    │
      │ + database separato per klra                  │
-     └───────────────────────────────────────────────┘
+     │ + coda della dashboard e della mini app       │ ◄── dashboard (casa, tailnet)
+     └───────────────────────────────────────────────┘ ◄── miniapp ◄── Telegram (Funnel)
+                                                         ◄── quasifanta (manutenzione)
 
  Google Sheets ◄── gas-router ◄── bot-main  (roster, scelte, statistiche)
  (foglio lega)   (Apps Script) ◄── loucabot  (calendario, risultati)
@@ -92,8 +99,10 @@ PostgreSQL, ognuno scrive solo le sue tabelle; quelli che non devono scrivere i 
 | `klra`          | What-if coi sistemi di punteggio alternativi; database suo, sola lettura su quello della lega |
 | `gas-router`    | Ponte interno verso Google Apps Script                                     |
 | `postgres`      | Database                                                                   |
-| `miniapp`       | Mini app di Telegram per la lega (l'unica cosa su internet, con Tailscale Funnel) |
-| `dashboard`     | Dashboard del Dev: i comandi dei bot come strumenti (li eseguono i bot), solo dalla rete di casa |
+| `miniapp`       | Mini app di Telegram per la lega (l'unica cosa su internet, con Tailscale Funnel); le richieste vanno ai bot dalla coda nel database, firmate da Telegram |
+| `quasifanta`    | Il bot da cui si apre la mini app; per il Dev la manutenzione: riavvio, stato, accessi, indirizzi bloccati, tester |
+| `dashboard`     | Dashboard del Dev: i comandi dei bot come strumenti (li eseguono i bot), solo dalla rete di casa e dalla tailnet |
+| `dashboard-lan` | HTTPS in casa per dashboard e NocoDB (Caddy, certificato proprio)          |
 | `nocodb`        | Consultazione delle tabelle in sola lettura, solo dalla rete di casa       |
 
 Una giornata tipo: i quintetti si bloccano alla prima partita NBA, loucabot segue le partite
@@ -123,6 +132,7 @@ esclusi dal repo).
 - [docs/RECOVERY.md](docs/RECOVERY.md): backup, ripristino e minimo vitale. Il ripristino è un comando: `bash scripts/ripristina.sh BACKUP.zip` (Windows: `scripts\ripristina.cmd BACKUP.zip`).
 - [docs/regolamento_e_codice.md](docs/regolamento_e_codice.md): dove il regolamento sta nel codice.
 - [docs/FUNZIONI_PER_FASE.md](docs/FUNZIONI_PER_FASE.md): cosa si può fare in ogni fase della stagione.
+- [docs/regole_codice_web.md](docs/regole_codice_web.md): come è organizzato il codice di dashboard e mini app, e le regole da rispettare.
 - [docs/PASSAGGIO_STAGIONE.md](docs/PASSAGGIO_STAGIONE.md): il cambio di stagione.
 - [docs/AZIONI_ANNULLABILI.md](docs/AZIONI_ANNULLABILI.md): quali azioni si annullano o si correggono dal bot.
 - [tests/README.md](tests/README.md): le prove, che girano solo in locale.
@@ -135,6 +145,9 @@ esclusi dal repo).
 | [IPanchinari](fantabasket-ipanchinari/README.md) | [GM](fantabasket-ipanchinari/docs/guida_gm.md) | [admin](fantabasket-ipanchinari/docs/guida_admin.md) | [dev](fantabasket-ipanchinari/docs/guida_dev.md) | [CHANGELOG](fantabasket-ipanchinari/CHANGELOG.md) |
 | [QF Games](fantabasket-giochi/README.md) | [GM](fantabasket-giochi/docs/guida_gm.md) | — | [dev](fantabasket-giochi/docs/guida_dev.md) | [CHANGELOG](fantabasket-giochi/CHANGELOG.md) |
 | [klra](fantabasket-klra/README.md) | — | — | nel README | [CHANGELOG](fantabasket-klra/CHANGELOG.md) |
+| [Mini app](fantabasket-miniapp/README.md) | [GM](fantabasket-miniapp/docs/guida_gm.md) | [admin](fantabasket-miniapp/docs/guida_admin.md) | [dev](fantabasket-miniapp/docs/guida_dev.md) | nel [CHANGELOG del principale](fantabasket-main/CHANGELOG.md) |
+| Dashboard | [GM](fantabasket-dashboard/docs/guida_gm.md) | [admin](fantabasket-dashboard/docs/guida_admin.md) | [dev](fantabasket-dashboard/docs/guida_dev.md) | nel [CHANGELOG del principale](fantabasket-main/CHANGELOG.md) |
+| [Quasi Fanta](fantabasket-quasifanta/README.md) | — | — | nel README e nella guida dev della mini app | [CHANGELOG](fantabasket-quasifanta/CHANGELOG.md) |
 
 La versione del progetto è l'ultima voce del [CHANGELOG del bot principale](fantabasket-main/CHANGELOG.md);
 ogni rilascio la annuncia sul canale di log, insieme al messaggio per i GM.

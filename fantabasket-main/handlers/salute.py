@@ -26,6 +26,7 @@ from telegram.ext import CommandHandler, ContextTypes
 import database as db
 import settings
 import teams as tm
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 
@@ -619,7 +620,7 @@ async def cmd_dev_salute(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         await msg.delete()
     except Exception:
-        pass
+        ingoiato()
     await manda_lungo(update.get_bot(), update.effective_chat.id, testo(voci, "Salute del database", extra), "salute")
 
 

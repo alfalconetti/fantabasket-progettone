@@ -20,6 +20,7 @@ from telegram.ext import CallbackQueryHandler, ContextTypes
 import database as db
 import settings
 import teams as tm
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 ATTESA = timedelta(hours=24)
@@ -94,7 +95,7 @@ async def richiedi(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     try:
         await q.edit_message_text("✅ Richiesta inviata al dev: quando ti assegna la squadra ti arriva un messaggio.")
     except Exception:
-        pass
+        ingoiato()
     logger.info("Richiesta di accesso da %s (%s)", u.id, nome)
 
 
@@ -146,7 +147,7 @@ async def cb(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await context.bot.send_message(uid, "✅ Ora puoi usare il bot dei giochi della lega e loucabot (le viste: "
                                                 "classifica, calendario, roster…). Questo bot invece è per i GM.")
         except Exception:
-            pass
+            ingoiato()
         return
     if azione == "ignora":
         segna_stato(uid, "ignorata")

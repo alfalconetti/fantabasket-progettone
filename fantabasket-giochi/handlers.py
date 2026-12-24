@@ -32,6 +32,7 @@ import sfide
 from giochi import GIOCHI
 from giochi import hol
 from giochi import player as PL
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 e = lambda x: html.escape(str(x), quote=False)
@@ -512,7 +513,7 @@ async def _modifica(fare, q=None, avviso: str | None = None) -> None:
                         await q.answer("⚠️ Problema di rete: la mossa è salvata, tocca di nuovo un bottone e la card "
                                        "si aggiorna.", show_alert=True)
                     except Exception:
-                        pass
+                        ingoiato()
                 raise
             await asyncio.sleep(1 + prova)
 

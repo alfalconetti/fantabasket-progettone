@@ -25,6 +25,7 @@ import settings
 import teams as tm
 from handlers.ospiti import _scrivi
 from shared.squadre import cerca_squadra
+from shared.errori import ingoiato  # v9.4.17: gli except che lasciano andare, con una riga nel log
 
 logger = logging.getLogger(__name__)
 e = lambda x: html.escape(str(x), quote=False)
@@ -64,7 +65,7 @@ async def nome(bot, uid: int) -> str:
     try:
         tg = (await bot.get_chat(int(uid))).full_name
     except Exception:
-        pass
+        ingoiato()
     if sq:
         chi = tg or sq.get("gm_nome") or str(uid)
         return f"{chi} ({sq['nome']})"

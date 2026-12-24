@@ -65,6 +65,35 @@ ok(tutti_["totale"] >= 4 and {"id", "nome", "espn_id", "pos", "media", "situazio
 mio = A.giocatori_cerca({"filtri": f"squadra:{T1}"}, {"id": 900})
 ok({r["id"] for r in mio["righe"]} >= {a1, a2} and all(r["team_id"] == T1 for r in mio["righe"]), "con un filtro di /giocatori (squadra:)")
 ok(A.giocatori_cerca({"filtri": "media:abc"}, {})["errore"], "un filtro scritto male: l'errore di /giocatori")
+
+# v9.4.17: i free agent per il completamento in Mercato, e le aste live (FA e RFA)
+fa_id = db._q("INSERT INTO giocatori (nome_bref, nome_common, nome_norm, espn_id) VALUES (%s, %s, %s, %s) RETURNING id",
+              (f"Dario Šarić {SUF}", f"Dario Šarić {SUF}", f"dario saric {SUF}", f"fa{SUF}"), one=True)["id"]
+fa = A.fa_elenco({}, {"id": 900})["righe"]
+ok(any(x["id"] == fa_id for x in fa) and not any(x["id"] in (a1, a2, b1) for x in fa),
+   f"fa.elenco: il free agent nuovo c'è, i firmati no ({len(fa)} free agent)")
+from shared import aste_sqlite as _AS                         # le tabelle delle aste, come le crea il bot aste
+with db.get_conn() as _c:
+    with _c.cursor() as _cur:
+        _AS.crea_pg(_cur)
+gm1 = (tm.get_team_by_id(T1).get("gm_ids") or [0])[0]
+x1 = db._q("""INSERT INTO aste (tipo, giocatore, giocatore_id, stato, offerta_corrente, offerente_team_id, anni_offerti, creata_at, scade_at, stagione)
+              VALUES ('FA', %s, %s, 'APERTA', 9, %s, 2, NOW()::text, (NOW() + INTERVAL '2 hours')::text, %s) RETURNING id""",
+           (f"Dario Šarić {SUF}", fa_id, T2, S), one=True)["id"]
+db._q("INSERT INTO aste_offerte (asta_id, team_id, importo, timestamp) VALUES (%s, %s, 7, NOW()::text), (%s, %s, 9, NOW()::text)", (x1, T1, x1, T2))
+db._q("INSERT INTO aste_watch (asta_id, gm_id) VALUES (%s, %s)", (x1, gm1))
+x2 = db._q("""INSERT INTO aste (tipo, giocatore, giocatore_id, squadra_proprietaria, vecchio_compenso, stato, offerta_corrente, offerente_team_id,
+                               anni_offerti, creata_at, scade_at, conclusa_at, stagione)
+              VALUES ('RFA', %s, %s, %s, 6, 'PAREGGIO', 14, %s, 3, NOW()::text, NOW()::text, NOW()::text, %s) RETURNING id""",
+           (f"Dashboard Secondo {SUF}", a2, T1, T2, S), one=True)["id"]
+al = A.aste_live({}, {"id": gm1})
+mie = {x["id"]: x for x in al["aste"]}
+ok(x1 in mie and mie[x1]["tuo"] == "superato" and mie[x1]["seguita"] and mie[x1]["offerte"] == 2 and mie[x1]["guida_nome"],
+   f"aste.live: la FA aperta, superato, seguita, 2 offerte ({ {k: mie.get(x1, {}).get(k) for k in ('tuo', 'seguita', 'offerte')} })")
+ok(x2 in mie and mie[x2]["tipo"] == "RFA" and mie[x2]["tuo"] == "pareggio" and mie[x2]["fine"],
+   f"aste.live: la RFA che aspetta il pareggio del proprietario, con la scadenza ({mie.get(x2, {}).get('fine')})")
+db._q("DELETE FROM aste_offerte WHERE asta_id IN (%s, %s)", (x1, x2)); db._q("DELETE FROM aste_watch WHERE asta_id = %s", (x1,))
+db._q("DELETE FROM aste WHERE id IN (%s, %s)", (x1, x2))
 si = A.squadra_info({"team_id": T1}, {})
 ok(si["nome"] and len(si["colori"]) == 6 and all(c["effettivo"].startswith("#") for c in si["colori"]),
    "squadra.info: nomi e i sei colori di /palette, scelti o automatici")
@@ -148,7 +177,7 @@ def finto_bot():
 
 
 th = threading.Thread(target=finto_bot, daemon=True); th.start()
-cl = TestClient(D.app)
+cl = TestClient(D.app, base_url="https://testserver")      # v9.4.17: il cookie è Secure
 cl.post("/api/accedi", json={"password": "segreta"})
 r = cl.post("/api/azione", json={"bot": "main", "nome": "doppio", "dati": {"n": 5}})
 ok(r.status_code == 200 and r.json()["dati"] == {"x": 10, "chi": 900}, f"/api/azione: la risposta del bot {r.text[:200]}")

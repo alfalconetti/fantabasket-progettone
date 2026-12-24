@@ -127,7 +127,8 @@ AIUTO = ("🛠 <b>Quasi Fanta · manutenzione</b>\n"
          "/accessi [giorni] — accessi di 24 ore e dei giorni (7)\n"
          "/dentro — chi l'ha usata negli ultimi 10 minuti\n"
          "/blocca IP [nota] · /sblocca IP · /bloccati — indirizzi rifiutati\n"
-         "/tester — chi può usare la mini app (solo tester o tutti)\n\n"
+         "/tester — chi può usare la mini app (solo tester o tutti)\n"
+         "/tempi [ore] — quanto aspettano e quanto durano le richieste nella coda, per bot\n\n"
          "<i>Gli avvisi degli accessi strani e il riassunto delle 9 arrivano qui da soli; anche se la mini app si ferma.</i>")
 
 
@@ -156,6 +157,32 @@ async def cmd_stato(update, context):
                                                      for r in a) or "nessuno"),
              f"⛔ Indirizzi bloccati: {b['n']}"]
     await update.effective_message.reply_text("\n".join(righe), parse_mode="HTML")
+
+
+# v4 (review del 24/12): quanto aspettano le richieste della mini app e della dashboard prima che il bot le prenda
+# (i bot fanno un aggiornamento alla volta) e quanto dura eseguirle; se le attese sono lunghe si passa agli
+# aggiornamenti in parallelo (MIGRATION, «Da fare»)
+@solo_dev
+async def cmd_tempi(update, context):
+    ore = int(context.args[0]) if context.args and context.args[0].isdigit() else 24
+    ore = max(1, min(ore, 24 * 30))
+    righe = await asyncio.to_thread(q, """SELECT bot, COUNT(*) AS n,
+            percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM iniziata - creata)) AS attesa,
+            percentile_cont(0.95) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM iniziata - creata)) AS attesa95,
+            MAX(EXTRACT(EPOCH FROM iniziata - creata)) AS attesa_max,
+            percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM finita - iniziata)) AS durata,
+            MAX(EXTRACT(EPOCH FROM finita - iniziata)) AS durata_max
+        FROM dashboard_coda WHERE creata > NOW() - make_interval(hours => %s) AND iniziata IS NOT NULL AND finita IS NOT NULL
+        GROUP BY bot ORDER BY bot""", (ore,))
+    if not righe:
+        await update.effective_message.reply_text(f"Nessuna richiesta nelle ultime {ore} ore.")
+        return
+    sec = lambda x: "—" if x is None else (f"{x:.1f} s" if x < 60 else f"{x / 60:.1f} min").replace(".", ",")
+    testo = [f"⏱ <b>Tempi della coda</b> · ultime {ore} ore", "<i>attesa: dal tocco a quando il bot la prende; durata: esecuzione</i>", ""]
+    for r in righe:
+        testo.append(f"<b>{e(r['bot'])}</b> · {r['n']} richieste\n  attesa {sec(r['attesa'])} (95%: {sec(r['attesa95'])}, peggiore {sec(r['attesa_max'])})"
+                     f"\n  durata {sec(r['durata'])} (peggiore {sec(r['durata_max'])})")
+    await update.effective_message.reply_text("\n".join(testo), parse_mode="HTML")
 
 
 @solo_dev
@@ -396,7 +423,8 @@ async def all_avvio(app: Application):
                                            BotCommand("blocca", "Blocca un indirizzo [IP nota]"), BotCommand("sblocca", "Sblocca un indirizzo [IP]"),
                                            BotCommand("bloccati", "Gli indirizzi bloccati"), BotCommand("tester", "Chi può usare la mini app"),
                                            BotCommand("tester_aggiungi", "Nuovo tester [NOME o ID]"), BotCommand("tester_togli", "Togli un tester [NOME o ID]"),
-                                           BotCommand("tester_tutti", "Mini app aperta a tutti"), BotCommand("tester_solo", "Mini app solo per i tester")],
+                                           BotCommand("tester_tutti", "Mini app aperta a tutti"), BotCommand("tester_solo", "Mini app solo per i tester"),
+                                           BotCommand("tempi", "Attese e durate della coda [ORE]")],
                                           scope=BotCommandScopeChat(d))
         except Exception as err:
             logger.warning("Comandi del Dev: %s (ha premuto Avvia col bot?)", err)
@@ -409,7 +437,7 @@ def main():
     for nome, f in (("start", cmd_start), ("stato", cmd_stato), ("reboot", cmd_reboot), ("accessi", cmd_accessi), ("dentro", cmd_dentro),
                     ("blocca", cmd_blocca), ("sblocca", cmd_sblocca), ("bloccati", cmd_bloccati), ("aiuto", cmd_altro), ("help", cmd_altro),
                     ("tester", cmd_tester), ("tester_aggiungi", cmd_tester_aggiungi), ("tester_togli", cmd_tester_togli),
-                    ("tester_tutti", cmd_tester_tutti), ("tester_solo", cmd_tester_solo)):
+                    ("tester_tutti", cmd_tester_tutti), ("tester_solo", cmd_tester_solo), ("tempi", cmd_tempi)):
         app.add_handler(CommandHandler(nome, f))
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE, cmd_altro))
     app.job_queue.run_repeating(job_accessi, interval=600, first=60)
