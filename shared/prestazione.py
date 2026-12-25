@@ -18,6 +18,7 @@ import json
 import os
 from datetime import date, datetime, timedelta
 
+from shared import infortunio as INF
 from shared import lettura as L
 from shared import non_ufficiale as NU          # v7.41.0: in klra i fantapunti e i pesi del sistema
 from shared import regole
@@ -108,7 +109,7 @@ def motivo_assenza(atleta: str, sq: str | None, giorno: date, riga: dict | None)
                  AND (%s::timestamptz IS NULL OR preso <= %s) ORDER BY preso DESC LIMIT 1""",
               (atleta, giorno, p["inizio"] if p else None, p["inizio"] if p else None), one=True)
     if inf:
-        return f"{inf['stato']}" + (f" ({inf['dettaglio'][:70]})" if inf.get("dettaglio") else "")
+        return f"{inf['stato']}" + (f" ({INF.etichetta(inf['dettaglio'], 70)})" if inf.get("dettaglio") else "")   # v9.4.27: il tipo
     return "DNP, scelta tecnica" if riga else "non a referto"
 
 

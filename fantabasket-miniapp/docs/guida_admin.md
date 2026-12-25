@@ -38,7 +38,16 @@ La prima scheda di Gestione dice cosa c'è da fare adesso, dal più urgente: il 
 quintetti** prima della scadenza (chi manca, chi ha problemi; **🔔 Avvisa chi manca** manda il promemoria a ognuno, dopo
 una conferma), il **controllo Yahoo** della giornata chiusa (quante squadre sono segnate controllate: con tutte è fatto;
 le «solo bot» non contano), i **dati da sistemare** (i controlli di `/report_dati`: tocca un controllo per la tabella e
-il comando). Sotto, «da sapere» e quello che è **a posto**. Le voci della fase e il resto sono nel **Pannello**.
+il comando). Sotto, «da sapere» e quello che è **a posto**. La **✕** accanto a un controllo lo nasconde (su quel telefono) finché le
+sue righe restano quelle: se cambiano torna; **mostrali** li rimette tutti. Le voci della fase e il resto sono nel **Pannello**.
+
+### Trade da admin
+
+In Gestione › **Trade** costruisci una trade tra squadre qualsiasi (fino a 4), con gli stessi controlli del Mercato; **Rivedi
+e manda** la manda al bot come admin e la bozza torna con **✅ Ufficializza ora** (o **Manda per voto GM**). Puoi anche
+incollare il testo di una trade (come `/import_trade`). In Home le **trade da approvare** hanno **Approva** e **Rifiuta**
+(con la conferma); le altre richieste (DPE, cambio ruolo, decadimento, 10-day, accessi) si vedono con da quanti giorni
+aspettano e si decidono dal messaggio nel gruppo admin.
 
 ### Correzione da admin
 

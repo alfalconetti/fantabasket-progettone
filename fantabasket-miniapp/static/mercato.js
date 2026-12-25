@@ -5,10 +5,14 @@
 // ── Mercato: trade fino a 4 squadre (v9.4.5, Luca 23/12: «il builder trade completo»; 4 come /build_trade) ─────
 const T = { squadre: [], asset: [], dati: {}, an: null, vista: 0, timer: null, pronta: false };
 const MAX_SQUADRE_TRADE = 4;
-async function schermataMercato() {
+async function schermataMercato(cg, testa, collega) {
   const c = $("#corpo");
-  if (!T.squadre.length) T.squadre = [S.io.squadra_id || S.team].filter(Boolean);
+  // v9.4.26: dalla Gestione (Trade) il builder è da admin; dal Mercato torna quello del GM
+  if (!cg && T.admin) { T.admin = false; T.squadre = []; T.asset = []; T.an = null; T.vista = 0; T.pronta = false; }
+  if (T.admin) T.testa = testa, T.collega = collega;
+  if (!T.squadre.length && !T.admin) T.squadre = [S.io.squadra_id || S.team].filter(Boolean);
   const altre = S.squadre.filter((x) => !T.squadre.includes(x.id));
+  if (T.admin && (T.squadre.length < 2 || !T.pronta)) return sceltaTradeAdmin(c);
   if (T.squadre.length < 2 || !T.pronta) {
     // v9.4.9 (Luca 23/12): la ricerca dei giocatori anche qui
     // v9.4.12 (Luca 23/12: «attivazione diritti va messa in mercato»): le altre mosse di mercato della tua squadra
@@ -54,7 +58,7 @@ function disegnaMercato() {
   const dest = (tipo, id) => { const a = T.asset.find((x) => x.tipo === tipo && (x.giocatore_id || x.pick_id) === id && x.da === t); return a ? a.a : null; };
   const riga = (tipo, id, testo, extra, ok = true) => `<div class="riga" data-tipo="${tipo}" data-id="${id}" style="${ok ? "" : "opacity:.45"}"><span style="display:flex;gap:10px;align-items:center"><span class="cb" style="width:20px;height:20px;border-radius:6px;border:2px solid #C4B5FD;${sel(tipo, id) ? "background:var(--acc);border-color:var(--acc)" : ""}"></span><span>${testo}${molte && sel(tipo, id) ? `<br><a class="pill on" data-dest="${tipo}:${id}" style="font-size:11.5px;padding:2px 8px">→ ${E(nomeTeam(dest(tipo, id)))} ▾</a>` : ""}</span></span><span class="n">${extra || ""}</span></div>`;
   const capRiga = (x) => { const s = per[x]; return s ? `${E(nomeTeam(x))} <b>${s.cap_prima} → <span class="${s.cap_dopo > s.tetto ? "ko" : ""}">${s.cap_dopo}M</span></b> · ${s.slot_dopo}/${s.slot_max}` : E(nomeTeam(x)); };
-  c.innerHTML = `<div class="seg">${T.squadre.map((x, i) => `<a data-v="${i}" class="${i === T.vista ? "on" : ""}">${E(nomeTeam(x))} · ${n(x)}</a>`).join("")}</div>
+  c.innerHTML = `${T.admin ? (T.testa || "") + '<div class="g" style="margin:0 2px 6px">🛠 Trade da admin · si manda come admin, poi «✅ Ufficializza ora»</div>' : ""}<div class="seg" id="t-seg">${T.squadre.map((x, i) => `<a data-v="${i}" class="${i === T.vista ? "on" : ""}">${E(nomeTeam(x))} · ${n(x)}</a>`).join("")}</div>
     <div class="card"><h3>${E(d.nome)} ${molte ? "cede (tocca → per scegliere a chi)" : "cede a " + E(nomeTeam(altra))}</h3>
       ${d.giocatori.map((g) => riga("giocatore", g.giocatore_id, `<b>${E(g.nome)}</b> <span class="g">${E(g.ruolo || "")}${g.fm ? " · FM " + virgola(g.fm) : ""}</span>`, `${g.importo}M × ${Math.max(0, g.anni_residui)}`, g.scambiabile)).join("")}
       ${d.pick.map((p) => riga("pick", p.pick_id, `${p.anno} · ${p.round === 1 ? "1°" : "2°"} giro <span class="g">${p.orig === t ? "propria" : "da " + E(p.orig_nome)}</span>`)).join("")}
@@ -64,7 +68,8 @@ function disegnaMercato() {
       ${T.an ? `<div style="font-size:12.5px;margin-top:4px">${T.an.ok ? '<span class="ok">✅ valida per il bot</span>' : T.asset.length ? `<span class="ko">❌ ${T.an.errori.length} problemi</span>` : '<span class="g">Tocca gli asset da scambiare</span>'}</div>` : ""}
       <button class="btn" id="t-rivedi" ${T.an && T.an.testo ? "" : "disabled"}>Rivedi e manda (${T.asset.length} asset)</button>
       <div style="display:flex;justify-content:center;gap:18px;margin-top:6px">${T.squadre.length < MAX_SQUADRE_TRADE ? '<a class="g" id="t-squadre" style="cursor:pointer">＋ Squadre</a>' : ""}<a class="g" id="t-nuova" style="cursor:pointer">Ricomincia</a></div></div>`;
-  c.querySelectorAll(".seg a").forEach((a) => a.onclick = () => { T.vista = +a.dataset.v; disegnaMercato(); });
+  if (T.admin && T.collega) T.collega();               // le schede di Gestione in cima (prima: poi le squadre della trade)
+  c.querySelectorAll("#t-seg a").forEach((a) => a.onclick = () => { T.vista = +a.dataset.v; disegnaMercato(); });
   c.querySelectorAll("[data-dest]").forEach((el) => el.onclick = (ev) => {
     ev.stopPropagation();
     const [tipo, id] = el.dataset.dest.split(":"), a = T.asset.find((x) => x.tipo === tipo && (x.giocatore_id || x.pick_id) === +id && x.da === t);
@@ -78,8 +83,30 @@ function disegnaMercato() {
     disegnaMercato(); anteprima();
   });
   $("#t-rivedi").onclick = rivediTrade;
-  $("#t-nuova").onclick = () => { T.squadre = []; T.asset = []; T.an = null; T.vista = 0; T.pronta = false; schermataMercato(); };
-  const ts = $("#t-squadre"); if (ts) ts.onclick = () => { T.pronta = false; schermataMercato(); };
+  const ridisegna = () => (T.admin ? schermataMercato($("#corpo"), T.testa, T.collega) : schermataMercato());
+  $("#t-nuova").onclick = () => { T.squadre = []; T.asset = []; T.an = null; T.vista = 0; T.pronta = false; ridisegna(); };
+  const ts = $("#t-squadre"); if (ts) ts.onclick = () => { T.pronta = false; ridisegna(); };
+}
+// la prima pagina del builder da admin: le squadre (tutte), oppure il testo di una trade da incollare
+function sceltaTradeAdmin(c) {
+  const altre = S.squadre.filter((x) => !T.squadre.includes(x.id));
+  c.innerHTML = (T.testa || "") + `<div class="cd urg"><b>🛠 Trade da admin</b><br><span class="g">Tra squadre qualsiasi, anche non tue: la bozza torna dal bot con «✅ Ufficializza ora» (o «Manda per voto GM»). Con le trade chiuse il bot chiede se forzarla.</span></div>
+    <div class="card"><h3>Le squadre · fino a ${MAX_SQUADRE_TRADE}</h3>
+      ${T.squadre.map((x, i) => `<div class="riga" style="cursor:default"><span class="mini">${logo(x, nomeTeam(x), "logo s")}<b>${E(nomeTeam(x))}</b></span><a class="g" data-togli="${i}" style="cursor:pointer">✕</a></div>`).join("")}
+      ${T.squadre.length < MAX_SQUADRE_TRADE ? `<select class="campo" id="t-b"><option value="">＋ ${T.squadre.length ? "aggiungi una squadra" : "prima squadra"}…</option>${altre.map((x) => `<option value="${x.id}">${E(x.nome)}</option>`).join("")}</select>` : ""}
+      <button class="btn" id="t-via" ${T.squadre.length >= 2 ? "" : "disabled"}>${T.squadre.length >= 2 ? `Scegli gli asset (${T.squadre.length} squadre)` : "Servono almeno 2 squadre"}</button></div>
+    <div class="card"><h3>📥 Oppure incolla la trade</h3><span class="g">Il testo come lo scrivono i GM (lo stesso di /import_trade): il bot lo legge e ti dà la bozza.</span>
+      <textarea class="campo" id="t-testo" rows="6" placeholder="Squadra A riceve: …&#10;Squadra B riceve: …" style="margin-top:6px"></textarea>
+      <button class="btn s" id="t-incolla">Manda il testo al bot</button></div>`;
+  if (T.collega) T.collega();
+  const b = $("#t-b"); if (b) b.onchange = (ev) => { if (ev.target.value) { T.squadre.push(ev.target.value); sceltaTradeAdmin(c); } };
+  c.querySelectorAll("[data-togli]").forEach((x) => x.onclick = () => { const t = T.squadre.splice(+x.dataset.togli, 1)[0]; T.asset = T.asset.filter((a) => a.da !== t && a.a !== t); sceltaTradeAdmin(c); });
+  $("#t-via").onclick = () => { if (T.squadre.length >= 2) { T.pronta = true; schermataMercato(c, T.testa, T.collega); } };
+  $("#t-incolla").onclick = async () => {
+    const testo = $("#t-testo").value.trim(); if (!testo) return;
+    apriRisposta("Trade da admin", "main");
+    await sequenza("main", [{ tipo: "comando", testo: "/admin_menu" }, { tipo: "bottone", data: "adm:trade" }, { tipo: "bottone", data: "adm:trade_import" }, { tipo: "testo", testo }]);
+  };
 }
 function anteprima() {
   clearTimeout(T.timer);
@@ -87,7 +114,7 @@ function anteprima() {
   T.asset.forEach((a) => { if (!T.squadre.includes(a.a) || a.a === a.da) a.a = T.squadre.find((x) => x !== a.da); });
   T.timer = setTimeout(async () => {
     const k = JSON.stringify(T.asset);
-    try { const an = await az("main", "trade.anteprima", { squadre: T.squadre, asset: T.asset }); if (k === JSON.stringify(T.asset) && S.tab === "mercato") { T.an = an; disegnaMercato(); } } catch (e) { /* si riprova al tocco dopo */ }
+    try { const an = await az("main", "trade.anteprima", { squadre: T.squadre, asset: T.asset }); if (k === JSON.stringify(T.asset) && (S.tab === "mercato" || (T.admin && S.tab === "gestione"))) { T.an = an; disegnaMercato(); } } catch (e) { /* si riprova al tocco dopo */ }
   }, 350);
 }
 function rivediTrade() {
@@ -99,7 +126,7 @@ function rivediTrade() {
     <div id="uscite"></div>`);
   $("#t-manda").onclick = async () => {
     S.conv = []; S.bot_conv = "main";
-    const gm = S.io.squadra_id && T.squadre.includes(S.io.squadra_id);
+    const gm = !T.admin && S.io.squadra_id && T.squadre.includes(S.io.squadra_id);   // v9.4.26: da Gestione sempre da admin
     await sequenza("main", gm ? [{ tipo: "comando", testo: "/import_trade" }, { tipo: "testo", testo: an.testo }]
       : [{ tipo: "comando", testo: "/admin_menu" }, { tipo: "bottone", data: "adm:trade" }, { tipo: "bottone", data: "adm:trade_import" }, { tipo: "testo", testo: an.testo }]);
   };

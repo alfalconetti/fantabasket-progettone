@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 import html
 from zoneinfo import ZoneInfo
 
+from shared import infortunio as INF
 from shared import lettura as L
 
 ROMA = ZoneInfo("Europe/Rome")
@@ -74,7 +75,8 @@ def dati(gid: int, adesso: datetime | None = None) -> dict | None:
                       "rientro": ora.get("rientro")}
     # gli aggiornamenti della settimana: si confronta ogni snapshot col precedente (anche quello appena prima)
     da = adesso - timedelta(days=GIORNI)
-    voce = lambda r: None if r is None else (r["stato"], (r.get("dettaglio") or "").strip(), r.get("rientro"))
+    # v9.4.27: il dettaglio confrontato «normale» (il nuovo formato «tipo — commento» non è un aggiornamento di ESPN)
+    voce = lambda r: None if r is None else (r["stato"], INF.normale(r.get("dettaglio")), r.get("rientro"))
     prec = None
     for p in snap:
         r = righe.get(p)
@@ -89,7 +91,7 @@ def dati(gid: int, adesso: datetime | None = None) -> dict | None:
             else:
                 tipo = "nota"
             out["cambi"].append({"quando": p, "tipo": tipo, "da": prec[0] if prec else None, "a": v[0] if v else None,
-                                 "dettaglio": v[1] if v else "", "rientro": v[2] if v else None})
+                                 "dettaglio": (r.get("dettaglio") or "").strip() if v else "", "rientro": v[2] if v else None})
         prec = v
     out["cambi"].reverse()
     return out
@@ -109,35 +111,42 @@ def testo(gid: int) -> str:
         return testa + "\n⚪ Non abbinato a ESPN: status sconosciuto."
     if not d["ultimo"]:
         return testa + "\nNessuno snapshot degli infortunati nel database, per ora."
-    righe = [testa, f"<i>ultimi {GIORNI} giorni · snapshot ESPN del {_ora(d['ultimo'])}</i>", ""]
-    o = d["ora"]
-    if o:
-        righe.append(f"Adesso: <b>{e(o['stato'])}</b> dal {o['dal']:%d/%m}"
-                     + (f" · rientro previsto {o['rientro']:%d/%m}" if o.get("rientro") else ""))
-    else:
-        righe.append("Adesso: ✅ <b>disponibile</b> (non è nella lista degli infortunati)")
-    if not d["cambi"]:
-        righe.append(f"\nNessun aggiornamento negli ultimi {GIORNI} giorni.")
-    else:
-        righe.append("")
-        for c in d["cambi"][:40]:
-            q = f"<b>{_ora(c['quando'])}</b> "
-            if c["tipo"] == "entra":
-                q += f"entra nella lista: <b>{e(c['a'])}</b>"
-            elif c["tipo"] == "esce":
-                q += f"esce dalla lista: ✅ <b>disponibile</b> (era {e(c['da'])})"
-            elif c["tipo"] == "stato":
-                q += f"{e(c['da'])} → <b>{e(c['a'])}</b>"
-            else:
-                q += f"<b>{e(c['a'])}</b>, aggiornato"
-            if c.get("rientro"):
-                q += f" · rientro {c['rientro']:%d/%m}"
-            if c.get("dettaglio"):
-                q += f"\n   <i>{e(c['dettaglio'][:200])}</i>"
-            righe.append("• " + q)
-        if len(d["cambi"]) > 40:
-            righe.append(f"… e altri {len(d['cambi']) - 40} più vecchi")
-    return "\n".join(righe)
+    def costruisci(n):
+        righe = [testa, f"<i>ultimi {GIORNI} giorni · snapshot ESPN del {_ora(d['ultimo'])}</i>", ""]
+        o = d["ora"]
+        if o:
+            # v9.4.29 (Luca 25/12, «in base a cosa questo rientro previsto»): il rientro è quello di ESPN; e adesso
+            # anche il commento di ESPN, che prima usciva solo negli aggiornamenti della settimana
+            righe.append(f"Adesso: <b>{e(o['stato'])}</b> dal {o['dal']:%d/%m}"
+                         + (f" · rientro previsto da ESPN {o['rientro']:%d/%m}" if o.get("rientro") else "")
+                         + ("\n" + INF.html_voce(o["dettaglio"], n, d["nome"]) if o.get("dettaglio") else ""))
+        else:
+            righe.append("Adesso: ✅ <b>disponibile</b> (non è nella lista degli infortunati)")
+        if not d["cambi"]:
+            righe.append(f"\nNessun aggiornamento negli ultimi {GIORNI} giorni.")
+        else:
+            righe.append("")
+            for c in d["cambi"][:40]:
+                q = f"<b>{_ora(c['quando'])}</b> "
+                if c["tipo"] == "entra":
+                    q += f"entra nella lista: <b>{e(c['a'])}</b>"
+                elif c["tipo"] == "esce":
+                    q += f"esce dalla lista: ✅ <b>disponibile</b> (era {e(c['da'])})"
+                elif c["tipo"] == "stato":
+                    q += f"{e(c['da'])} → <b>{e(c['a'])}</b>"
+                else:
+                    q += f"<b>{e(c['a'])}</b>, aggiornato"
+                if c.get("rientro"):
+                    q += f" · rientro {c['rientro']:%d/%m}"
+                if c.get("dettaglio"):
+                    q += "\n" + INF.html_voce(c["dettaglio"], n, d["nome"])
+                righe.append("• " + q)
+            if len(d["cambi"]) > 40:
+                righe.append(f"… e altri {len(d['cambi']) - 40} più vecchi")
+        return "\n".join(righe)
+
+    # v9.4.28: i commenti di ESPN interi nel blocco espandibile; accorciati solo se il messaggio non starebbe in Telegram
+    return INF.entro(costruisci)
 
 
 def azione(p: dict) -> dict:
@@ -147,11 +156,13 @@ def azione(p: dict) -> dict:
         raise ValueError("giocatore non trovato")
     f = lambda t: t.astimezone(ROMA).strftime("%d/%m %H:%M") if t else None
     g = lambda x: x.strftime("%d/%m") if x else None
+    # v9.4.31 (Luca 25/12, la scheda della mini app: «qui non l'hai sistemato»): tipo e commento di ESPN già separati
+    voce = lambda x: dict(zip(("infortunio", "commento"), INF.parti(x.get("dettaglio"), d["nome"])))
     return {"nome": d["nome"], "squadra_nba": d["squadra_nba"], "espn": d["espn"], "giorni": d["giorni"],
             "ultimo": f(d["ultimo"]),
-            "ora": {**d["ora"], "dal": g(d["ora"]["dal"]), "rientro": g(d["ora"].get("rientro")),
+            "ora": {**d["ora"], **voce(d["ora"]), "dal": g(d["ora"]["dal"]), "rientro": g(d["ora"].get("rientro")),
                     "colore": COLORE.get(d["ora"]["stato"], "giallo")} if d["ora"] else None,
-            "cambi": [{**c, "quando": f(c["quando"]), "rientro": g(c.get("rientro")),
+            "cambi": [{**c, **voce(c), "quando": f(c["quando"]), "rientro": g(c.get("rientro")),
                        "colore": "verde" if c["tipo"] == "esce" else COLORE.get(c["a"], "giallo")} for c in d["cambi"]]}
 
 

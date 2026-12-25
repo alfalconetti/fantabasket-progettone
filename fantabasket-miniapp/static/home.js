@@ -46,8 +46,11 @@ async function schermataHome() {
       <button class="btn" data-st="draft">${l.draft.stato === "proposta" ? "Vedi il draft" : "Scegli il giocatore"}</button></div>`);
   else if (l && l.draft) fare.push(`<div class="cd"><div class="cdt"><b>🎯 Draft ${E(l.draft.anno)} in corso</b><span class="g">${E(l.draft.scelta)}</span></div>
       <span class="g">Sceglie ${E(l.draft.nome_chi)}</span><button class="btn s" data-st="draft">Il tabellone</button></div>`);
-  if (l && l.trade_da_votare.length) fare.push(...l.trade_da_votare.map((t) => `<div class="cd urg"><div class="cdt"><b>🔁 Trade #${t.id}</b><span class="st b">aspetta te</span></div>
-      <span class="g">${E(t.nomi.join(" · "))}</span><button class="btn" data-c="/my_trades" data-bot="main">Rivedi e vota</button></div>`));
+  // v9.4.26 (Luca 25/12: «così come anche in home dei GM richieste di trade arrivate»): cosa prevede e il voto qui
+  // (trade_voto:si/no, lo stesso bottone del bot, che controlla lui che sia la tua squadra e che si possa ancora votare)
+  if (l && l.trade_da_votare.length) fare.push(...l.trade_da_votare.map((t, i) => `<div class="cd urg"><div class="cdt"><b>🔁 ${E(t.label || "Trade #" + t.id)}</b><span class="st b">aspetta te</span></div>
+      <span class="g">${E(t.nomi.join(" · "))}</span>${t.cosa ? `<div style="font-size:13px;margin:4px 0">${E(t.cosa)}</div>` : ""}
+      <div class="chips" style="margin-top:6px"><a data-vt="si:${i}">✅ Accetto</a><a data-vt="no:${i}">❌ Rifiuto</a><a data-c="/my_trades" data-bot="main">Rivedi</a></div></div>`));
   if (l && l.bozze) fare.push(`<div class="cd"><div class="cdt"><b>📝 Bozze di trade</b><span class="st b">${l.bozze}</span></div><button class="btn s" data-c="/bozze_trade" data-bot="main">Le tue bozze</button></div>`);
   if (fare.length) h += `<div class="sez">${inCorso ? "Intanto" : "Da fare adesso"}</div>${fare.join("")}`;
   if (admin()) h += `<div id="home-admin"></div>`;
@@ -68,6 +71,14 @@ async function schermataHome() {
   c.innerHTML = h;
   collegaChip(c);
   c.querySelectorAll("[data-vai]").forEach((x) => x.onclick = () => vaiAllaMia(x.dataset.vai));
+  c.querySelectorAll("[data-vt]").forEach((x) => x.onclick = () => {    // v9.4.26: il voto della trade, dopo la conferma
+    const [esito, i] = x.dataset.vt.split(":"), t = l.trade_da_votare[+i], si = esito === "si";
+    apriFoglio(si ? "✅ Accetti la trade?" : "❌ Rifiuti la trade?", `<div class="card"><b>${E(t.label || "Trade #" + t.id)}</b><br><span class="g">${E(t.nomi.join(" · "))}</span>${t.cosa ? `<p>${E(t.cosa)}</p>` : ""}
+      <p class="g">${si ? "Quando l'accettano tutte le squadre va agli admin." : "Poi il bot ti chiede se rifiutare secco o con una nota."}</p>
+      <button class="btn" id="vt-si">${si ? "Accetto" : "Rifiuto"}</button><button class="btn s" id="vt-no">Annulla</button></div>`);
+    $("#vt-no").onclick = chiudiFoglio;
+    $("#vt-si").onclick = async () => { apriRisposta(t.label || "Trade", "main"); await sequenza("main", [{ tipo: "bottone", data: `trade_voto:${esito}:${t.id}:${S.io.squadra_id}` }]); };
+  });
   c.querySelectorAll("[data-st]").forEach((x) => x.onclick = () => { LG.vista = x.dataset.st; vai("lega"); });   // v9.4.9: dentro Lega
   if (inCorso) liveHome(live);
   else if (mio && puo("louca", "home.giornate")) giornateHome();

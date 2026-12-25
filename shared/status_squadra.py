@@ -7,6 +7,7 @@ tenuti), squadra NBA e dettaglio. Chi non c'è nello snapshot è sano.
 import html
 from zoneinfo import ZoneInfo
 
+from shared import infortunio as INF
 from shared import lettura as L
 
 ROMA = ZoneInfo("Europe/Rome")
@@ -52,10 +53,11 @@ def testo(team_id: str) -> str:
     righe = [f"🩹 <b>Status di {e(nome)}</b>", f"<i>snapshot ESPN del {d['ultimo'].astimezone(ROMA):%d/%m alle %H:%M}</i>", ""]
     con = [(g, d["voci"][g["espn_id"]]) for g in d["giocatori"] if g.get("espn_id") in d["voci"]]
     con.sort(key=lambda x: (ORDINE.get(x[1]["stato"], 9), x[0]["nome_common"]))
-    for g, v in con:
-        det = (v.get("dettaglio") or "").strip()
-        righe.append(f"• <b>{e(g['nome_common'])}</b>" + (f" ({e(v['squadra'])})" if v.get("squadra") else "")
-                     + f": <b>{e(v['stato'])}</b> dal {v['dal']:%d/%m}" + (f"\n   <i>{e(det[:160])}</i>" if det else ""))
+    voci = lambda n: [f"• <b>{e(g['nome_common'])}</b>" + (f" ({e(v['squadra'])})" if v.get("squadra") else "")
+                      + f": <b>{e(v['stato'])}</b> dal {v['dal']:%d/%m}"
+                      + ("\n" + INF.html_voce(v["dettaglio"], n, g["nome_common"]) if (v.get("dettaglio") or "").strip() else "") for g, v in con]
+    testa = righe
+    righe = []
     if not con:
         righe.append("✅ Nessuno nella lista degli infortunati.")
     sani = [g for g in d["giocatori"] if g.get("espn_id") and g["espn_id"] not in d["voci"]]
@@ -65,7 +67,8 @@ def testo(team_id: str) -> str:
     if senza:
         righe.append("⚪ Non abbinati a ESPN (status sconosciuto): " + ", ".join(e(g["nome_common"]) for g in senza))
     righe += ["", "<i>«dal» = da quando gli snapshot tenuti lo danno così (quelli più vecchi di una settimana sono uno al giorno)</i>"]
-    return "\n".join(righe)
+    # v9.4.28: i commenti di ESPN interi nel blocco espandibile; accorciati solo se il messaggio non starebbe in Telegram
+    return INF.entro(lambda n: "\n".join(testa + voci(n) + righe))
 
 
 async def cmd_status(update, context):

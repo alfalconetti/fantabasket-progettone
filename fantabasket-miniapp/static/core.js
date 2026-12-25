@@ -77,8 +77,17 @@ const puo = (bot, nome) => S.azioni && S.azioni.has(`${bot}:${nome}`);
 const iniziali = (n) => String(n || "?").split(/\s+/).filter(Boolean).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
 // v9.4.17: niente onerror="…" nel markup (la CSP blocca i gestori inline): un'immagine che non arriva si toglie
 // qui, per tutte, e resta l'iniziale sotto
-document.addEventListener("error", (ev) => { const t = ev.target; if (t && t.tagName === "IMG" && t.hasAttribute("data-via")) t.remove(); }, true);
-const avatar = (url, nome, cls = "av") => `<span class="${cls}">${url ? `<img src="${url}" alt="" loading="lazy" data-via>` : ""}<i>${E(iniziali(nome))}</i></span>`;
+// v9.4.29 (Luca 25/12: «da pc, Linux almeno, non mi carica loghi e foto ma i placeholder»): Telegram Desktop non tiene
+// il cookie delle immagini (fb_img), così /img risponde 401. Alla prima immagine che non arriva si riprova col gettone
+// nell'indirizzo (?t=, come prima della v9.4.4) e da lì in poi si usa sempre quello; se non arriva neanche così, via
+document.addEventListener("error", (ev) => {
+  const t = ev.target;
+  if (!t || t.tagName !== "IMG" || !t.hasAttribute("data-via")) return;
+  if (S.img && !t.src.includes("?t=")) { S.imgT = true; t.src = t.src + "?t=" + encodeURIComponent(S.img); return; }
+  t.remove();
+}, true);
+const conGettone = (url) => url && S.imgT && S.img ? `${url}?t=${encodeURIComponent(S.img)}` : url;
+const avatar = (url, nome, cls = "av") => `<span class="${cls}">${url ? `<img src="${conGettone(url)}" alt="" loading="lazy" data-via>` : ""}<i>${E(iniziali(nome))}</i></span>`;
 // v9.4.4: indirizzi fissi (il gettone va in un cookie, /api/io e /api/rinnova): il telefono le tiene in cache una settimana
 const fotoUrl = (espn) => espn && /^\d+$/.test(String(espn)) ? `/img/giocatore/${espn}` : "";
 const logoUrl = (team) => team ? `/img/squadra/${encodeURIComponent(team)}` : "";

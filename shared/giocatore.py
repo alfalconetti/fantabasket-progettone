@@ -20,6 +20,7 @@ import logging
 import os
 
 
+from shared import infortunio as INF
 from shared import lettura as L
 from shared.parole_nome import senza_apici as PN_senza
 from shared.numeri import testo as tp
@@ -279,7 +280,7 @@ def _righe_nba(a: str | None) -> list[str]:
     inf = None
     if ultimo and ultimo["p"]:
         inf = L.q("SELECT stato, dettaglio FROM nba_infortuni WHERE atleta = %s AND preso = %s", (a, ultimo["p"]), one=True)
-    stato = f" · 🩹 {e(inf['stato'])}" + (f" <i>({e(inf['dettaglio'][:80])})</i>" if inf.get("dettaglio") else "") if inf else ""
+    stato = f" · 🩹 {e(inf['stato'])}" + (f" <i>({e(INF.etichetta(inf['dettaglio'], 80))})</i>" if inf.get("dettaglio") else "") if inf else ""
     righe = [f"🇺🇸 NBA: <b>{e(sq) if sq else 'senza squadra'}</b>{stato}"]
     pp = prossima_partita(sq) if sq else ""
     if pp:
@@ -447,7 +448,7 @@ def _nba_scheda(d: dict, a: str) -> None:
         inf = L.q("SELECT stato, dettaglio FROM nba_infortuni WHERE atleta = %s AND preso = %s", (a, ultimo["p"]), one=True)
         if inf:
             d.update(status=INF_BREVE.get(inf["stato"], inf["stato"]), status_k="out" if inf["stato"] in ("Out", "Suspension") else "dubbio",
-                     status_det=inf["stato"] + (f" · {inf['dettaglio'][:60]}" if inf.get("dettaglio") else ""))
+                     status_det=inf["stato"] + (f" · {INF.etichetta(inf['dettaglio'], 60)}" if inf.get("dettaglio") else ""))
     if sq:
         d["prossima"] = _piano(prossima_partita(sq)).replace("📅 Prossima: ", "")
 

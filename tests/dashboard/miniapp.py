@@ -325,9 +325,33 @@ ok("!Q.daGestione) Q.forza = false" in open(os.path.join(_st, "core.js")).read()
 # v9.4.24 (Luca 24/12): la Home di Gestione accanto al Pannello: calcolo, panchine e quintetti, controllo Yahoo (le squadre
 # segnate controllate), dati da sistemare (gestione.controlli); «Avvisa chi manca» chiede conferma prima
 _ge = open(os.path.join(_st, "gestione.js")).read()
-ok('["home", "Home"], ["pannello", "Pannello"]' in _ge and "async function gestioneHome" in _ge and 'az("main", "gestione.controlli")' in _ge
+ok('["home", "Home"], ["trade", "Trade"], ["pannello", "Pannello"]' in _ge and "async function gestioneHome" in _ge and 'az("main", "gestione.controlli")' in _ge
    and 'az("ipa", "controllo.yahoo", {})' in _ge and 'id="av-si"' in _ge and ("main", "gestione.controlli") in M.AZIONI,
    "Gestione: la Home delle cose da fare (con la conferma prima degli avvisi)")
+# v9.4.25 (Luca 24/12: «bello bianco su giallo chiaro»; «va fatto un modo di chiudere questi avvisi»): le schede colorate
+# sono tinte del colore della scheda (col tema scuro restano scure); un controllo si nasconde finché le sue righe non cambiano
+_css = open(os.path.join(_st, "stile.css")).read()
+ok("background:#FFFBEB" not in _css and "background:#FEF2F2" not in _css and "background:#F3F4F6" not in _css
+   and ".cd.urg{border-color:#F59E0B;background:color-mix(in srgb,#F59E0B 12%,var(--card))}" in _css, "schede colorate leggibili col tema scuro")
+_ge2 = open(os.path.join(_st, "gestione.js")).read()
+ok("data-nascondi" in _ge2 and "const firmaCtl" in _ge2 and "leggiNascosti()[x.titolo] === firmaCtl(x)" in _ge2 and 'id="mostra-ctl"' in _ge2,
+   "Gestione: un controllo si nasconde finché non cambia, e si rimostra")
+# v9.4.26 (Luca 25/12): in Gestione «Trade», il builder da admin (squadre qualsiasi, mandato sempre come admin, o il testo
+# incollato) e in Home le richieste agli admin (le trade da approvare con la conferma, le altre da decidere nel gruppo)
+_ge3 = open(os.path.join(_st, "gestione.js")).read(); _me = open(os.path.join(_st, "mercato.js")).read()
+ok('["trade", "Trade"]' in _ge3 and "function tradeAdmin" in _ge3 and "function sceltaTradeAdmin" in _me
+   and "const gm = !T.admin &&" in _me and '"adm:trade_import"' in _me, "Gestione: il builder delle trade da admin")
+ok('az("main", "gestione.richieste")' in _ge3 and 'id="tr-si"' in _ge3 and "trade_admin:${esito}:${t.id}" in _ge3
+   and ("main", "gestione.richieste") in M.AZIONI, "Gestione Home: le richieste agli admin, le trade con la conferma")
+_ho2 = open(os.path.join(_st, "home.js")).read()
+ok('data-vt="si:${i}"' in _ho2 and 'id="vt-si"' in _ho2 and "trade_voto:${esito}:${t.id}:${S.io.squadra_id}" in _ho2,
+   "v9.4.26 Home del GM: le trade arrivate con cosa prevedono e il voto (dopo la conferma)")
+# v9.4.29: dove il cookie delle immagini non c'è (Telegram Desktop su Linux) le immagini si riprovano col gettone
+_co2 = open(os.path.join(_st, "core.js")).read()
+ok('t.src = t.src + "?t=" + encodeURIComponent(S.img)' in _co2 and "S.imgT = true" in _co2 and "conGettone(url)" in _co2,
+   "immagini: senza cookie si riprova col gettone nell'indirizzo, poi sempre così")
+_sq = open(os.path.join(_st, "squadra.js")).read()
+ok("const voceInf" in _sq and "c.dettaglio.slice(0, 160)" not in _sq and "voceInf(o)" in _sq, "v9.4.31: nello status della scheda tipo in grassetto e commento intero")
 mc.close()
 cur.execute("DROP TABLE dashboard_coda, dashboard_bot")
 cur.execute("DROP OWNED BY miniapp")

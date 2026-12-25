@@ -967,3 +967,15 @@ Il calcolo dei fantapunti.
 ## v206 (2026-12-24, progettone v9.4.22)
 
 - Azione della mini app `lega.calendario` (tutte le giornate con risultati o accoppiamenti, in tre query); `giornata.vista` con l'elenco delle giornate e il loro stato, e per le giornate da giocare anche la partita come `/partita`.
+
+## v207 (2026-12-25, progettone v9.4.27)
+
+- Infortunati ESPN: il dettaglio si salva come «tipo — commento» (prima «Knee Sorber…», che sembrava il nome); `/status` e `/status_player` col tipo in grassetto e il commento tagliato a una frase o a una parola.
+
+## v208 (2026-12-25, progettone v9.4.28)
+
+- `/status` e `/status_player`: il commento di ESPN intero in un blocco espandibile (accorciato solo se il messaggio non starebbe in Telegram).
+
+## v209 (2026-12-25, progettone v9.4.31)
+
+- `/status` e `/status_player`: anche nelle voci salvate prima della v9.4.27 il tipo si separa dal commento (è quello prima del cognome).

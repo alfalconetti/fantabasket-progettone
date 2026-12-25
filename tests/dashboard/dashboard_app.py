@@ -116,6 +116,8 @@ ok('"127.0.0.1:${DASHBOARD_PORT:-8095}:8000"' in _dash and "8094}:8443" in _lan 
 dep = open(os.path.join(ROOT, "deploy.sh")).read()
 ok("certificati_lan()" in dep and "-days 397" in dep and "checkend 2592000" in dep, "il certificato lo crea il deploy, 397 giorni, rifatto 30 giorni prima")
 js = cl.get("/static/app.js").text
+ok('id="vai-pag"' in js and 'id="prima"' in js and 'id="ultima"' in js and "Math.min(Math.max(1, Math.round(+n) || 1), pagine) - 1" in js,
+   "v9.4.30: Dati, il navigatore delle pagine (prima, ultima, numero da scrivere, tenuto tra 1 e l'ultima)")
 ok(all(f'id: "{a}"' in js for a in ("scarica", "apri", "copia-img", "copia-testo", "scarica-tutti")) and "barraUscita(m, i)" in js,
    "v9.3.2: sotto immagini e PDF i bottoni Scarica, Apri, Copia (elenco AZIONI_USCITA, estendibile)")
 

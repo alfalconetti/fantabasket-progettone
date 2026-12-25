@@ -772,3 +772,8 @@ Niente cambia per chi usa il bot: codice spostato senza modifiche.
 ## v96 (2026-12-24, progettone v9.4.20)
 
 - Funzioni più piccole, stesso risultato: `firma_comune._registra_firma_finale` e `utils.build_canale_message` (provato con 40.000 messaggi a caso, uguali); via import inutilizzati e f-string senza segnaposto.
+
+## v97 (2026-12-25, progettone v9.4.29)
+
+- Nomi: le lettere cirilliche uguali alle latine (la «ё» di «Dёmin») valgono come quelle latine nella ricerca.
+- Canale aste: lo storico delle offerte in un blocco espandibile di Telegram, col numero delle offerte (Luca 25/12: «se sai fare la cosa di compattare i testi si può fare finalmente anche sulle aste»). L'offerta attuale e la scadenza restano sotto, sempre in vista.

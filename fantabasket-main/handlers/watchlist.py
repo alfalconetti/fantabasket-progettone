@@ -22,6 +22,7 @@ from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as K
 from telegram.ext import CallbackQueryHandler, CommandHandler, filters
 
 from shared import giocatore as G
+from shared import infortunio as INF
 from shared import lettura as L
 from shared import watchlist as W
 
@@ -294,7 +295,7 @@ def avvisi_infortuni(seg: dict) -> list[tuple[int, str, str]]:
         if s_ora == s_prima:
             continue
         if s_ora in GRAVI:
-            det = f" ({e(ora['dettaglio'][:60])})" if ora.get("dettaglio") else ""
+            det = f" ({e(INF.etichetta(ora['dettaglio'], 60))})" if ora.get("dettaglio") else ""   # v9.4.27: il tipo
             t = f"🩹 <b>{e(_nome(gid))}</b>: <b>{GRAVI[s_ora]}</b>{det}" + (f", prima {e(s_prima)}" if s_prima else "")
         elif s_prima in GRAVI:
             t = f"✅ <b>{e(_nome(gid))}</b>: non è più {GRAVI[s_prima]}" + (f" (ora {e(s_ora)})" if s_ora else ", fuori dall'injury report")

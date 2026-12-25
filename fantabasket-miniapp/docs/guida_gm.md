@@ -59,6 +59,9 @@ in un foglio, con in cima il **tabellone** (punteggio, record, bonus casa; il no
 **🎛️ Simula questa partita** se non è finita, poi la partita come il tuo live, sulla squadra di casa. Sotto il tabellone
 **🖼 Immagine /partita** manda l'immagine della partita in chat col bot, come il comando.
 
+Le trade che aspettano il tuo voto stanno in cima alla Home con cosa prevedono: **✅ Accetto** o **❌ Rifiuto** (ti
+chiede conferma; col rifiuto il bot ti chiede se secco o con una nota), oppure **Rivedi** per vederla nel bot.
+
 Senza live la Home segue `/partita` senza argomenti. A giornata calcolata c'è la tua partita (tabellone e notti) e sotto
 la giornata (tocca per aprirla). Appena convalidata, sotto compaiono già la **prossima partita** (contro chi, coi record)
 e la **prossima giornata**; la convalidata resta sopra fino al pomeriggio del primo giorno della nuova (di solito le 16),

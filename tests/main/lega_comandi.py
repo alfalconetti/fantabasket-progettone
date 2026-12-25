@@ -8,6 +8,11 @@ import settings
 db.init_db(); db.migrate_db()
 ok = lambda c, m: print(("✅" if c else "❌ FAIL"), m)
 from shared import lettura as L
+# v9.4.29 («Egor Dёmin» con la ё cirillica): le lettere cirilliche uguali alle latine valgono come quelle latine
+import utils as _U
+from shared import squadre as _SQ
+print(("✅" if _U.normalizza("Egor Dёmin") == _U.normalizza("Egor Dëmin") == "egor demin" and L.norm("Egor Dёmin") == "egordemin"
+       and _SQ.normalizza("Dёmin") == _SQ.normalizza("Dëmin") else "❌ FAIL"), "v9.4.29: «Dёmin» cirillico si cerca come «Demin»")
 import handlers.lega as LG
 import comandi
 

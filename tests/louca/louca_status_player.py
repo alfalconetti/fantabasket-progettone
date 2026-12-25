@@ -56,6 +56,20 @@ asyncio.run(SG.cmd_status_player(types.SimpleNamespace(effective_message=M(), ef
                                  types.SimpleNamespace(args=[])))
 ok("Uso:" in risp[-1], "senza argomenti: l'uso")
 ok(any(getattr(h, "commands", None) == frozenset({"status_player"}) for h in ST.get_handlers()), "in loucabot c'è /status_player")
+# v9.4.27: il dettaglio salvato nel formato nuovo («Knee — Sorber…») dopo quello vecchio («Knee Sorber…») non è un
+# aggiornamento; il testo mostra il tipo in grassetto
+db.q("TRUNCATE nba_infortuni")
+snap(3, [("p1", "Out", "Ankle Not Specified Sorber had surgery", None)])
+snap(2, [("p1", "Out", "Ankle — Sorber had surgery", None)])
+snap(1, [("p1", "Out", "Ankle — Sorber had surgery, out a month", None)])
+d = SG.dati(gid[1])
+ok([c["tipo"] for c in d["cambi"]] == ["nota", "entra"], f"il cambio di formato non è un aggiornamento, il commento nuovo sì {[c['tipo'] for c in d['cambi']]}")
+ok("<blockquote expandable><b>Ankle</b> · Sorber had surgery, out a month</blockquote>" in SG.testo(gid[1]), "nel testo il tipo in grassetto e il commento intero, espandibile")
+_az = SG.azione({"giocatore_id": gid[1]})
+ok(_az["ora"]["infortunio"] == "Ankle" and _az["ora"]["commento"] == "Sorber had surgery, out a month"
+   and _az["cambi"][-1]["infortunio"] == "" and _az["cambi"][-1]["commento"].startswith("Ankle Not Specified Sorber"),
+   f"v9.4.31: per la mini app tipo e commento separati (la voce vecchia senza il cognome nel commento resta intera) {_az['cambi'][-1]}")
+ok(SG.testo(gid[1]).split("Adesso:")[1].split("\n\n")[0].count("Sorber had surgery, out a month") == 1, "v9.4.29: il commento anche sotto «Adesso»")
 db.q("TRUNCATE nba_infortuni")
 db.q("DELETE FROM contratti WHERE giocatore_id = ANY(%s)", (list(gid.values()),))
 db.q("DELETE FROM giocatori WHERE id = ANY(%s)", (list(gid.values()),))

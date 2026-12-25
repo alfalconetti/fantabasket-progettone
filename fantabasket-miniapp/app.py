@@ -77,6 +77,7 @@ AZIONI = {
     ("main", "squadra.info"): {"ruoli": ("gm", "admin", "dev"), "propria": True},
     ("main", "pannello.admin"): {"ruoli": ("admin", "dev")},
     ("main", "gestione.controlli"): {"ruoli": ("admin", "dev")},        # v9.4.24: i controlli dei dati nella Home di Gestione
+    ("main", "gestione.richieste"): {"ruoli": ("admin", "dev")},        # v9.4.26: le richieste agli admin nella Home di Gestione
     ("main", "giocatore.status"): {"ruoli": ("gm", "admin", "dev")},      # v9.4.7: la sezione Status della scheda
     # v9.4.17: i free agent per il completamento in Mercato e le aste live (FA e RFA)
     ("main", "fa.elenco"): {"ruoli": ("gm", "admin", "dev")},

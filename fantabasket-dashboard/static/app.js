@@ -411,13 +411,22 @@ async function tabella() {
   const pagine = Math.max(1, Math.ceil(d.totale / d.per_pagina));
   $("#centro").innerHTML = `<div class="titolo"><h2>${E(t.nome)}</h2><small>${E(t.schema)} · sola lettura</small><span class="ver">${d.totale} righe</span></div>
     <div class="barra"><input class="campo" style="max-width:320px" id="filtro" placeholder="Filtra (testo in qualsiasi colonna)" value="${E(t.filtro)}">
-      <button class="btn s p" id="prec" ${t.pagina ? "" : "disabled"}>◀</button><span>pagina ${t.pagina + 1} di ${pagine}</span>
-      <button class="btn s p" id="succ" ${t.pagina + 1 < pagine ? "" : "disabled"}>▶</button>
+      <span class="pagine"><button class="btn s p" id="prima" title="Prima pagina" ${t.pagina ? "" : "disabled"}>⏮</button><button class="btn s p" id="prec" title="Pagina prima" ${t.pagina ? "" : "disabled"}>◀</button>
+      pagina <input class="campo num-pag" id="vai-pag" type="number" min="1" max="${pagine}" value="${t.pagina + 1}" title="Scrivi il numero e premi Invio"> di ${pagine}
+      <button class="btn s p" id="succ" title="Pagina dopo" ${t.pagina + 1 < pagine ? "" : "disabled"}>▶</button><button class="btn s p" id="ultima" title="Ultima pagina" ${t.pagina + 1 < pagine ? "" : "disabled"}>⏭</button></span>
       <button class="btn s p" id="a-query">Query su questa tabella</button></div>
     ${griglia(d.colonne, d.righe, true)}`;
   $("#filtro").onchange = (ev) => { t.filtro = ev.target.value; t.pagina = 0; tabella(); };
-  $("#prec").onclick = () => { t.pagina--; tabella(); };
-  $("#succ").onclick = () => { t.pagina++; tabella(); };
+  // v9.4.30 (Luca 25/12: «un navigatore migliore delle pagine, potendo inserire un numero, nelle tabelle che si
+  // allungano»): prima e ultima, e il numero della pagina da scrivere (Invio o uscendo dal campo)
+  const vaiA = (n) => { const k = Math.min(Math.max(1, Math.round(+n) || 1), pagine) - 1; if (k !== t.pagina) { t.pagina = k; tabella(); } };
+  $("#prec").onclick = () => vaiA(t.pagina);
+  $("#succ").onclick = () => vaiA(t.pagina + 2);
+  $("#prima").onclick = () => vaiA(1);
+  $("#ultima").onclick = () => vaiA(pagine);
+  const vp = $("#vai-pag");
+  vp.onkeydown = (ev) => { if (ev.key === "Enter") vaiA(vp.value); };
+  vp.onchange = () => vaiA(vp.value);
   $("#a-query").onclick = () => queryLibera(`SELECT * FROM ${t.schema === "public" ? "" : t.schema + "."}${t.nome} LIMIT 100`);
   $("#centro").querySelectorAll("th").forEach((th) => th.onclick = () => {
     t.disc = t.ordina === th.dataset.c ? !t.disc : false; t.ordina = th.dataset.c; tabella(); });

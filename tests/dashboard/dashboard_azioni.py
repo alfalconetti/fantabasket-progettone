@@ -210,7 +210,9 @@ import database
 database.init_db() if hasattr(database, 'init_db') else None
 from handlers import dashboard_azioni as A
 d = A.gestione_controlli({}, {})
-print('ESITO', json.dumps({'k': sorted(d), 'tutti': len(d['da_sistemare']) + len(d['info']) + len(d['a_posto']),
+r = A.gestione_richieste({}, {})
+print('ESITO', json.dumps({'rk': sorted(r), 'rl': [type(r[x]).__name__ for x in sorted(r)],
+                           'k': sorted(d), 'tutti': len(d['da_sistemare']) + len(d['info']) + len(d['a_posto']),
                            'righe_ok': all(x['n'] >= len(x['righe']) and len(x['righe']) <= 40 for x in d['da_sistemare'] + d['info'])}, default=str))
 """,
     "fantabasket-loucabot": """
@@ -282,6 +284,8 @@ for cartella, codice in PROVA.items():
     if cartella == "fantabasket-main":
         ok(e["k"] == ["a_posto", "da_sistemare", "fase", "fase_nome", "info"] and e["tutti"] >= 10 and e["righe_ok"],
            f"v9.4.24: gestione.controlli (i controlli di /report_dati divisi in da sistemare, da sapere, a posto) {e}")
+        ok(e["rk"] == ["accessi", "richieste", "trade"] and e["rl"] == ["list", "list", "list"],
+           f"v9.4.26: gestione.richieste (trade in approvazione, richieste aperte, accessi) {e['rk']}")
         continue
     if "ipanchinari" in cartella:
         ok(e["q"] == ["adesso", "chiusa", "giornata", "squadre"] and e["nq"] > 0

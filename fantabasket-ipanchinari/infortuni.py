@@ -17,6 +17,7 @@ quella squadra. Tutti i cambi di stato, per tutti i giocatori della rosa (schier
 import html
 import logging
 
+from shared import infortunio as INF   # v9.4.27
 from telegram import Update
 from telegram.ext import CommandHandler, ContextTypes
 
@@ -66,7 +67,7 @@ def testo_avviso(team: dict, righe: list[dict], quando) -> str:
         if r.get("ruolo_quintetto"):
             riga += f" · nel tuo quintetto ({e(r['ruolo_quintetto'])})"
         if r.get("dopo") and r.get("dettaglio"):
-            riga += f"\n   <i>{e(r['dettaglio'][:160])}</i>"
+            riga += "\n" + INF.html_voce(r["dettaglio"], None, r.get("nome"))   # v9.4.28: tipo e commento intero, nel blocco espandibile
         out.append(riga)
     out += ["", PIEDE]
     return "\n".join(out)

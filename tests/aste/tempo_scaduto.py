@@ -67,6 +67,11 @@ aid2 = db.crea_asta(tipo="RFA", giocatore="Gioc Prova Quattro", squadra_propriet
 db.aggiorna_offerta(aid2, "team01", 12, ora.isoformat())
 db.chiudi_asta(aid2, ora.isoformat())
 db.set_anni_offerti(aid2, 1, automatici=True)
+# v9.4.29: lo storico delle offerte in un blocco espandibile, col numero delle offerte
+_off = [{"team_id": "team01", "importo": 5, "timestamp": ora.isoformat()}, {"team_id": "team02", "importo": 7, "timestamp": ora.isoformat()}]
+_m = utils.build_canale_message(db.get_asta(aid_fa), _off, TM)
+ok("<i>Storico offerte (2):</i>\n<blockquote expandable>1. " in _m and "2. " in _m and _m.count("</blockquote>") == 1,
+   f"v9.4.29: storico delle offerte espandibile\n{_m}")
 m = utils.build_canale_message(db.get_asta(aid2), [], TM)
 ok("IN ATTESA DI PAREGGIO" in m and "Tempo scaduto: il vincitore non ha scelto gli anni" in m, "in attesa di pareggio: anni d'ufficio segnalati")
 

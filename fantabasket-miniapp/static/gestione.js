@@ -6,11 +6,12 @@
 const G = { vista: "home" };
 async function schermataGestione() {
   const c = $("#corpo");
-  const viste = [["home", "Home"], ["pannello", "Pannello"], ["quintetti", "Quintetti"], ["yahoo", "Yahoo"], ["calcolo", "Calcolo"], ...(veste() === "dev" ? [["dev", "Dev"]] : [])];
+  const viste = [["home", "Home"], ["trade", "Trade"], ["pannello", "Pannello"], ["quintetti", "Quintetti"], ["yahoo", "Yahoo"], ["calcolo", "Calcolo"], ...(veste() === "dev" ? [["dev", "Dev"]] : [])];
   const testa = `<div class="seg seg-scorre">${viste.map(([k, n]) => `<a data-v="${k}" class="${G.vista === k ? "on" : ""}">${n}</a>`).join("")}</div>
     ${G.vista === "quintetti" || G.vista === "calcolo" ? `<div class="chips" style="margin-bottom:10px">${chip("🔄 Aggiorna punteggi", "louca", "/update")}${chip("📋 Stato", "ipa", "/stato")}${chip("📥 Tabellini", "louca", "/tabellini")}</div>` : ""}`;
   const collega = () => { c.querySelectorAll(".seg a").forEach((a) => a.onclick = () => { if (a.dataset.v !== G.vista) passo(); G.vista = a.dataset.v; schermataGestione(); }); collegaChip(c); };
   if (G.vista === "home") return gestioneHome(c, testa, collega);
+  if (G.vista === "trade") return tradeAdmin(c, testa, collega);
   if (G.vista === "dev") return schermataDev(testa, collega);
   if (G.vista === "yahoo") return schermataYahoo(testa, collega);
   if (G.vista === "pannello") {
@@ -218,12 +219,28 @@ function disegnaYahoo() {
 // chiusa, voci della fase in offseason, dati da sistemare), poi quello che è a posto. Tutto dai bot, niente di stimato
 async function gestioneHome(c, testa, collega) {
   c.innerHTML = testa + `<p class="g">Chiedo ai bot cosa c'è da fare…</p>`; collega();
-  const [q, k, ctl, pan, y] = await Promise.all([az("ipa", "giornata.quintetti").catch(() => null), az("louca", "giornata.calcolo").catch(() => null),
-    az("main", "gestione.controlli").catch(() => null), az("main", "pannello.admin").catch(() => null), az("ipa", "controllo.yahoo", {}).catch(() => null)]);
+  const [q, k, ctl, pan, y, ric] = await Promise.all([az("ipa", "giornata.quintetti").catch(() => null), az("louca", "giornata.calcolo").catch(() => null),
+    az("main", "gestione.controlli").catch(() => null), az("main", "pannello.admin").catch(() => null), az("ipa", "controllo.yahoo", {}).catch(() => null),
+    az("main", "gestione.richieste").catch(() => null)]);
   if (S.tab !== "gestione" || G.vista !== "home") return;
   const card = (liv, titolo, quando, testo, bottoni) => `<div class="cd ${liv === "ora" ? "rosso" : liv === "presto" ? "urg" : ""}"><div class="cdt"><b>${titolo}</b>${quando ? `<span class="st ${liv === "ora" ? "d" : "b"}">${quando}</span>` : ""}</div>
     ${testo ? `<span class="g">${testo}</span>` : ""}${bottoni ? `<div class="chips" style="margin-top:8px">${bottoni}</div>` : ""}</div>`;
   const fare = [], aPosto = [];
+  // 0. v9.4.26 (Luca 25/12: «sulla home devono essere presenti le richieste pending fatte al gruppo admin»): le trade in
+  // approvazione (Approva / Rifiuta qui, con la conferma: lo stesso bottone del gruppo), le altre richieste (si decidono
+  // nel gruppo admin, dove il messaggio ha i dati) e gli accessi al bot
+  const gg = (n) => n == null ? "" : n === 0 ? "da oggi" : n === 1 ? "da ieri" : `da ${n} giorni`;
+  if (ric && ric.trade.length)
+    fare.push(card("ora", `🔄 Trade da approvare (${ric.trade.length})`, "adesso", "",
+      "") .replace(/<\/div>$/, ric.trade.map((t, i) => `<div class="riga" style="display:block;cursor:default"><b>${E(t.label)}</b> <span class="g">${E(t.squadre.join(" · "))} · ${gg(t.giorni)}</span>
+        <div class="g" style="margin:2px 0 6px">${E(t.cosa)}</div><div class="chips"><a data-tr="ok:${i}">✅ Approva</a><a data-tr="no:${i}">❌ Rifiuta</a></div></div>`).join("") + "</div>"));
+  else if (ric) aPosto.push("nessuna trade da approvare");
+  const altreR = ric ? [...ric.richieste.map((r) => ({ t: `${r.etichetta} · ${r.squadra} · ${r.giocatore}`, g: r.giorni })),
+    ...ric.accessi.map((a) => ({ t: `🔑 Accesso al bot · ${a.nome}${a.username ? " @" + a.username : ""}`, g: a.giorni }))] : [];
+  if (altreR.length)
+    fare.push(card(altreR.some((r) => r.g >= 5) ? "ora" : "presto", `📨 Richieste agli admin (${altreR.length})`, "nel gruppo admin",
+      altreR.map((r) => `${E(r.t)} <span class="${r.g >= 5 ? "ko" : "g"}">· ${gg(r.g)}</span>`).join("<br>") + '<br><span class="g">Si decidono dal messaggio nel gruppo admin (a 7 giorni scadono).</span>', ""));
+  else if (ric) aPosto.push("nessuna richiesta agli admin");
   // 1. il calcolo da convalidare
   if (k && k.giornata && k.calcolo && k.calcolo.stato === "da_convalidare")
     fare.push(card("ora", `🧮 Convalida il calcolo della G${k.giornata.numero}`, "adesso",
@@ -252,15 +269,21 @@ async function gestioneHome(c, testa, collega) {
       `Mancano: ${E(manca.map((t) => t.nome).join(", "))}`, '<a data-gv="yahoo">Apri Yahoo</a><a data-gv="quintetti">Quintetti</a>'));
     else aPosto.push(`controllo Yahoo della G${y.giornata}: ${tot}/${tot} squadre`);
   }
-  // 4. i dati da sistemare (i controlli di /report_dati)
-  if (ctl && ctl.da_sistemare.length)
-    fare.push(`<div class="cd urg"><div class="cdt"><b>🩺 Dati da sistemare</b><span class="st b">${ctl.da_sistemare.length} controlli</span></div>
-      ${ctl.da_sistemare.map((x, i) => `<div class="riga" data-ctl="${i}"><span style="flex:1">${E(x.titolo)}</span><span class="n">${x.n} ›</span></div>`).join("")}
+  // 4. i dati da sistemare (i controlli di /report_dati). v9.4.25 (Luca 24/12: «va fatto un modo di chiudere questi avvisi,
+  // altrimenti restano per sempre»): ✕ nasconde un controllo finché le sue righe restano quelle; se cambiano, torna
+  const visti = (l) => l.map((x, i) => ({ ...x, i })).filter((x) => !nascosto(x));
+  const ds = ctl ? visti(ctl.da_sistemare) : [], inf = ctl ? visti(ctl.info) : [];
+  const nNasc = ctl ? ctl.da_sistemare.length + ctl.info.length - ds.length - inf.length : 0;
+  const rigaCtl = (x, tipo) => `<div class="riga"><span style="flex:1;cursor:pointer" data-${tipo}="${x.i}">${E(x.titolo)}</span><span class="n" style="cursor:pointer" data-${tipo}="${x.i}">${x.n} ›</span><a class="via-ctl" data-nascondi="${tipo}:${x.i}" title="Nascondi finché non cambia" aria-label="Nascondi">✕</a></div>`;
+  if (ds.length)
+    fare.push(`<div class="cd urg"><div class="cdt"><b>🩺 Dati da sistemare</b><span class="st b">${ds.length === 1 ? "1 controllo" : ds.length + " controlli"}</span></div>
+      ${ds.map((x) => rigaCtl(x, "ctl")).join("")}
       <div class="chips" style="margin-top:6px">${chip("📄 /report_dati", "main", "/report_dati")}</div></div>`);
   if (ctl) aPosto.push(...ctl.a_posto.map((t) => t.toLowerCase()));
   let h = testa + `<div class="g" style="margin:0 2px 8px">${ctl ? E(ctl.fase_nome) : pan ? telegramHtml(pan.titolo).replace(/\n/g, " · ") : ""}${q && q.giornata ? ` · G${q.giornata.numero} ${q.chiusa ? "chiusa" : "· scadenza " + ora(q.giornata.prima_partita)}` : ""}</div>`;
   h += fare.length ? fare.join("") : '<div class="card">Niente da fare adesso 🎉</div>';
-  if (ctl && ctl.info.length) h += `<div class="sez">Da sapere</div><div class="card">${ctl.info.map((x, i) => `<div class="riga" data-info="${i}"><span style="flex:1">${E(x.titolo)}</span><span class="n">${x.n} ›</span></div>`).join("")}</div>`;
+  if (inf.length) h += `<div class="sez">Da sapere</div><div class="card">${inf.map((x) => rigaCtl(x, "info")).join("")}</div>`;
+  if (nNasc) h += `<p class="g" style="margin:0 4px 10px">${nNasc === 1 ? "1 controllo nascosto" : nNasc + " controlli nascosti"} (tornano se cambiano) · <a id="mostra-ctl" style="cursor:pointer;color:var(--acc)">mostrali</a></p>`;
   if (aPosto.length) h += `<div class="sez">A posto</div><p class="g" style="margin:0 4px 10px">${E(aPosto.join(" · "))}</p>`;
   h += `<p class="g" style="margin:4px">Le voci della fase e tutto il resto sono nel <a data-gv="pannello" style="cursor:pointer;color:var(--acc)">Pannello</a>.</p>`;
   c.innerHTML = h; collega();
@@ -270,6 +293,17 @@ async function gestioneHome(c, testa, collega) {
     <tbody>${x.righe.map((r) => `<tr>${r.map((v) => `<td>${E(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
     ${x.n > x.righe.length ? `<span class="g">… e altre ${x.n - x.righe.length}: tutte in /report_dati.</span>` : ""}</div>`);
   c.querySelectorAll("[data-ctl]").forEach((a) => a.onclick = () => tabella(ctl.da_sistemare[+a.dataset.ctl]));
+  c.querySelectorAll("[data-tr]").forEach((a) => a.onclick = () => {      // prima la conferma, poi il bottone del gruppo
+    const [esito, i] = a.dataset.tr.split(":"), t = ric.trade[+i], ok = esito === "ok";
+    apriFoglio(ok ? "✅ Approva la trade" : "❌ Rifiuta la trade", `<div class="card"><b>${E(t.label)}</b><br><span class="g">${E(t.squadre.join(" · "))}</span><p>${E(t.cosa)}</p>
+      <p class="g">${ok ? "Si esegue subito e va sul canale, a nome tuo." : "Le squadre ricevono l'avviso del rifiuto."}</p>
+      <button class="btn" id="tr-si">${ok ? "Approva ed esegui" : "Rifiuta"}</button><button class="btn s" id="tr-no">Annulla</button></div>`);
+    $("#tr-no").onclick = chiudiFoglio;
+    $("#tr-si").onclick = async () => { apriRisposta(t.label, "main"); await sequenza("main", [{ tipo: "bottone", data: `trade_admin:${esito}:${t.id}` }]); };
+  });
+  c.querySelectorAll("[data-nascondi]").forEach((a) => a.onclick = () => { const [t, i] = a.dataset.nascondi.split(":");
+    nascondi((t === "ctl" ? ctl.da_sistemare : ctl.info)[+i]); gestioneHome(c, testa, collega); });
+  const mo = c.querySelector("#mostra-ctl"); if (mo) mo.onclick = () => { salvaNascosti({}); gestioneHome(c, testa, collega); };
   c.querySelectorAll("[data-info]").forEach((a) => a.onclick = () => tabella(ctl.info[+a.dataset.info]));
   const av = c.querySelector("[data-avvisa]");
   if (av) av.onclick = () => {                                   // prima la conferma: è un messaggio a ogni GM
@@ -281,3 +315,19 @@ async function gestioneHome(c, testa, collega) {
   };
 }
 let GH_MANCANO = [];
+// i controlli nascosti: in questo telefono (localStorage, che in qualche app può non esserci: allora non si nascondono),
+// per titolo con la «firma» delle righe; se le righe cambiano la firma non torna e il controllo si rivede
+const firmaCtl = (x) => `${x.n}|${x.righe.map((r) => r.join("\u0001")).join("\u0002")}`.slice(0, 4000);
+function leggiNascosti() { try { return JSON.parse(localStorage.getItem("gestione.nascosti") || "{}"); } catch (e) { return {}; } }
+function salvaNascosti(m) { try { localStorage.setItem("gestione.nascosti", JSON.stringify(m)); } catch (e) { /* niente localStorage */ } }
+const nascosto = (x) => leggiNascosti()[x.titolo] === firmaCtl(x);
+function nascondi(x) { const m = leggiNascosti(); m[x.titolo] = firmaCtl(x); salvaNascosti(m); }
+
+// v9.4.26 (Luca 25/12: «in gestione manca un ufficializza trade importante, con un builder fatto bene per gli admin per
+// ufficializzare trade altrui»): il builder del Mercato in modo admin (T.admin): si parte senza squadre, fino a 4
+// squadre qualsiasi, e si manda sempre come admin (pannello › Trade › Import: la bozza torna con «✅ Ufficializza ora»).
+// Oppure si incolla il testo di una trade (dal gruppo, da un GM)
+function tradeAdmin(c, testa, collega) {
+  if (!T.admin) { T.admin = true; T.squadre = []; T.asset = []; T.an = null; T.vista = 0; T.pronta = false; }
+  return schermataMercato(c, testa, collega);
+}

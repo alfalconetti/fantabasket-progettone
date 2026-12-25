@@ -17,7 +17,8 @@ import unicodedata
 
 
 def normalizza(s: str) -> str:
-    s = (s or "").lower().strip()
+    from shared.lettura import SOSIA                     # v9.4.29: le cirilliche uguali alle latine
+    s = (s or "").translate(str.maketrans(SOSIA)).lower().strip()
     s = unicodedata.normalize("NFD", s)
     return "".join(c for c in s if unicodedata.category(c) != "Mn")
 

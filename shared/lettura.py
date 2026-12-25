@@ -68,7 +68,11 @@ def foto(atleta: str | None) -> str | None:
 # ── nomi e tabellini ───────────────────────────────────────────────────────────
 
 _SUFFISSI = {"jr", "sr", "ii", "iii", "iv", "v"}
-_LETTERE = str.maketrans({"đ": "d", "Đ": "d", "ø": "o", "Ø": "o", "ł": "l", "Ł": "l", "ß": "ss", "æ": "ae", "þ": "th"})
+# v9.4.29 (Luca 25/12, «Egor Dёmin» nei bot e «Egor Dëmin» sul foglio): le lettere cirilliche uguali a quelle latine
+# (la «ё» incollata da qualche parte) valgono come quelle latine; prima sparivano e il nome cercabile era «egor dmin»
+SOSIA = {"а": "a", "е": "e", "ё": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x", "і": "i", "ј": "j", "к": "k", "м": "m", "т": "t", "в": "b", "н": "h",
+     "А": "a", "Е": "e", "Ё": "e", "О": "o", "Р": "p", "С": "c", "У": "y", "Х": "x", "І": "i", "Ј": "j", "К": "k", "М": "m", "Т": "t", "В": "b", "Н": "h"}
+_LETTERE = str.maketrans({"đ": "d", "Đ": "d", "ø": "o", "Ø": "o", "ł": "l", "Ł": "l", "ß": "ss", "æ": "ae", "þ": "th", **SOSIA})
 
 
 def norm(nome_: str) -> str:

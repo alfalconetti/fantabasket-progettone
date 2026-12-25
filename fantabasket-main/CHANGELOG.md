@@ -3190,3 +3190,45 @@ La stessa v8.9.0, in un solo zip con tutto quello che c'è dalla v8.8.5 (v8.8.6,
 
 - **Mini app, la Home di Gestione** (Luca 24/12: «una home di gestione che ti suggerisce le prossime cose da fare in base al momento, che siano controllo quintetto, calcolo, date di nascita, controllo ruoli… va bene anche l'elenco ma accanto una home»): la prima scheda di Gestione, accanto al Pannello di sempre. In ordine: il calcolo da convalidare (rosso), panchine e quintetti prima della scadenza (chi manca, chi ha problemi; «🔔 Avvisa chi manca» manda `/avvisa_squadra` a ognuno, dopo una conferma), il controllo Yahoo della giornata chiusa (le squadre segnate controllate sul totale, le «solo bot» no: con tutte segnate è fatto), i dati da sistemare (i controlli di `/report_dati` con qualcosa dentro, ognuno con la sua tabella e il comando per sistemarlo); poi «da sapere» e «a posto». Azione `gestione.controlli` del principale (tenuta 2 minuti).
 - 📣 Per i GM: niente di nuovo per voi; per gli admin, in Gestione la Home vi dice cosa c'è da fare adesso.
+
+## v9.4.25 (2026-12-24)
+
+- **Mini app, tema scuro** (Luca 24/12: «bello bianco su giallo chiaro»): le schede colorate (da fare, chiuse, urgenti, ruoli con problemi, notti Out) non hanno più sfondi chiari fissi ma una tinta del colore della scheda, così col tema scuro di Telegram il testo bianco si legge.
+- **Mini app, Home di Gestione: chiudere i controlli** (Luca 24/12: «va fatto un modo di chiudere questi avvisi, altrimenti restano per sempre»): ✕ su un controllo dei dati (da sistemare o da sapere) lo nasconde finché le sue righe restano quelle: se cambiano (un caso in più o in meno) torna. «N controlli nascosti · mostrali» li rimette. Vale su quel telefono (memoria della mini app). Panchine, calcolo e controllo Yahoo spariscono da soli quando sono fatti.
+- 📣 Per i GM: col tema scuro le schede colorate della mini app si leggono.
+
+## v9.4.26 (2026-12-25)
+
+- **Mini app, Gestione › Trade** (Luca 25/12: «manca un ufficializza trade importante, con un builder fatto bene per gli admin per ufficializzare trade altrui»): il builder del Mercato in modo admin. Si parte senza squadre, fino a 4 squadre qualsiasi, con gli stessi controlli dal vivo (cap, slot, ruoli, Stepien); «Rivedi e manda» la manda sempre come admin (pannello › Trade › Import), e la bozza torna con «✅ Ufficializza ora» (o «Manda per voto GM»; a trade chiuse il bot chiede se forzarla). Oppure si incolla il testo di una trade, come per `/import_trade`. Dal Mercato il builder resta quello del GM.
+- **Mini app, Home di Gestione: le richieste agli admin** (Luca 25/12: «sulla home devono essere presenti le richieste pending fatte al gruppo admin»): in cima le trade in attesa degli admin, con «✅ Approva» e «❌ Rifiuta» dopo una conferma (lo stesso bottone del gruppo, che controlla lui se la trade è ancora da decidere); poi le richieste aperte (DPE, cambio ruolo, decadimento, 10-day) e gli accessi al bot, con da quanti giorni aspettano (in rosso da 5: a 7 scadono). Quelle si decidono dal messaggio nel gruppo admin, dove il bottone porta i dati della richiesta. Azione `gestione.richieste` del principale.
+- **Mini app, Home del GM: le trade arrivate** (Luca 25/12: «così come anche in home dei GM richieste di trade arrivate»): la scheda «🔁 aspetta te» dice cosa prevede la trade e ha «✅ Accetto» e «❌ Rifiuto» (dopo una conferma: lo stesso bottone del bot, che controlla lui che sia la tua squadra e che si possa ancora votare; col rifiuto il bot chiede se secco o con una nota), più «Rivedi» (`/my_trades`). `contesto.lega` del principale dà anche nome e contenuto delle trade da votare.
+- 📣 Per i GM: le trade che aspettano il vostro voto in Home, con cosa prevedono e i bottoni per accettare o rifiutare; per gli admin, in Gestione le trade da ufficializzare (anche di altri) e in Home le richieste che aspettano.
+
+## v9.4.27 (2026-12-25)
+
+- **Infortunati: il testo delle voci ESPN** (Luca 25/12: «questi report così fanno ridere… sembra il nome: Knee Sorber, Groin Strain Peterson»): ESPN dà il tipo («Knee»), il dettaglio («Strain», a volte «Not Specified») e il commento, che comincia col cognome; si incollavano con uno spazio. Ora si salvano separati, «Knee — Sorber underwent…» («Not Specified» via: `shared/infortunio.py`, usato da loucabot quando legge ESPN). In `/status`, `/status_player` e negli avvisi di IPanchinari il tipo è in grassetto e il commento in corsivo, tagliato alla fine di una frase o a una parola con «…» (prima a 160 caratteri, a metà parola: «Locked On Podcast Netwo»); nelle righe corte (scheda del giocatore, prestazione, watchlist) solo il tipo. Le voci salvate prima restano come sono, e il passaggio al formato nuovo non conta come un aggiornamento di ESPN nella cronologia di `/status_player`.
+- 📣 Per i GM: gli status degli infortunati si leggono meglio: «Knee · Sorber underwent…» invece di «Knee Sorber underwent…».
+
+## v9.4.28 (2026-12-25)
+
+- **Infortunati: il commento intero, espandibile** (Luca 25/12: «e perché tagli il testo? Quella classica cosa che si dovrebbe fare con testo da compattare»): in `/status`, `/status_player` e negli avvisi di IPanchinari il commento di ESPN non si taglia più: va intero, col tipo in grassetto, in un blocco espandibile di Telegram (`<blockquote expandable>`: le prime righe e «mostra tutto»). Si accorcia, a una frase o a una parola, solo se il messaggio intero non starebbe nei 4096 caratteri di Telegram (`infortunio.entro`). Nelle righe corte resta solo il tipo.
+- 📣 Per i GM: in /status il commento degli infortuni è intero, in un riquadro che si apre toccandolo.
+
+## v9.4.29 (2026-12-25)
+
+- **Mini app, loghi e foto su Telegram Desktop** (Luca 25/12: «da pc, Linux almeno, non mi carica loghi e foto giocatori ma i placeholder»): le immagini passano da `/img` col gettone nel cookie `fb_img` (v9.4.4, così il telefono le tiene in cache); Telegram Desktop non tiene quel cookie e `/img` rispondeva 401. Ora alla prima immagine che non arriva la pagina la riprova col gettone nell'indirizzo (`?t=`, come prima della v9.4.4, già accettato dal server) e da lì usa sempre quello; sul telefono non cambia niente.
+- **Nomi con lettere cirilliche** (Luca 25/12, dal controllo «nome sul foglio diverso»: «Egor Dёmin» nei bot, «Egor Dëmin» sul foglio): la «ё» nei bot era quella cirillica, identica a vederla; togliendo gli accenti spariva, e il nome cercabile era «egor dmin» (cercando «Demin» non si trovava). Ora le lettere cirilliche uguali alle latine valgono come quelle latine in tutte le normalizzazioni (`shared/lettura.SOSIA`, `utils.normalizza` del principale e del bot aste, `shared/squadre.normalizza`). Il nome già salvato si corregge una volta nel database.
+- **`/status_player`: il commento di adesso** (Luca 25/12, su Jayden Quaintance: «in base a cosa questo rientro previsto»): il rientro previsto è quello che dà ESPN (`returnDate` della voce), ora scritto «rientro previsto da ESPN»; e sotto «Adesso» c'è anche il commento di ESPN, che prima usciva solo negli aggiornamenti della settimana (senza aggiornamenti non si vedeva).
+- **Canale aste: lo storico delle offerte espandibile** (Luca 25/12): nel messaggio di ogni asta lo storico è in un blocco espandibile (le prime righe e «mostra tutto»), col numero delle offerte; offerta attuale e scadenza restano in vista.
+- 📣 Per i GM: nella mini app da Telegram Desktop si vedono i loghi e le foto dei giocatori; sul canale aste lo storico delle offerte si apre toccandolo; Egor Dëmin si trova anche scrivendo «Demin».
+
+## v9.4.30 (2026-12-25)
+
+- **Dashboard › Dati: il navigatore delle pagine** (Luca 25/12: «un navigatore migliore delle pagine, potendo inserire un numero, nelle tabelle che si allungano»): ⏮ prima, ◀, il numero della pagina da scrivere (Invio, o uscendo dal campo; tenuto tra 1 e l'ultima), ▶, ⏭ ultima.
+- 📣 Per i GM: niente di nuovo per voi.
+
+## v9.4.31 (2026-12-25)
+
+- **Mini app, lo status nella scheda del giocatore** (Luca 25/12: «qui non l'hai sistemato»): la lista «Status» della scheda aveva il suo codice e mostrava ancora il testo incollato e tagliato a 160 caratteri. Ora `giocatore.status` dà tipo e commento separati e la scheda li mostra come nei bot: il tipo in grassetto e il commento intero; senza aggiornamenti nella settimana, il commento di adesso.
+- **Le voci salvate prima della v9.4.27** («Achilles Surgery DiVincenzo (Achilles) is listed…»): col nome del giocatore il tipo si ritrova (è quello prima del cognome, se è corto: al massimo quattro parole), in `/status`, `/status_player`, negli avvisi di IPanchinari e nella mini app. Se il commento non comincia col cognome resta tutto commento, come prima.
+- 📣 Per i GM: anche nella scheda del giocatore della mini app lo status ha il tipo di infortunio in grassetto e il commento intero.

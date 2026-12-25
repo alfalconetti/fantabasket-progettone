@@ -125,8 +125,10 @@ def contesto(dati: dict, utente: dict) -> dict:
         for t in db.get_trade_in_votazione(team_id) or []:
             sq = [r["team_id"] for r in db._q("SELECT team_id FROM trade_squadre WHERE trade_id = %s ORDER BY ordine",
                                              (t["id"],), many=True) or []]
+            from handlers import trade_comune as TC     # v9.4.26: cosa prevede, per votarla dalla Home della mini app
             out["trade_da_votare"].append({"id": t["id"], "squadre": sq, "nomi": [_nome_team(x) for x in sq],
-                                           "proposta_da": t.get("proposta_da"), "quando": str(t.get("timestamp") or "")})
+                                           "proposta_da": t.get("proposta_da"), "quando": str(t.get("timestamp") or ""),
+                                           "label": TC._trade_label(t), "cosa": TC.descrivi_trade(t["id"])})
         out["bozze"] = len(db.get_bozze_team(team_id) or [])
     out["draft"] = _draft(team_id)
     return out
@@ -359,6 +361,32 @@ def aste_live(dati: dict, utente: dict) -> dict:
     return {"aste": out, "mia_squadra": mio, "ore_asta": ore_asta, "ore_pareggio": ore_par}
 
 
+def gestione_richieste(dati: dict, utente: dict) -> dict:
+    """v9.4.26 (Luca 25/12: «sulla home devono essere presenti le richieste pending fatte al gruppo admin»): quello che
+    aspetta una decisione degli admin. Le trade in approvazione (si approvano anche dalla mini app: trade_admin:ok/no,
+    lo stesso bottone del gruppo, che controlla lui se è ancora da fare), le richieste aperte (DPE, cambio ruolo,
+    decadimento, 10-day: si decidono nel gruppo admin, dove il bottone porta i dati della richiesta) e le richieste di
+    accesso al bot. Con da quanti giorni aspettano (a 7 le richieste scadono)."""
+    from datetime import datetime, timezone
+    from handlers import trade_comune as TC
+    from handlers import accesso
+    adesso = datetime.now(timezone.utc)
+    giorni = lambda t: (adesso - t).days if t else None
+    nome = lambda t: (tm.get_team_by_id(t) or {}).get("nome", t)
+    trade = []
+    for t in db._q("SELECT * FROM trade WHERE stato = 'in_approvazione' ORDER BY id", many=True) or []:
+        sq = [nome(x["team_id"]) for x in db.get_squadre_trade(t["id"]) or []]
+        trade.append({"id": t["id"], "label": TC._trade_label(t), "squadre": sq, "cosa": TC.descrivi_trade(t["id"]),
+                      "giorni": giorni(t.get("aggiornato"))})
+    ETICHETTE = {"dpe": "🏥 DPE", "saedro": "🔁 Cambio ruolo", "decadimento": "🏁 Decadimento", "10day": "📝 10-day"}
+    richieste = [{"tipo": r["tipo"], "etichetta": ETICHETTE.get(r["tipo"], r["tipo"]), "squadra": nome(r["team_id"]),
+                  "giocatore": r.get("nome_common") or str(r["chiave"]), "giorni": giorni(r["creato"])}
+                 for r in db._q("""SELECT r.*, g.nome_common FROM richieste_admin r LEFT JOIN giocatori g ON g.id = r.chiave
+                                   WHERE r.stato = 'aperta' AND r.creato > NOW() - INTERVAL '7 days' ORDER BY r.creato""", many=True) or []]
+    accessi = [{"nome": a["nome"], "username": a.get("username"), "giorni": giorni(a["quando"])} for a in accesso.in_attesa()]
+    return {"trade": trade, "richieste": richieste, "accessi": accessi}
+
+
 _controlli_cache: dict = {}
 
 
@@ -388,4 +416,5 @@ def gestione_controlli(dati: dict, utente: dict) -> dict:
 AZIONI = {"squadra.info": squadra_info, "giocatore.status": giocatore_status, "pannello.admin": pannello_admin,
           "lega.squadre": squadre, "lega.cap_roster": cap_roster, "squadra.asset": asset,
           "trade.anteprima": trade_anteprima, "contesto.lega": contesto, "giocatori.cerca": giocatori_cerca,
-          "fa.elenco": fa_elenco, "aste.live": aste_live, "gestione.controlli": gestione_controlli}
+          "fa.elenco": fa_elenco, "aste.live": aste_live, "gestione.controlli": gestione_controlli,
+          "gestione.richieste": gestione_richieste}

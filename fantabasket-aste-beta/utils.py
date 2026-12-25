@@ -43,8 +43,12 @@ def is_mercato_aperto() -> bool:
 
 # ── normalizzazione diacritici ────────────────────────────────────────────────
 
+_SOSIA = str.maketrans({"а": "a", "е": "e", "ё": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x", "і": "i", "ј": "j", "к": "k", "м": "m", "т": "t", "в": "b", "н": "h",
+     "А": "a", "Е": "e", "Ё": "e", "О": "o", "Р": "p", "С": "c", "У": "y", "Х": "x", "І": "i", "Ј": "j", "К": "k", "М": "m", "Т": "t", "В": "b", "Н": "h"})   # v9.4.29: le cirilliche uguali alle latine (come shared/lettura.SOSIA)
+
+
 def normalizza(s: str) -> str:
-    return unicodedata.normalize("NFD", s).encode("ascii", "ignore").decode().lower().strip()
+    return unicodedata.normalize("NFD", s.translate(_SOSIA)).encode("ascii", "ignore").decode().lower().strip()
 
 
 def get_fa_rows() -> list[dict]:
@@ -272,8 +276,10 @@ def build_canale_message(asta: dict, offerte: list, teams_map: dict, aperta_da: 
         for i, o in enumerate(offerte, 1):
             team_nome = teams_map.get(o["team_id"], o["team_id"])
             ts = format_dt_short(o["timestamp"])
-            righe.append(f"  {i}. {team_nome} — {o['importo']}M <i>({ts})</i>")
-        storico = "<i>Storico offerte:</i>\n" + "\n".join(righe)
+            righe.append(f"{i}. {team_nome} — {o['importo']}M <i>({ts})</i>")
+        # v9.4.29 (Luca 25/12: «se sai fare la cosa di compattare i testi si può fare finalmente anche sulle aste»): lo
+        # storico in un blocco espandibile di Telegram, le prime righe e «mostra tutto» (l'offerta attuale è sotto)
+        storico = f"<i>Storico offerte ({len(offerte)}):</i>\n<blockquote expandable>" + "\n".join(righe) + "</blockquote>"
     else:
         storico = "<i>Nessuna offerta ancora.</i>"
 

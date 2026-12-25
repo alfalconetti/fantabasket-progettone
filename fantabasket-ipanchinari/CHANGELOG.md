@@ -289,3 +289,11 @@ Primo rilascio: panchine e quintetti.
 
 - Funzioni più piccole, stesso risultato: `quintetti.cb_quintetto` e `report.report`; `q()` da `shared/query.py`.
 - `squadra.panchina` (mini app) dice se la squadra è «solo bot» nella giornata: la mini app allora non propone i titolari in panchina né i panchinari nel quintetto, come `/panchina`.
+
+## v63 (2026-12-25, progettone v9.4.27)
+
+- Avvisi degli infortunati: il tipo in grassetto e il commento tagliato a una frase o a una parola (non più a metà).
+
+## v64 (2026-12-25, progettone v9.4.28)
+
+- Avvisi degli infortunati: il commento di ESPN intero in un blocco espandibile.

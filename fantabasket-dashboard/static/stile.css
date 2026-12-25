@@ -278,3 +278,6 @@ html.scuro .md th{background:#121c2b}
 html.scuro .md a{color:#accbe6}
 html.scuro .md hr{border-top:1px solid #373f48}
 /* ── FINE TEMA SCURO ── */
+/* v9.4.30: il navigatore delle pagine in Dati */
+.pagine{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.pagine .btn{margin:0}
+.campo.num-pag{width:72px;padding:3px 6px;text-align:center;display:inline-block}

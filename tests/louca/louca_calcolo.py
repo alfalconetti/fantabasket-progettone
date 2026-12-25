@@ -66,6 +66,30 @@ _vd = nba.leggi_infortuni(con_data)[0]
 ok(_vd["aggiornato"] == datetime(2026, 12, 15, 18, 49, tzinfo=timezone.utc) and _vd["rientro"] == date(2026, 12, 27),
    f"infortunati: quando ESPN ha aggiornato la voce e il rientro previsto {_vd}")
 ok(nba._quando("boh") is None and nba._giorno("x") is None, "date storte: niente")
+# v9.4.27 (Luca 25/12: «sembra il nome: Knee Sorber, Groin Strain Peterson»): tipo e commento separati, «Not Specified» via;
+# nei report il tipo in grassetto e il commento tagliato a una frase o a una parola, mai a metà; il vecchio formato
+# confrontato col nuovo non è un aggiornamento
+from shared import infortunio as INF
+_sep = {"injuries": [{"abbreviation": "PHI", "injuries": [
+    {"status": "Out", "details": {"type": "Knee"}, "shortComment": "Sorber underwent an arthroscopic knee procedure Tuesday.", "athlete": {"id": "1", "displayName": "Thomas Sorber"}},
+    {"status": "Day-To-Day", "details": {"type": "Ankle", "detail": "Not Specified"}, "shortComment": "Garland appeared to tweak his ankle.", "athlete": {"id": "2", "displayName": "Darius Garland"}}]}]}
+_vs = nba.leggi_infortuni(_sep)
+ok([v["dettaglio"] for v in _vs] == ["Knee — Sorber underwent an arthroscopic knee procedure Tuesday.", "Ankle — Garland appeared to tweak his ankle."],
+   f"infortunati: «Knee — Sorber…», non più «Knee Sorber…» {[v['dettaglio'] for v in _vs]}")
+_lungo = INF.componi("Achilles", "Tendinitis", "Wiggins has been diagnosed with left Achilles tendinitis and will be re-evaluated in 10-14 days, Brad Rowland of the Locked On Podcast Network reports.")
+_h, _hc = INF.html_voce(_lungo), INF.html_voce(_lungo, 120)
+ok(_h == "<blockquote expandable><b>Achilles Tendinitis</b> · " + _lungo.split(" — ", 1)[1] + "</blockquote>" and INF.etichetta(_lungo) == "Achilles Tendinitis",
+   f"v9.4.28 report: tipo in grassetto e commento intero nel blocco espandibile {_h}")
+ok(_hc.endswith("…</blockquote>") and "Netwo" not in _hc, f"e, se il messaggio non sta, tagliato a una parola {_hc}")
+# v9.4.31: le voci salvate prima, col nome del giocatore: il tipo è quello prima del cognome (se è corto)
+ok(INF.parti("Achilles Surgery DiVincenzo (Achilles) is listed", "Donte DiVincenzo") == ("Achilles Surgery", "DiVincenzo (Achilles) is listed")
+   and INF.parti("Wrist Bruise Shannon (wrist) out", "Terrence Shannon Jr.") == ("Wrist Bruise", "Shannon (wrist) out")
+   and INF.parti("Ankle Not Specified Garland (ankle) x", "Darius Garland") == ("Ankle", "Garland (ankle) x")
+   and INF.parti("Achilles Surgery Head coach Chris Finch said DiVincenzo was", "Donte DiVincenzo")[0] == ""
+   and INF.parti("Calf strain", "Ja Morant") == ("", "Calf strain"), "voci vecchie: tipo e commento dal cognome, solo se il tipo è corto")
+ok(INF.entro(lambda n: "x" * (5000 if n is None else 100)) == "x" * 100 and INF.entro(lambda n: "breve") == "breve", "entro: interi se stanno, se no accorciati")
+ok(INF.normale(_lungo) == INF.normale("Achilles Tendinitis Wiggins has been diagnosed with left Achilles tendinitis and will be re-evaluated in 10-14 days, Brad Rowland of the Locked On Podcast Network reports.")
+   and INF.normale("Ankle — Garland x") == INF.normale("Ankle Not Specified Garland x"), "il formato nuovo e il vecchio sono la stessa voce")
 async def finti_inf():
     return vero
 asyncio.run(nba.scarica_infortuni(scarica=finti_inf))

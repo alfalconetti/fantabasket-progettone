@@ -159,12 +159,17 @@ async function statoGiocatore(g) {
   const pill = !d.espn ? `<span class="stpill">sconosciuto</span>` : o
     ? `<span class="stpill" style="color:${COL_ST[o.colore]}">${E(o.stato)}${o.rientro ? ` · rientro ${o.rientro}` : ` dal ${o.dal}`}</span>`
     : `<span class="stpill" style="color:${COL_ST.verde}">Disponibile</span>`;
+  // v9.4.31 (Luca 25/12: «qui non l'hai sistemato»): il tipo di infortunio in grassetto e il commento di ESPN intero
+  // (prima il testo incollato, «Achilles Surgery DiVincenzo…», tagliato a 160 caratteri); senza aggiornamenti nella
+  // settimana, il commento di adesso
+  const voceInf = (c) => c.infortunio || c.commento ? `<br><span class="g">${c.infortunio ? `<b>${E(c.infortunio)}</b>${c.commento ? " · " : ""}` : ""}${E(c.commento || "")}</span>`
+    : c.dettaglio ? `<br><span class="g">${E(c.dettaglio)}</span>` : "";
   const cosa = (c) => c.tipo === "esce" ? `<b style="color:${COL_ST.verde}">Disponibile</b> · esce dalla lista`
     : `<b style="color:${COL_ST[c.colore]}">${E(c.a)}</b>${c.tipo === "entra" ? " · entra nella lista" : c.tipo === "nota" ? " · aggiornato" : ` · era ${E(c.da)}`}${c.rientro ? ` · rientro ${c.rientro}` : ""}`
-      + (c.dettaglio ? `<br><span class="g">${E(c.dettaglio.slice(0, 160))}</span>` : "");
+      + voceInf(c);
   box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Status</b>${pill}</div>
     ${d.cambi.length ? `<div class="crono">${d.cambi.slice(0, 12).map((c) => `<span class="g">${E(c.quando)}</span><span>${cosa(c)}</span>`).join("")}</div>`
-      : `<p class="g" style="margin:6px 0 0">${d.espn ? (o ? "Nessun aggiornamento" : "Disponibile, nessuna voce") + ` negli ultimi ${d.giorni} giorni.` : "Non abbinato a ESPN."}</p>`}
+      : `<p class="g" style="margin:6px 0 0">${d.espn ? (o ? "Nessun aggiornamento" : "Disponibile, nessuna voce") + ` negli ultimi ${d.giorni} giorni.` : "Non abbinato a ESPN."}${o ? voceInf(o) : ""}</p>`}
     ${d.cambi.length > 12 ? `<p class="g" style="margin:6px 0 0">… e altri ${d.cambi.length - 12}: /status_player</p>` : ""}`;
 }
 

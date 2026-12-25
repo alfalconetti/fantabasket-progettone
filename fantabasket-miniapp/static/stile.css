@@ -34,7 +34,7 @@ main{padding:12px 12px 86px}
 /* v9.3.0: Home, Giornata, Mercato, Gestione, Altro */
 .seg{display:flex;background:#0000000d;border-radius:10px;padding:3px;margin-bottom:10px}.seg a{flex:1;text-align:center;padding:7px;border-radius:8px;font-size:13px;cursor:pointer}.seg a.on{background:var(--card);font-weight:700;color:var(--acc)}
 .griglia{display:grid;grid-template-columns:1fr 1fr;gap:8px}.griglia a{background:var(--card);border-radius:14px;padding:12px;cursor:pointer;font-weight:600}.griglia a small{display:block;font-weight:400;color:var(--grigio);font-size:12px}
-.q5{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.q5 a{background:var(--bg);border-radius:10px;padding:7px 4px;text-align:center;font-size:11.5px;cursor:pointer;min-height:58px}.q5 a b{display:block;color:var(--acc);font-size:12px}.q5 a.av{background:#FEE2E2}
+.q5{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.q5 a{background:var(--bg);border-radius:10px;padding:7px 4px;text-align:center;font-size:11.5px;cursor:pointer;min-height:58px}.q5 a b{display:block;color:var(--acc);font-size:12px}.q5 a.av{background:color-mix(in srgb,#EF4444 16%,var(--card))}
 .pp{display:flex;align-items:center;gap:8px;background:var(--bg);border-radius:12px;padding:8px 10px;margin-bottom:6px}.pp b.num{width:22px;height:22px;border-radius:50%;background:var(--acc);color:var(--acc-t);font-size:12px;display:flex;align-items:center;justify-content:center;flex:none}
 .pp .campo{margin:0;padding:6px 8px;font-size:13px}.pp .fr{display:flex;flex-direction:column;gap:2px}.pp .fr a{cursor:pointer;color:var(--acc);font-size:13px;line-height:1}
 .tag{font-size:10.5px;font-weight:700;padding:1px 5px;border-radius:5px;margin-left:4px}.tag.out{background:#FEE2E2;color:#B91C1C}.tag.dtd{background:#FEF3C7;color:#A16207}
@@ -51,13 +51,13 @@ span.av img{object-position:50% 15%}span.logo{border-radius:10px}span.logo img{o
 span.av.l{width:64px;height:64px;font-size:18px}span.logo.l{width:56px;height:56px;font-size:16px}span.logo.s{width:22px;height:22px;font-size:9px;border-radius:6px}
 .riga span.av{margin-right:2px}
 .cd{background:var(--card);border-radius:14px;padding:11px 13px;margin-bottom:9px;border:1.5px solid transparent}
-.cd.urg{border-color:#F59E0B;background:#FFFBEB}.cd.chiuso{background:#F3F4F6}.cd.live{border-color:var(--acc)}
+.cd.urg{border-color:#F59E0B;background:color-mix(in srgb,#F59E0B 12%,var(--card))}.cd.chiuso{background:color-mix(in srgb,var(--testo) 7%,var(--card))}.cd.live{border-color:var(--acc)}
 .cdt{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:3px}
 .cd .btn{margin-top:8px}.cd .chips{margin-top:6px}
 .vs{display:flex;align-items:flex-start;gap:6px;margin-top:6px}.vs .lt{flex:1;text-align:center}.vs .lt b{display:block;font-size:13px;margin-top:4px}
 .vs .pt{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}.vsm{align-self:center;font-size:12px;font-weight:700}
 .mini{display:flex;align-items:center;gap:6px;flex:1;font-size:13px}.mini.dx{justify-content:flex-end;text-align:right}
-.nba{display:flex;gap:6px;overflow-x:auto}.nba span{flex:none;background:var(--bg);border-radius:10px;padding:6px 9px;font-size:12px;text-align:center}.nba span.on{background:#FEE2E2}
+.nba{display:flex;gap:6px;overflow-x:auto}.nba span{flex:none;background:var(--bg);border-radius:10px;padding:6px 9px;font-size:12px;text-align:center}.nba span.on{background:color-mix(in srgb,#EF4444 16%,var(--card))}
 .griglia2{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .az2{background:var(--card);border-radius:12px;padding:11px 10px;font-weight:600;font-size:13.5px;cursor:pointer}.az2 small{display:block;font-weight:400;color:var(--grigio);font-size:11px;margin-top:2px}
 .az2.chiuso{opacity:.55}
@@ -147,5 +147,7 @@ header #chi b{color:var(--acc)}
 #switch-sq.altra{background:color-mix(in srgb,var(--acc) 14%,var(--card))}#switch-sq #sw-mia{cursor:pointer;font-size:13px;font-weight:700;color:var(--acc);white-space:nowrap}
 /* v9.4.22: il Calendario in Lega */
 .riga.cal{gap:8px}.riga.cal .num{min-width:38px}.riga.cal.cur{background:color-mix(in srgb,var(--acc) 12%,transparent);border-radius:10px}
-/* v9.4.24: la Home di Gestione, quello da fare subito */
-.cd.rosso{border-color:#EF4444;background:#FEF2F2}
+/* v9.4.24: la Home di Gestione, quello da fare subito (v9.4.25: le tinte sul colore della scheda, leggibili anche col tema scuro) */
+.cd.rosso{border-color:#EF4444;background:color-mix(in srgb,#EF4444 12%,var(--card))}
+/* v9.4.25: nascondere un controllo nella Home di Gestione */
+.riga .via-ctl{cursor:pointer;color:var(--grigio);padding:4px 2px 4px 10px;font-size:15px}

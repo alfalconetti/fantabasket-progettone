@@ -34,9 +34,13 @@ def format_dt_short(dt: datetime | str) -> str:
 
 _SUFFISSI = {"jr", "sr", "ii", "iii", "iv"}
 
+_SOSIA = str.maketrans({"а": "a", "е": "e", "ё": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x", "і": "i", "ј": "j", "к": "k", "м": "m", "т": "t", "в": "b", "н": "h",
+     "А": "a", "Е": "e", "Ё": "e", "О": "o", "Р": "p", "С": "c", "У": "y", "Х": "x", "І": "i", "Ј": "j", "К": "k", "М": "m", "Т": "t", "В": "b", "Н": "h"})   # v9.4.29: le cirilliche uguali alle latine (come shared/lettura.SOSIA)
+
+
 def normalizza(s: str) -> str:
-    """Rimuove diacritici e porta in minuscolo."""
-    return unicodedata.normalize("NFD", s or "").encode("ascii", "ignore").decode().lower().strip()
+    """Rimuove diacritici e porta in minuscolo (v9.4.29: «Dёmin» con la ё cirillica è «demin», non «dmin»)."""
+    return unicodedata.normalize("NFD", (s or "").translate(_SOSIA)).encode("ascii", "ignore").decode().lower().strip()
 
 def cognome(nome: str) -> str:
     """Ultima parola del nome ignorando suffissi (Jr., Sr., II, III, IV)."""

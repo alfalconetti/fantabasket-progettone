@@ -11,6 +11,8 @@ import asyncio
 
 import httpx                      # arriva con python-telegram-bot
 import logging
+
+from shared import infortunio as INF   # v9.4.27: il testo delle voci degli infortunati
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -289,8 +291,8 @@ def leggi_infortuni(dati) -> list[dict]:
                     det = x.get("details") or {}
                     out.append({"atleta": str(aid), "nome": a.get("displayName") or "",
                                 "squadra": sigla(sq) if sq else None, "stato": x["status"],
-                                "dettaglio": " ".join(str(v) for v in (det.get("type"), det.get("detail"),
-                                                                        x.get("shortComment")) if v)[:300],
+                                # v9.4.27: tipo e commento separati («Knee — Sorber underwent…»: prima «Knee Sorber…»)
+                                "dettaglio": INF.componi(det.get("type"), det.get("detail"), x.get("shortComment")),
                                 # v8.32.0: quando ESPN ha aggiornato la voce, e il rientro previsto se c'è
                                 "aggiornato": _quando(x.get("date")), "rientro": _giorno(det.get("returnDate"))})
             for k, v in x.items():
